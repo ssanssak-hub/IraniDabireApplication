@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.dictionary.SttQuietPolicy
 import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -181,6 +182,12 @@ object HandwritingUi {
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, dp(act, 12), 0, dp(act, 2))
         })
+        fun note(t: String) = col.addView(TextView(act).apply {
+            text = t
+            textSize = 11.5f
+            alpha = 0.75f
+            setPadding(0, 0, 0, dp(act, 4))
+        })
         fun check(t: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit): CheckBox {
             val cb = CheckBox(act).apply {
                 text = t
@@ -191,6 +198,27 @@ object HandwritingUi {
             }
             col.addView(cb)
             return cb
+        }
+        /** دکمه‌ای که با لمس، فهرست تک‌انتخابی نشان می‌دهد و برچسب «پیشوند + گزینهٔ فعلی» دارد. */
+        fun choice(title: String, prefix: String, names: List<String>, get: () -> Int, set: (Int) -> Unit): android.widget.Button {
+            val b = android.widget.Button(act).apply {
+                isAllCaps = false
+                textSize = 12.5f
+            }
+            fun label() = prefix + names[get().coerceIn(0, names.size - 1)]
+            b.text = label()
+            b.setOnClickListener {
+                AlertDialog.Builder(act)
+                    .setTitle(title)
+                    .setSingleChoiceItems(names.toTypedArray(), get()) { dlg, which ->
+                        set(which)
+                        b.text = label()
+                        dlg.dismiss()
+                    }
+                    .show()
+            }
+            col.addView(b)
+            return b
         }
 
         val places = ArrayList<CheckBox>()
@@ -214,7 +242,63 @@ object HandwritingUi {
             HandwritingSettings.setCloudLookup(act, it)
         }
 
-        head(AppLang.t("کادر نوشتن با دست‌خط (✍)", "Handwriting pad (✍)"))
+        // ------------------------------------------------------------- پنجرهٔ نوشتن با دست‌خط
+        head(AppLang.t("پنجرهٔ «نوشتن با دست‌خط» (✍)", "The “Write by handwriting” window (✍)"))
+        val padPlaceBoxes = ArrayList<CheckBox>()
+        check(
+            AppLang.t(
+                "نمایش پنجرهٔ کامل با لمس آیکون ✍",
+                "Show the full window when tapping the ✍ icon"
+            ),
+            HandwritingSettings.padWindowEnabled(act)
+        ) { v ->
+            HandwritingSettings.setPadWindowEnabled(act, v)
+            for (b in padPlaceBoxes) b.isEnabled = v
+        }
+        note(AppLang.t("نمایش پنجره در هر بخش (فقط وقتی کلید بالا روشن است اثر دارد):", "Show the window in each place (only applies while the switch above is on):"))
+        for (pl in HandwritingSettings.padPlaces()) {
+            padPlaceBoxes.add(
+                check(pl.title, HandwritingSettings.padPlaceEnabled(act, pl.source), HandwritingSettings.padWindowEnabled(act)) { v ->
+                    HandwritingSettings.setPadPlaceEnabled(act, pl.source, v)
+                }
+            )
+        }
+
+        head(AppLang.t("وقتی پنجره غیرفعال است", "When the window is disabled"))
+        choice(
+            AppLang.t("لمس آیکون ✍", "Tapping the ✍ icon"),
+            AppLang.t("لمس آیکون: ", "Tapping the icon: "),
+            HandwritingSettings.offModeTitles(),
+            { HandwritingSettings.padOffMode(act) },
+            { HandwritingSettings.setPadOffMode(act, it) }
+        )
+        note(AppLang.t("«نوار کوچک» فقط بوم نوشتن و نتیجه‌ها را دارد؛ ارسال به فرهنگ و تنظیمات پیشرفته در پنجرهٔ کامل است.", "The “small bar” only has the writing canvas and results; sending to the dictionary and advanced options are in the full window."))
+        choice(
+            AppLang.t("نتیجه در نوار کوچک", "Result in the small bar"),
+            AppLang.t("نتیجه در نوار کوچک: ", "Result in the small bar: "),
+            SttQuietPolicy.MODE_TITLES,
+            { HandwritingSettings.padQuietMode(act) },
+            { HandwritingSettings.setPadQuietMode(act, it) }
+        )
+        val levels = SttQuietPolicy.AUTO_LEVELS
+        choice(
+            AppLang.t("کمترین مطابقت برای نوشتن خودکار", "Minimum match for automatic writing"),
+            AppLang.t("کمترین مطابقت برای نوشتن خودکار: ", "Minimum match for automatic writing: "),
+            levels.map { "$it%" },
+            {
+                val cur = HandwritingSettings.padQuietMinAuto(act)
+                val i = levels.indexOfFirst { it >= cur }
+                if (i >= 0) i else levels.lastIndex
+            },
+            { HandwritingSettings.setPadQuietMinAuto(act, levels[it]) }
+        )
+        check(
+            AppLang.t("پنجره بعد از درج یک واژه خودش بسته شود", "Close the window automatically after a word is inserted"),
+            HandwritingSettings.padAutoClose(act)
+        ) { HandwritingSettings.setPadAutoClose(act, it) }
+
+        // ------------------------------------------------------------- تطبیق و پیشنهاد واژه
+        head(AppLang.t("تطبیق دست‌خط و پیشنهاد واژه", "Handwriting matching and word suggestions"))
         val onlineBox = ArrayList<CheckBox>()
         check(AppLang.t("پیشنهاد واژه با تطبیق شکل نوشته‌شده با دست‌خط‌های موجود", "Suggest words by matching the written shape with existing handwritings"), HandwritingSettings.padMatch(act)) { v ->
             HandwritingSettings.setPadMatch(act, v)
