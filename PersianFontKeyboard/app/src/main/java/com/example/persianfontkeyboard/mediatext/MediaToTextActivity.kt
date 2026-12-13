@@ -44,9 +44,11 @@ import com.example.persianfontkeyboard.dictionary.SttEngineActivity
 import com.example.persianfontkeyboard.dictionary.SttLanguages
 import com.example.persianfontkeyboard.dictionary.SttSettings
 import com.example.persianfontkeyboard.dictionary.SpeechSettings
+import com.example.persianfontkeyboard.handwriting.HandwritingHubActivity
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.translate.TranslateDetect
 import com.example.persianfontkeyboard.translate.TranslateEngine
+import com.example.persianfontkeyboard.translate.TranslateEngineActivity
 import com.example.persianfontkeyboard.translate.TranslateLangs
 import com.example.persianfontkeyboard.translate.TranslateSettings
 import com.example.persianfontkeyboard.MediaExport
@@ -63,6 +65,7 @@ import java.io.File
  *   نیاز به تماشا یا گوش‌دادن (موسیقی را می‌شود همزمان گوش داد). درصد انجام‌شده و باقی‌مانده نشان داده می‌شود.
  *   ترجمه به یک یا چند زبان با «موتور ترجمه»؛ خروجی SRT/VTT/SBV/LRC/TXT/CSV/JSON/PDF، با یا بدون زمان، اصلی/ترجمه/هر دو.
  * متن ← صدا: متن (یا فایل متن/زیرنویس) ← فایل صوتی با «موتور گفتار» فرهنگ واژگان؛ ذخیره و اشتراک‌گذاری.
+ *   بالای کادر متن چهار آیکون میان‌بر هست: موتور تبدیل صدا به متن، دست‌خط شخصی، موتور گفتار و موتور ترجمه.
  */
 class MediaToTextActivity : BaseDictActivity() {
 
@@ -313,7 +316,8 @@ class MediaToTextActivity : BaseDictActivity() {
     private fun buildPaneB() {
         paneB.addView(label(AppLang.t("متن را بنویسید، بچسبانید یا از فایل وارد کنید؛ فایل صوتی مستقیم ساخته می‌شود (نیازی به گوش‌دادن نیست).", "Type, paste or import text; the audio file is made directly (no need to listen)."), 12f, secondary = true))
         ttsText = input(AppLang.t("متن…", "Text…"), 8)
-        paneB.addView(ttsText, lp(6))
+        // کادر متن با نوار چهار آیکونِ موتورها (تبدیل صدا به متن، دست‌خط شخصی، موتور گفتار، موتور ترجمه)
+        paneB.addView(engineIconBox(), lp(6))
         val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         r.addView(button(AppLang.t("📄 وارد کردن از فایل", "📄 Import from a file"), filled = false) {
             pickTextFile.launch(arrayOf("text/*", "application/x-subrip", "application/json", "application/octet-stream"))
@@ -357,6 +361,26 @@ class MediaToTextActivity : BaseDictActivity() {
         ttsResult.addView(button(AppLang.t("📤 اشتراک‌گذاری", "📤 Share"), filled = false) { shareSpeech() }, lp(4))
         paneB.addView(ttsResult, lp(12))
     }
+
+    /** کادر متنِ «متن ← صدا» همراه با نوار چهار آیکونِ میان‌بر به موتورها. */
+    private fun engineIconBox(): View = EngineIconBar.wrap(
+        this,
+        ttsText,
+        listOf(
+            EngineIconBar.Item("🎙", "موتور تبدیل صدا به متن", "Speech-to-text engine") {
+                startActivity(Intent(this, SttEngineActivity::class.java))
+            },
+            EngineIconBar.Item("✍", "دست‌خط شخصی", "Personal handwriting") {
+                startActivity(Intent(this, HandwritingHubActivity::class.java))
+            },
+            EngineIconBar.Item("🗣", "موتور گفتار", "Speech engine") {
+                startActivity(Intent(this, SpeechEngineActivity::class.java))
+            },
+            EngineIconBar.Item("🌐", "موتور ترجمه", "Translation engine") {
+                startActivity(Intent(this, TranslateEngineActivity::class.java))
+            }
+        )
+    )
 
     private fun onSelected(f: (Int) -> Unit) = object : AdapterView.OnItemSelectedListener {
         override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = f(pos)
