@@ -31,6 +31,7 @@ import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.AuthRepository
+import com.example.persianfontkeyboard.dictionary.SttQuietPolicy
 import com.example.persianfontkeyboard.dictionary.WordDetailActivity
 import com.example.persianfontkeyboard.dictionary.friendlyError
 import com.example.persianfontkeyboard.dictionary.runSafely
@@ -49,8 +50,8 @@ import kotlinx.coroutines.launch
  *     و واژه‌های مشابه، مثل «پیشنهاد واژه هنگام تایپ»، پیشنهاد می‌شوند؛
  *  ۳) دست‌خط را می‌تواند به «واژه با دست‌خط» بفرستد یا مستقیم به فرهنگ واژگان (و در صورت تمایل آنلاین) اضافه کند.
  *
- * کاربر می‌تواند این پنجره را غیرفعال کند (از همین پنجره یا از «واژه با دست‌خط ← تنظیمات»)؛
- * در آن صورت [show] پنجره را باز نمی‌کند. وضعیت را با [isEnabled] می‌توان پرسید.
+ * کاربر می‌تواند پنجره را برای همه‌جا یا فقط برای یک بخش غیرفعال کند. در آن صورت [show] بسته به
+ * [HandwritingSettings.padOffMode] فقط پیام کوتاه می‌دهد، «نوار کوچک نوشتن» را باز می‌کند، یا می‌پرسد.
  */
 object HandwritingPad {
 
@@ -77,19 +78,58 @@ object HandwritingPad {
     private fun toast(c: Context, fa: String, en: String) =
         Toast.makeText(c, AppLang.t(fa, en), Toast.LENGTH_SHORT).show()
 
-    /** آیا کاربر پنجرهٔ نوشتن با دست‌خط را فعال گذاشته است؟ (صفحه‌ها می‌توانند آیکون ✍ را بر اساس آن پنهان کنند.) */
+    /** آیا پنجرهٔ کامل نوشتن با دست‌خط (به‌طور کلی) فعال است؟ */
     fun isEnabled(c: Context): Boolean = HandwritingSettings.padWindowEnabled(c)
 
+    /** آیا پنجرهٔ کامل برای این بخش ([source]) فعال است؟ */
+    fun isEnabled(c: Context, source: String): Boolean = HandwritingSettings.padShownFor(c, source)
+
+    /**
+     * ورودی همهٔ آیکون‌های ✍. اگر پنجره برای این بخش فعال باشد پنجرهٔ کامل باز می‌شود؛ وگرنه
+     * طبق [HandwritingSettings.padOffMode]: پیام کوتاه، نوار کوچک نوشتن، یا فهرست پرسش.
+     */
     fun show(act: AppCompatActivity, target: Target) {
-        // کاربر پنجره را غیرفعال کرده است: باز نمی‌شود
-        if (!HandwritingSettings.padWindowEnabled(act)) {
-            toast(
+        if (HandwritingSettings.padShownFor(act, target.source)) {
+            showImpl(act, target, false)
+            return
+        }
+        when (HandwritingSettings.padOffMode(act)) {
+            HandwritingSettings.OFF_COMPACT -> showImpl(act, target, true)
+            HandwritingSettings.OFF_MENU -> showOffMenu(act, target)
+            else -> toast(
                 act,
                 "پنجرهٔ «نوشتن با دست‌خط» غیرفعال است. از «واژه با دست‌خط ← تنظیمات» می‌توانید دوباره روشنش کنید.",
                 "The “Write by handwriting” window is disabled. You can turn it back on in “Word in handwriting → Settings”."
             )
-            return
         }
+    }
+
+    /** پنجرهٔ کامل را یک‌بار و بدون توجه به غیرفعال بودن باز می‌کند. */
+    fun showOnce(act: AppCompatActivity, target: Target) = showImpl(act, target, false)
+
+    /** نوار کوچک نوشتن را (بدون توجه به غیرفعال بودن پنجرهٔ کامل) باز می‌کند. */
+    fun showCompact(act: AppCompatActivity, target: Target) = showImpl(act, target, true)
+
+    private fun showOffMenu(act: AppCompatActivity, target: Target) {
+        val items = arrayOf(
+            AppLang.t("باز کردن یک‌بار (پنجرهٔ کامل)", "Open once (full window)"),
+            AppLang.t("نوار کوچک نوشتن", "Small writing bar"),
+            AppLang.t("تنظیمات واژه با دست‌خط", "Word-handwriting settings")
+        )
+        AlertDialog.Builder(act)
+            .setTitle("✍️ " + AppLang.t("پنجرهٔ نوشتن با دست‌خط غیرفعال است", "The handwriting window is disabled"))
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showImpl(act, target, false)
+                    1 -> showImpl(act, target, true)
+                    else -> HandwritingUi.showSettingsDialog(act)
+                }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun showImpl(act: AppCompatActivity, target: Target, compact: Boolean) {
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val handler = Handler(Looper.getMainLooper())
@@ -113,6 +153,8 @@ object HandwritingPad {
         var scriptFilter = ""
         // دست‌خط‌های سریعِ ذخیره‌شده از همین نوشتن (برای جایگزینی وقتی کاربر واژهٔ دیگری را از پیشنهادها می‌زند)
         var quickIds: List<String> = emptyList()
+        // در نوار کوچک، پس از تطبیق، «حالت بی‌پنجره» (نوشتن خودکار بهترین نتیجه) اینجا اجرا می‌شود
+        var quietApply: (List<HwSuggestion>, List<String>) -> Unit = { _, _ -> }
         lateinit var dialog: AlertDialog
 
         // ----------------------------------------------------------------- اجزای صفحه
@@ -169,6 +211,11 @@ object HandwritingPad {
             }
         }
 
+        /** پس از درج یک واژه: اگر کاربر «بستن خودکار» را روشن کرده باشد پنجره بسته می‌شود. */
+        fun afterInsert() {
+            if (HandwritingSettings.padAutoClose(act)) dialog.dismiss()
+        }
+
         // ----------------------------------------------------------------- متن تشخیص‌داده‌شده
         fun showRecognized(list: List<String>) {
             recBox.removeAllViews()
@@ -179,6 +226,7 @@ object HandwritingPad {
                         target.insert(t)
                         noteWritten(t)
                         status.text = AppLang.t("درج شد و در دست‌خط‌های سریع ذخیره شد. می‌توانید واژهٔ بعدی را بنویسید.", "Inserted and saved to quick handwritings. You can write the next word.")
+                        afterInsert()
                     },
                     LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
                 )
@@ -242,6 +290,7 @@ object HandwritingPad {
                 noteWritten(s.term)
                 status.text = AppLang.t("درج شد و در دست‌خط‌های سریع ذخیره شد. برای دیدن جزئیات واژه، آن را نگه دارید.", "Inserted and saved to quick handwritings. Press and hold a word to see its details.")
                 refresh()
+                afterInsert()
             }
             row.setOnLongClickListener {
                 val w = s.word
@@ -293,6 +342,7 @@ object HandwritingPad {
                 } else {
                     AppLang.t("یکی را لمس کنید تا درج شود:", "Tap one to insert it:")
                 }
+                if (compact) quietApply(list, texts)
             }
         }
 
@@ -308,8 +358,11 @@ object HandwritingPad {
                 recognized = texts
                 showRecognized(texts)
                 if (wantMatch) startMatch(token, texts)
-                else status.text = if (texts.isEmpty()) AppLang.t("متنی تشخیص داده نشد.", "Nothing recognized.")
-                else AppLang.t("یکی را لمس کنید تا درج شود:", "Tap one to insert it:")
+                else {
+                    status.text = if (texts.isEmpty()) AppLang.t("متنی تشخیص داده نشد.", "Nothing recognized.")
+                    else AppLang.t("یکی را لمس کنید تا درج شود:", "Tap one to insert it:")
+                    if (compact) quietApply(emptyList(), texts)
+                }
             }
             val r = recognizer
             if (r != null && ready) {
@@ -366,6 +419,28 @@ object HandwritingPad {
             selected = null
             recBox.removeAllViews()
             showSuggestions(emptyList())
+        }
+
+        // «حالت بی‌پنجره» نوار کوچک: فهرست برای انتخاب / نوشتن خودکار اگر مطابقت کافی بود / همیشه بهترین نتیجه
+        quietApply = { list, texts ->
+            val mode = HandwritingSettings.padQuietMode(act)
+            if (mode != SttQuietPolicy.ASK) {
+                val best = list.firstOrNull()
+                val term = best?.term ?: texts.firstOrNull()
+                val score = if (best != null) best.percent.toFloat() / 100f else 0f
+                if (term != null && term.isNotBlank() &&
+                    SttQuietPolicy.autoPick(mode, HandwritingSettings.padQuietMinAuto(act), score)
+                ) {
+                    target.insert(term)
+                    noteWritten(term)
+                    clearAll()
+                    status.text = AppLang.t(
+                        "«$term» نوشته و در دست‌خط‌های سریع ذخیره شد. واژهٔ بعدی را بنویسید.",
+                        "“$term” was written and saved to quick handwritings. Write the next word."
+                    )
+                    afterInsert()
+                }
+            }
         }
 
         canvasView.onStrokeStart = {
@@ -476,20 +551,20 @@ object HandwritingPad {
 
         // ----------------------------------------------------------------- غیرفعال کردن پنجره
         fun confirmDisableWindow() {
+            val label = HandwritingQuick.sourceLabel(target.source)
+            val items = arrayOf(
+                AppLang.t("فقط برای «$label»", "Only for “$label”"),
+                AppLang.t("همه‌جا", "Everywhere")
+            )
             AlertDialog.Builder(act)
                 .setTitle(AppLang.t("غیرفعال کردن پنجرهٔ نوشتن با دست‌خط", "Disable the handwriting window"))
-                .setMessage(
-                    AppLang.t(
-                        "از این پس با لمس آیکون ✍ (در ویرایشگر اصلی، تبدیل متن به دبیره‌های باستانی، فرهنگ واژگان، تالارها و ...) این پنجره باز نمی‌شود.\n\nهر وقت خواستید از «واژه با دست‌خط ← تنظیمات ← کادر نوشتن با دست‌خط» دوباره روشنش کنید.",
-                        "From now on, tapping the ✍ icon (in the main editor, ancient-scripts converter, the dictionary, chat rooms, etc.) will not open this window.\n\nYou can turn it back on any time in “Word in handwriting → Settings → Handwriting pad”."
-                    )
-                )
-                .setPositiveButton(AppLang.t("غیرفعال شود", "Disable")) { _, _ ->
-                    HandwritingSettings.setPadWindowEnabled(act, false)
+                .setItems(items) { _, which ->
+                    if (which == 0) HandwritingSettings.setPadPlaceEnabled(act, target.source, false)
+                    else HandwritingSettings.setPadWindowEnabled(act, false)
                     toast(
                         act,
-                        "پنجرهٔ نوشتن با دست‌خط غیرفعال شد.",
-                        "The handwriting window was disabled."
+                        "پنجره غیرفعال شد. از «واژه با دست‌خط ← تنظیمات ← کادر نوشتن با دست‌خط» دوباره روشنش کنید.",
+                        "The window was disabled. Turn it back on in “Word in handwriting → Settings → Handwriting pad”."
                     )
                     dialog.dismiss()
                 }
@@ -592,9 +667,10 @@ object HandwritingPad {
             }
         }
         styleScript()
-        box.addView(scriptBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        // در نوار کوچک، دکمهٔ فیلتر خط نیست
+        if (!compact) box.addView(scriptBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
 
-        box.addView(canvasView, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(8) })
+        box.addView(canvasView, LinearLayout.LayoutParams(-1, dp(if (compact) 130 else 190)).apply { topMargin = dp(8) })
 
         val actions = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -613,6 +689,8 @@ object HandwritingPad {
             handler.removeCallbacks(recRunnable)
             runNow()
         }, gap())
+        // در نوار کوچک، راه سریع رسیدن به تنظیمات (برای روشن کردن دوبارهٔ پنجرهٔ کامل)
+        if (compact) actions.addView(smallButton("⚙") { HandwritingUi.showSettingsDialog(act) }, gap())
         box.addView(actions, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
 
         box.addView(status)
@@ -623,40 +701,48 @@ object HandwritingPad {
         box.addView(sugTitle)
         box.addView(sugBox)
 
-        // ارسال خودِ دست‌خط
-        box.addView(TextView(act).apply {
-            text = AppLang.t("ارسال خودِ دست‌خط (نه عکس):", "Send the handwriting itself (not a photo):")
-            textSize = 12f
-            setTextColor(secondary)
-            setPadding(0, dp(12), 0, dp(4))
-            textDirection = AppLang.textDirection
-        })
-        val sendRow = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        sendRow.addView(smallButton("📝 " + AppLang.t("به «واژه با دست‌خط»", "To “Word in handwriting”"), true) { sendToWordScreen() },
-            LinearLayout.LayoutParams(-1, -2))
-        sendRow.addView(smallButton("📚 " + AppLang.t("به فرهنگ واژگان (برای این واژه)", "To the dictionary (for this word)")) { addToDictionary() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        box.addView(sendRow)
+        if (!compact) {
+            // ارسال خودِ دست‌خط
+            box.addView(TextView(act).apply {
+                text = AppLang.t("ارسال خودِ دست‌خط (نه عکس):", "Send the handwriting itself (not a photo):")
+                textSize = 12f
+                setTextColor(secondary)
+                setPadding(0, dp(12), 0, dp(4))
+                textDirection = AppLang.textDirection
+            })
+            val sendRow = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            sendRow.addView(smallButton("📝 " + AppLang.t("به «واژه با دست‌خط»", "To “Word in handwriting”"), true) { sendToWordScreen() },
+                LinearLayout.LayoutParams(-1, -2))
+            sendRow.addView(smallButton("📚 " + AppLang.t("به فرهنگ واژگان (برای این واژه)", "To the dictionary (for this word)")) { addToDictionary() },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            box.addView(sendRow)
 
-        box.addView(TextView(act).apply {
-            textSize = 11f
-            setTextColor(secondary)
-            setPadding(0, dp(10), 0, 0)
-            textDirection = AppLang.textDirection
-            text = AppLang.t(
-                "تشخیص متن فقط برای فارسی، انگلیسی و عربی است؛ برای دبیره‌های باستانی، تطبیق شکل دست‌خط با دست‌خط‌های ذخیره‌شدهٔ همان واژه‌ها پیشنهاد می‌دهد. تنظیمات: «واژه با دست‌خط» ← تنظیمات.",
-                "Text recognition covers Persian, English and Arabic only; for ancient scripts, shape matching suggests words from saved handwritings. Settings: “Word in handwriting” → Settings."
+            box.addView(TextView(act).apply {
+                textSize = 11f
+                setTextColor(secondary)
+                setPadding(0, dp(10), 0, 0)
+                textDirection = AppLang.textDirection
+                text = AppLang.t(
+                    "تشخیص متن فقط برای فارسی، انگلیسی و عربی است؛ برای دبیره‌های باستانی، تطبیق شکل دست‌خط با دست‌خط‌های ذخیره‌شدهٔ همان واژه‌ها پیشنهاد می‌دهد. تنظیمات: «واژه با دست‌خط» ← تنظیمات.",
+                    "Text recognition covers Persian, English and Arabic only; for ancient scripts, shape matching suggests words from saved handwritings. Settings: “Word in handwriting” → Settings."
+                )
+            })
+
+            // غیرفعال کردن این پنجره (مثل «نمایش پنجره» در موتور تبدیل صدا به متن) + میان‌بر تنظیمات
+            val footer = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            footer.addView(
+                smallButton("🚫 " + AppLang.t("غیرفعال کردن این پنجره", "Disable this window")) { confirmDisableWindow() },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) }
             )
-        })
-
-        // غیرفعال کردن این پنجره (مثل «نمایش پنجره» در موتور تبدیل صدا به متن)
-        box.addView(
-            smallButton("🚫 " + AppLang.t("غیرفعال کردن این پنجره", "Disable this window")) { confirmDisableWindow() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
-        )
+            footer.addView(smallButton("⚙") { HandwritingUi.showSettingsDialog(act) }, LinearLayout.LayoutParams(-2, -2))
+            box.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
 
         dialog = AlertDialog.Builder(act)
-            .setTitle("✍️ " + AppLang.t("نوشتن با دست‌خط", "Write by handwriting"))
+            .setTitle(
+                if (compact) "✍️ " + AppLang.t("نوشتن سریع با دست‌خط", "Quick handwriting")
+                else "✍️ " + AppLang.t("نوشتن با دست‌خط", "Write by handwriting")
+            )
             .setView(ScrollView(act).apply { addView(box) })
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .create()
