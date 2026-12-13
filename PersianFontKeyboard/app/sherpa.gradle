@@ -11,8 +11,9 @@
 // تنظیم (gradle.properties):
 //   withSherpa=false     خاموش‌کردن کامل (برنامه بدون موتور sherpa ساخته می‌شود)
 //   sherpaVersion=2.0.3  نسخهٔ sherpa-onnx
-// اگر فایل sherpa-onnx-*.aar در app/libs باشد (مثلاً برای Piper)، همان استفاده می‌شود و این دانلود انجام نمی‌شود
-// (پل اتصال src/sherpa/SherpaAsrBridge.kt فقط وقتی کتابخانه هست کامپایل می‌شود).
+// اگر فایل sherpa-onnx-*.aar در app/libs باشد، همان استفاده می‌شود و این دانلود انجام نمی‌شود
+// (پل اتصال src/sherpa/SherpaAsrBridge.kt در هر دو حالت کامپایل می‌شود؛ پایین‌ترین بخش همین فایل).
+// پیش‌فرض بیلد گیت‌هاب AAR نمی‌گذارد؛ پس همین مسیر سبک (فقط arm64، ≈۱۰ مگابایت) استفاده می‌شود.
 
 def sherpaVersion = (project.findProperty('sherpaVersion') ?: '2.0.3').toString().trim()
 def sherpaEnabled = (project.findProperty('withSherpa') ?: 'true').toString().trim() == 'true'
@@ -105,4 +106,30 @@ if (sherpaEnabled && !sherpaAarPresent) {
     }
 
     tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'fetchSherpaApi', 'fetchSherpaLibs' }
+}
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+// حالت دوم: فایل sherpa-onnx-*.aar در app/libs هست (مثلاً با گزینهٔ use_sherpa_aar در بیلد گیت‌هاب).
+// ⚠ باگ قبلی: در این حالت هیچ‌کدام از کارهای بالا انجام نمی‌شد و «پل اتصال» (src/sherpa/SherpaAsrBridge.kt) هرگز
+//   کامپایل نمی‌شد؛ برنامه Class.forName(SherpaAsrBridge) را پیدا نمی‌کرد و می‌نوشت «موتور sherpa در این بیلد نیست».
+// حالا: پل اتصال در این حالت هم کامپایل می‌شود، و کتابخانه‌های بومی ABIهای غیر از arm64 (که فقط حجم اضافه می‌کردند
+// و پل روی آن‌ها اجرا نمی‌شود) از APK حذف می‌شوند. (نسخهٔ AAR باید با API پل هم‌خوان باشد: ۲٫۰٫۳)
+// ───────────────────────────────────────────────────────────────────────────────────────────────
+if (sherpaEnabled && sherpaAarPresent) {
+    android {
+        sourceSets {
+            main {
+                java.srcDir('src/sherpa')
+            }
+        }
+        packaging {
+            jniLibs {
+                excludes += [
+                    '**/armeabi-v7a/libonnxruntime.so', '**/x86/libonnxruntime.so', '**/x86_64/libonnxruntime.so',
+                    '**/armeabi-v7a/libsherpa-onnx-jni.so', '**/x86/libsherpa-onnx-jni.so', '**/x86_64/libsherpa-onnx-jni.so',
+                    '**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so'
+                ]
+            }
+        }
+    }
 }

@@ -37,6 +37,9 @@ def appAbis = appAbisProp ? appAbisProp.split(',').collect { it.trim() }.findAll
 def appLocalesProp = (project.hasProperty('appLocales') ? project.property('appLocales') : 'fa,prs,en,ar,ku,ckb,az,tr,lrc,bal,glk,mzn,tk,hy,syr,ps,tg,he,iw').toString().trim()
 def appLocales = appLocalesProp ? appLocalesProp.split(',').collect { it.trim() }.findAll { it } : []
 def shrinkRelease = (project.findProperty('shrinkRelease') ?: 'false').toString().trim() == 'true'
+// voskBundled: false (پیش‌فرض) = کتابخانهٔ بومی Vosk (libvosk.so، چند ده مگابایت برای همهٔ معماری‌ها) داخل APK نمی‌آید و
+//              کاربر آن را از «موتورهای پشتیبانی‌شده ← Vosk ← دانلود موتور» می‌گیرد (VoskRuntime.kt). true = مثل قبل همراه برنامه.
+def voskBundled = (project.findProperty('voskBundled') ?: 'false').toString().trim() == 'true'
 
 android {
     namespace = 'com.example.persianfontkeyboard'
@@ -110,6 +113,10 @@ android {
         jniLibs {
             // ffmpeg-kit و کتابخانه‌های دیگر ممکن است libc++_shared.so را هم بیاورند
             pickFirsts += ['**/libc++_shared.so']
+            // موتور Vosk ماژولار است: فقط کلاس‌های جاوای کوچکش همراه برنامه می‌ماند؛ libvosk.so را کاربر دانلود می‌کند
+            if (!voskBundled) {
+                excludes += ['**/libvosk.so']
+            }
             // کتابخانه‌های native داخل APK فشرده ذخیره شوند (حجم APK کمتر؛ هنگام نصب فقط ABI همان گوشی استخراج می‌شود)
             useLegacyPackaging = true
         }
@@ -235,6 +242,7 @@ dependencies {
     implementation 'com.arthenica:smart-exception-java:0.2.1'
 
     // تشخیص گفتار آفلاین (Vosk) برای استخراج خودکار زیرنویس؛ مدل بار اول دانلود می‌شود.
+    // (کتابخانهٔ بومی libvosk.so عمداً از APK حذف شده و جداگانه دانلود می‌شود؛ نگاه کنید به VoskRuntime.kt و voskBundled)
     // Whisper با whisper.cpp در src/main/cpp ساخته می‌شود (بدون وابستگی Maven).
     implementation 'com.alphacephei:vosk-android:0.3.47'
     implementation 'net.java.dev.jna:jna:5.13.0@aar'

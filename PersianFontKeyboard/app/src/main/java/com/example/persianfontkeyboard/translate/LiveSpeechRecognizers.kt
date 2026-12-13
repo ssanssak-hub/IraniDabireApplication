@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.translate
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.SubtitleLine
 import com.example.persianfontkeyboard.SubtitleSegmenter
+import com.example.persianfontkeyboard.VoskRuntime
 import com.example.persianfontkeyboard.WhisperNative
 import org.json.JSONObject
 import org.vosk.LibVosk
@@ -54,18 +55,16 @@ class VoskLiveRecognizer(
 
     override var listener: LiveRecognizer.Listener? = null
 
-    private val model: Model
-    private var rec: Recognizer
+    // موتور بومی Vosk ماژولار است (VoskRuntime): نبودنش خطای روشن می‌دهد، نه کرش. ترتیب تعریف‌ها مهم است (model پیش از rec)
+    private val model: Model = VoskRuntime.guard {
+        LibVosk.setLogLevel(LogLevel.WARNINGS)
+        Model(modelDir)
+    }
+    private var rec: Recognizer = newRecognizer()
     private var fed = 0L                 // نمونه‌های داده‌شده از آغاز کار
     private var instanceBase = 0L        // مقدار fed هنگام ساخت Recognizer فعلی
     private var utteranceStart = -1L
     private var lastPartial = ""
-
-    init {
-        LibVosk.setLogLevel(LogLevel.WARNINGS)
-        model = Model(modelDir)
-        rec = newRecognizer()
-    }
 
     private fun newRecognizer(): Recognizer = Recognizer(model, RATE.toFloat()).also { it.setWords(true) }
 

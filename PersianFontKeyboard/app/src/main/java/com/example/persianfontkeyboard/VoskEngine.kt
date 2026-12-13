@@ -17,9 +17,12 @@ object VoskEngine {
         onProgress: (Int) -> Unit,
         cancelled: () -> Boolean
     ): List<SubtitleSegmenter.Word> {
-        LibVosk.setLogLevel(LogLevel.WARNINGS)
+        // موتور بومی Vosk ماژولار است (VoskRuntime)؛ اگر نصب نباشد خطای روشن می‌دهد، نه کرش
+        val model = VoskRuntime.guard {
+            LibVosk.setLogLevel(LogLevel.WARNINGS)
+            Model(modelDir)
+        }
         val words = ArrayList<SubtitleSegmenter.Word>()
-        val model = Model(modelDir)
         try {
             val recognizer = Recognizer(model, AudioExtractor.SAMPLE_RATE.toFloat())
             try {

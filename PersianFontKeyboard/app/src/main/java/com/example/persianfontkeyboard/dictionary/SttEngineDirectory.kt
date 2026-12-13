@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.TinyAsrNative
+import com.example.persianfontkeyboard.VoskRuntime
 import com.example.persianfontkeyboard.WhisperNative
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.translate.AsrModelSources
@@ -53,10 +54,13 @@ object SttEngineDirectory {
         /** مخزن گیت‌هاب برای خواندن آخرین انتشار: owner/repo */
         val github: String?,
         val downloadLabel: String?,
-        val download: (() -> Unit)?
+        val download: (() -> Unit)?,
+        /** دکمهٔ اضافهٔ کارت (مثلاً نصب/حذف موتور جداشدنی Vosk) */
+        val extraLabel: String? = null,
+        val extra: (() -> Unit)? = null
     )
 
-    private fun infos(a: Actions): List<Info> = listOf(
+    private fun infos(a: Actions, act: AppCompatActivity): List<Info> = listOf(
         Info(
             "🟢", "Vosk",
             AppLang.t(
@@ -64,10 +68,18 @@ object SttEngineDirectory {
                 "Light, fast and low-latency; fully offline. Good for weak phones and live translation. Medium accuracy, no punctuation."
             ),
             AppLang.t("مدل: فایل zip (پوشهٔ am)", "Model: a zip file (with an am folder)"),
-            true, AppLang.t("همراه برنامه است", "Built into the app"),
+            VoskRuntime.isAvailable(),
+            if (VoskRuntime.isAvailable()) AppLang.t("موتور نصب است", "Engine installed")
+            else AppLang.t("موتور نصب نیست؛ با دکمهٔ «دانلود موتور Vosk» نصب کنید (همراه برنامه نیست تا حجم برنامه کم بماند)", "Engine not installed; use “Download the Vosk engine” (it isn't bundled, to keep the app small)"),
             "https://alphacephei.com/vosk/models", AppLang.t("سایت مدل‌های Vosk", "Vosk models site"),
             "alphacep/vosk-api",
-            AppLang.t("⬇ دانلود آخرین مدل‌های Vosk", "⬇ Download the latest Vosk models"), a.voskWhisper
+            AppLang.t("⬇ دانلود آخرین مدل‌های Vosk", "⬇ Download the latest Vosk models"), a.voskWhisper,
+            if (!VoskRuntime.isAvailable()) AppLang.t("⬇ دانلود موتور Vosk", "⬇ Download the Vosk engine")
+            else if (VoskRuntime.canRemove()) AppLang.t("🗑 حذف موتور Vosk (آزاد شدن فضا)", "🗑 Remove the Vosk engine (free space)")
+            else null,
+            if (!VoskRuntime.isAvailable()) ({ VoskRuntime.confirmInstall(act) { show(act, a) } })
+            else if (VoskRuntime.canRemove()) ({ VoskRuntime.confirmRemove(act) { show(act, a) } })
+            else null
         ),
         Info(
             "🔵", "Whisper (whisper.cpp)",
@@ -177,7 +189,7 @@ object SttEngineDirectory {
             }
         }
 
-        for (info in infos(actions)) {
+        for (info in infos(actions, act)) {
             val card = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -224,6 +236,20 @@ object SttEngineDirectory {
             }
             card.setOnClickListener { primary() }
 
+            val extraAction = info.extra
+            val extraLabel = info.extraLabel
+            if (extraAction != null && extraLabel != null) {
+                // دکمهٔ اضافه (نصب/حذف موتور جداشدنی) در ردیف جدا، تا ردیف دکمه‌های اصلی شلوغ نشود
+                card.addView(Button(act).apply {
+                    text = extraLabel
+                    isAllCaps = false
+                    textSize = 12f
+                    setOnClickListener {
+                        dlg?.dismiss()
+                        extraAction()
+                    }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            }
             val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
             if (info.download != null && info.downloadLabel != null) {
                 row.addView(Button(act).apply {
