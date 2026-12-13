@@ -22,6 +22,12 @@ object CastSettings {
     fun setSnapOnset(c: Context, v: Boolean) = prefs(c).edit().putBoolean("snap", v).apply()
     fun autoFx(c: Context) = prefs(c).getBoolean("auto_fx", true)
     fun setAutoFx(c: Context, v: Boolean) = prefs(c).edit().putBoolean("auto_fx", v).apply()
+    /** کاهش هوشمند: هنگام دوبله فقط باند گفتارِ صدای اصلی پایین بیاید، نه کل صدا (ماشین، پرنده، موسیقی بماند). */
+    fun smartDuck(c: Context) = prefs(c).getBoolean("smart_duck", true)
+    fun setSmartDuck(c: Context, v: Boolean) {
+        prefs(c).edit().putBoolean("smart_duck", v).apply()
+        com.example.persianfontkeyboard.mediatext.DubDuck.smart = v
+    }
     /** وقتی جنسیت گوینده قابل تشخیص نیست چه شود. */
     fun unknownPolicy(c: Context) = prefs(c).getInt("unknown", UNKNOWN_PREVIOUS)
     fun setUnknownPolicy(c: Context, v: Int) = prefs(c).edit().putInt("unknown", v).apply()
