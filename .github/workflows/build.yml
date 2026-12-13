@@ -8,8 +8,12 @@ on:
         description: 'مدل صدای Piper (حدود ۶۵ مگابایت) همراه برنامه شود؟ (پیش‌فرض: خیر)'
         type: boolean
         default: false
+      use_sherpa_aar:
+        description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، نسخهٔ ۲٫۰٫۳)، فایل AAR کامل sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR حجم بیشتری دارد)'
+        type: boolean
+        default: false
       sherpa_version:
-        description: 'قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 1.12.14)؛ خالی = آخرین نسخه'
+        description: 'فقط با use_sherpa_aar: قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 2.0.3)؛ خالی = آخرین نسخه'
         type: string
         default: ''
 
@@ -101,8 +105,11 @@ jobs:
       #    • اگر دانلود خطا بدهد، چند بار تلاش می‌شود؛ و هر لحظه فایل کامل و سالم داشته باشیم دیگر دانلود نمی‌شود
       #    • بعد از بیلد موفق، همین فایل از ران‌نر پاک می‌شود (مرحلهٔ «حذف فایل موتور گفتار» پایین‌تر)
       # ═══════════════════════════════════════════════════════
+      #    ⚠ پیش‌فرض خاموش است. موتور sherpa به‌صورت سبک در خودِ بیلد گریدل (app/sherpa.gradle) گرفته می‌شود: فقط arm64، فشرده، ≈۱۰ مگابایت.
+      #    (قبلاً این AAR همیشه گرفته می‌شد و باعث می‌شد گریدل مسیر سبک را رد کند و پل اتصال کامپایل نشود.)
       - name: Download sherpa-onnx AAR (speech engine)
         id: sherpa
+        if: ${{ inputs.use_sherpa_aar }}
         working-directory: ${{ github.workspace }}
         env:
           LIBS_DIR: PersianFontKeyboard/app/libs
@@ -715,6 +722,39 @@ jobs:
           fi
           echo "APK_BYTES=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
           echo "✅ گزارش حجم در خلاصهٔ اجرا (Summary) ثبت شد"
+
+      # ═══════════════════════════════════════════════════════
+      # ۱-د) بررسی موتورهای گفتار داخل APK (فقط گزارش/هشدار؛ بیلد را خراب نمی‌کند)
+      #    • sherpa: کتابخانهٔ بومی arm64 و پل اتصال (SherpaAsrBridge) باید داخل APK باشند؛ وگرنه برنامه می‌نویسد «موتور sherpa در این بیلد نیست»
+      #    • Vosk: libvosk.so نباید داخل APK باشد (ماژولار است؛ کاربر داخل برنامه دانلودش می‌کند)، مگر با voskBundled=true
+      # ═══════════════════════════════════════════════════════
+      - name: Verify speech engines inside the APK
+        continue-on-error: true
+        env:
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          set -uo pipefail
+          APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          LIST=$(unzip -Z1 "$APK")
+          SHERPA_SO=no; SHERPA_BRIDGE=no; VOSK_SO=no
+          grep -q '^lib/arm64-v8a/libsherpa-onnx-jni.so$' <<< "$LIST" && SHERPA_SO=yes
+          unzip -p "$APK" 'classes*.dex' 2>/dev/null | grep -aq 'translate/SherpaAsrBridge' && SHERPA_BRIDGE=yes
+          grep -q '/libvosk.so$' <<< "$LIST" && VOSK_SO=yes
+          {
+            echo "### 🎙️ موتورهای گفتار داخل APK"
+            echo "| مورد | وضعیت |"
+            echo "|---|---|"
+            echo "| sherpa-onnx (کتابخانهٔ بومی arm64) | ${SHERPA_SO} |"
+            echo "| sherpa-onnx (پل اتصال SherpaAsrBridge) | ${SHERPA_BRIDGE} |"
+            echo "| Vosk (libvosk.so داخل APK) | ${VOSK_SO} (انتظار: no؛ جداشدنی) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SHERPA_SO" != yes ] || [ "$SHERPA_BRIDGE" != yes ]; then
+            echo "::warning::موتور sherpa کامل داخل APK نیست (کتابخانه: $SHERPA_SO، پل: $SHERPA_BRIDGE). احتمالاً دانلود از GitHub هنگام بیلد خطا داده؛ لاگ مرحلهٔ Build را برای «sherpa:» ببینید."
+          fi
+          if [ "$VOSK_SO" = yes ]; then
+            echo "::warning::libvosk.so داخل APK هست؛ voskBundled=true است یا حذفش کار نکرده."
+          fi
 
       # ═══════════════════════════════════════════════════════
       # ۲) حذف فایل موتور گفتار پس از بیلد موفق
