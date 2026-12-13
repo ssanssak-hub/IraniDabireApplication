@@ -239,7 +239,7 @@ object GithubPublisher {
                 }
                 throw e
             }
-        } else if (state is FileCheck.Mine && state.status != "pending" && !admin) {
+        } else if (state.status != "pending" && !admin) {
             // ویرایش فایل تأییدشده/ردشده باید دوباره به صف تأیید برگردد؛ پیش از آپلود مطمئن می‌شویم قوانین اجازه می‌دهند.
             try {
                 ref.update("status", "pending", "updatedAt", FieldValue.serverTimestamp()).await()

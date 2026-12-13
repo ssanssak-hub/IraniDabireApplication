@@ -434,8 +434,8 @@ object FreeDesignBackgroundPresets {
         fill(c,0xFFE9E0D2.toInt(),a)
         val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xFF8B7A66.toInt();alpha=(a*.09f).toInt();strokeWidth=1f}
         val step=maxOf(3,w/110)
-        for(x in 0 until w step step) c.drawLine(x.toFloat(),0f,(x+h*.08f).toFloat(),h.toFloat(),p)
-        for(y in 0 until h step step) c.drawLine(0f,y.toFloat(),w.toFloat(),(y+w*.04f).toFloat(),p)
+        for(x in 0 until w step step) c.drawLine(x.toFloat(),0f,(x+h*.08f),h.toFloat(),p)
+        for(y in 0 until h step step) c.drawLine(0f,y.toFloat(),w.toFloat(),(y+w*.04f),p)
     }
 
     private fun obsidian(c: Canvas, w: Int, h: Int, a: Int) {

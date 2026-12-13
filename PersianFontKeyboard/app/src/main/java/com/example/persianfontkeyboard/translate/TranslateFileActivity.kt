@@ -345,7 +345,7 @@ class TranslateFileActivity : BaseDictActivity() {
                         var pages = 0
                         if (ext == "pdf") {
                             pdf = withContext(Dispatchers.IO) { PdfTextEngine(this@TranslateFileActivity, file, null) }
-                            pages = withContext(Dispatchers.IO) { pdf!!.pageCount }
+                            pages = withContext(Dispatchers.IO) { pdf.pageCount }
                         } else {
                             raw = withContext(Dispatchers.IO) { file.readText(Charsets.UTF_8) }
                         }
@@ -368,7 +368,7 @@ class TranslateFileActivity : BaseDictActivity() {
                                         if (pages == 0) sb.append(AppLang.t("(بدون صفحه)", "(no pages)"))
                                         else for (p in a..b) {
                                             status.text = AppLang.t("${item.name} ← ${TranslateLangs.nameOf(to)} · صفحهٔ $p از $b", "${item.name} → ${TranslateLangs.nameOf(to)} · page $p of $b")
-                                            val text = withContext(Dispatchers.IO) { pdf!!.text(p - 1) }
+                                            val text = withContext(Dispatchers.IO) { pdf.text(p - 1) }
                                             failures += appendPiece(sb, "## " + AppLang.t("صفحهٔ $p", "Page $p"), FileTranslateFormats.reflow(text), from, to, both)
                                             progress.progress = base + (p - a + 1) * 100 / (b - a + 1)
                                         }
@@ -389,7 +389,7 @@ class TranslateFileActivity : BaseDictActivity() {
                                         })
                                     }
                                     ext == "xml" && FileTranslateFormats.hasAndroidStrings(raw!!) ->
-                                        sb.append(FileTranslateFormats.translateAndroidXml(raw!!, piecewise(item.name, from, to) { failures++ }))
+                                        sb.append(FileTranslateFormats.translateAndroidXml(raw, piecewise(item.name, from, to) { failures++ }))
                                     ext == "po" || ext == "pot" ->
                                         sb.append(FileTranslateFormats.translatePo(raw!!, piecewise(item.name, from, to) { failures++ }))
                                     ext == "json" -> {

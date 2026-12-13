@@ -722,7 +722,7 @@ object IraniDabireh {
                     val pv = prevLetter(i)
                     val nx = nextLetter(i)
                     val consonantYe = pv == null ||
-                        (pv != null && isVowelLetter(pv) && pv != 'ی') ||
+                        (isVowelLetter(pv) && pv != 'ی') ||
                         (nx != null && isVowelLetter(nx) && nx != 'ی')
                     emit(if (consonantYe) "y" else "i")
                 }

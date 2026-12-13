@@ -29,7 +29,7 @@ object FreeDesignBackgroundFxTicker {
             if (act.isFinishing || act.isDestroyed) return
             val canvas = findCanvas(act.window.decorView)
             val animated = canvas != null && FreeDesignBackgroundFx.fxOf(canvas.bgPresetId) > 0
-            if (animated) canvas?.invalidate()
+            if (animated) canvas.invalidate()
             handler.postDelayed(this, if (animated) FRAME_MS else IDLE_MS)
         }
     }

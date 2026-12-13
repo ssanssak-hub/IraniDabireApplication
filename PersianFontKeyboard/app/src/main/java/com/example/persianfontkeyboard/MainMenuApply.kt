@@ -1236,7 +1236,7 @@ object MainMenuApply {
         if ((wantFace || cfg.bold) && !isOurs(b, tv.typeface)) {
             val app = tv.typeface
             b.appTypeface = app
-            val menuFace = if (wantFace) menuTypeface(ctx, cfg.fontFile!!) else null
+            val menuFace = if (wantFace) menuTypeface(ctx, cfg.fontFile) else null
             val style = (app?.style ?: 0) and Typeface.ITALIC or (if (cfg.bold) Typeface.BOLD else Typeface.NORMAL)
             val face = Typeface.create(menuFace ?: app ?: Typeface.DEFAULT, style)
             b.ourTypeface = face

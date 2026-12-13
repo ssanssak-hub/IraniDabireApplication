@@ -304,7 +304,7 @@ class TourCard(
                 setPadding(dp(6), dp(8), dp(6), dp(8))
                 isClickable = true
                 setOnClickListener {
-                    onNever?.invoke()
+                    onNever.invoke()
                     dismiss(true)
                 }
             }

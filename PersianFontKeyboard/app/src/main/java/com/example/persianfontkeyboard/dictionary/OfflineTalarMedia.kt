@@ -543,7 +543,7 @@ object OfflineTalarMedia {
         for (p in lm.getProviders(true)) {
             try {
                 val l = lm.getLastKnownLocation(p) ?: continue
-                if (best == null || l.time > best!!.time) best = l
+                if (best == null || l.time > best.time) best = l
             } catch (_: Throwable) {
             }
         }
@@ -555,7 +555,7 @@ object OfflineTalarMedia {
             listeners.forEach { try { lm.removeUpdates(it) } catch (_: Throwable) { } }
             onResult(l ?: best)
         }
-        val fresh = best != null && System.currentTimeMillis() - best!!.time < 2 * 60 * 1000L
+        val fresh = best != null && System.currentTimeMillis() - best.time < 2 * 60 * 1000L
         if (fresh) {
             finish(best)
             return

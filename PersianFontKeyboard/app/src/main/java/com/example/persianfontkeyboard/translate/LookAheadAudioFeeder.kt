@@ -227,7 +227,7 @@ class LookAheadAudioFeeder(
             } else if (ob >= 0) {
                 val out = codec.getOutputBuffer(ob)
                 val real = out != null && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
-                if (real && out != null) {
+                if (real) {
                     if (resampler == null) resampler = buildResampler(codec.outputFormat)
                     val rs = resampler
                     if (rs != null) {

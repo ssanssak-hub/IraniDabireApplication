@@ -1865,7 +1865,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val fxTime = when {
             cutoff == null -> if (fxLive) SystemClock.uptimeMillis() - fxStartMs else TextFxStatic.REST
             cutoff == Long.MAX_VALUE -> TextFxStatic.REST
-            else -> cutoff ?: 0L
+            else -> cutoff
         }
         val fxLoop = cutoff == null
         if (scriptMode && letters.isNotEmpty() && isLayerVisible(1)) drawLetters(canvas, w, h, fxTime, fxLoop)
@@ -3338,7 +3338,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                             while (a > 180f) a -= 360f
                             while (a <= -180f) a += 360f
                             val near = Math.round(a / 15f) * 15f
-                            if (abs(a - near) < 4f) a = near.toFloat()
+                            if (abs(a - near) < 4f) a = near
                             o.rotation = a
                             handleLabel = "${a.toInt()}°"
                         } else {

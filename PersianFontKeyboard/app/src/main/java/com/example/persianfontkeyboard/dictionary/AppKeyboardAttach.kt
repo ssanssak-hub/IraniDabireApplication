@@ -63,7 +63,7 @@ class AppKeyboardAttach(
     private val toggle = Button(act)
 
     // پنل ایموجیِ جاسازی‌شده: وقتی باز است جای خودِ کیبورد را می‌گیرد
-    private lateinit var kbScroll: MaxHeightScrollView
+    private var kbScroll: MaxHeightScrollView
     private val emojiFrame = FrameLayout(act)
     private var emojiEmbedded: EmojiPicker.Embedded? = null
 

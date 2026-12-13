@@ -52,7 +52,7 @@ class EmojiFontActivity : AppCompatActivity() {
     private var iphoneChecking = false
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        importUris(uris ?: emptyList())
+        importUris(uris)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

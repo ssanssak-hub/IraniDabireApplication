@@ -112,7 +112,7 @@ object IconInstaller {
                 val res = IconProcessor.toIcon(data)
                 val id = IconStore.uniqueId(IconStore.safeId(base), used)
                 val prev = IconStore.get(app, id)
-                val member = if (isPack) remote?.members?.firstOrNull { it.id == id } else null
+                val member = if (isPack) remote.members?.firstOrNull { it.id == id } else null
                 val remoteVersion = when {
                     member != null -> member.version
                     !isPack && remote != null -> remote.version
@@ -131,7 +131,7 @@ object IconInstaller {
                 val source = if (remote != null) "online" else if (isZip) "zip" else "file"
                 val local = IconStore.save(
                     app, id, title, res.png, version, sig,
-                    remote?.file ?: "", if (isPack) remote!!.id else "", if (isPack) remote!!.sig else "", source
+                    remote?.file ?: "", if (isPack) remote.id else "", if (isPack) remote.sig else "", source
                 )
                 done += Outcome(local, res.inputBytes, res.png.size, prev != null)
             } catch (e: IconProcessor.ProcessException) {

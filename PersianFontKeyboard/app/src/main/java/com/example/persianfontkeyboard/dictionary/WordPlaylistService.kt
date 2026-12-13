@@ -119,11 +119,11 @@ class WordPlaylistService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 // بعد از startForegroundService باید فوراً startForeground صدا زده شود
-                ids = intent?.getStringArrayListExtra(EXTRA_IDS)?.toList().orEmpty()
-                title = intent?.getStringExtra(EXTRA_TITLE).orEmpty()
-                gapMs = (intent?.getLongExtra(EXTRA_GAP, 1500L) ?: 1500L).coerceIn(300L, 10_000L)
-                readMeaning = intent?.getBooleanExtra(EXTRA_MEANING, false) ?: false
-                loop = intent?.getBooleanExtra(EXTRA_LOOP, false) ?: false
+                ids = intent.getStringArrayListExtra(EXTRA_IDS)?.toList().orEmpty()
+                title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+                gapMs = (intent.getLongExtra(EXTRA_GAP, 1500L) ?: 1500L).coerceIn(300L, 10_000L)
+                readMeaning = intent.getBooleanExtra(EXTRA_MEANING, false) ?: false
+                loop = intent.getBooleanExtra(EXTRA_LOOP, false) ?: false
                 index = 0
                 current = null
                 failStreak = 0

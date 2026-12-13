@@ -503,7 +503,7 @@ class LiveTranslateController(
             if (!silent) toast(err)
             return false
         }
-        if (ahead && uri != null) {
+        if (ahead) {
             val pos = (player()?.currentPosition ?: 0L) / 1000.0
             val f = feeder ?: LookAheadAudioFeeder(app, e, { playheadForFeeder }, { leadSec() }).also { feeder = it }
             var from = pos
@@ -753,7 +753,7 @@ class LiveTranslateController(
         val lists = ArrayList<List<com.example.persianfontkeyboard.mediatext.TLine>>()
         engine?.takeIf { it.track.size > 0 }?.let { lists.add(it.exportPairs()) }
         if (translator.total > 0 && translator.progress().done > 0) lists.add(translator.exportPairs())
-        val ok = lists.map { l -> l.filter { !it.translated.isNullOrBlank() && it.translated!!.trim() != it.original.trim() } }
+        val ok = lists.map { l -> l.filter { !it.translated.isNullOrBlank() && it.translated.trim() != it.original.trim() } }
             .maxByOrNull { it.size } ?: return null
         return if (ok.isEmpty()) null else ok to LiveTranslateSettings.target(app)
     }

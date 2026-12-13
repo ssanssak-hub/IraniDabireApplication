@@ -125,7 +125,7 @@ class MySubmissionsActivity : AdminListActivityBase() {
                 c.addView(label(name, 14f, bold = true))
                 val text = when (st?.first) {
                     "approved" -> AppLang.t("✅ منتشر شده", "✅ Published")
-                    "rejected" -> AppLang.t("❌ رد شده — دلیل: ${st?.second.orEmpty().ifBlank { "ثبت نشده" }}", "❌ Rejected — reason: ${st?.second.orEmpty().ifBlank { "not recorded" }}")
+                    "rejected" -> AppLang.t("❌ رد شده — دلیل: ${st.second.orEmpty().ifBlank { "ثبت نشده" }}", "❌ Rejected — reason: ${st.second.orEmpty().ifBlank { "not recorded" }}")
                     "pending" -> AppLang.t("⏳ در انتظار بررسی ادمین", "⏳ Waiting for admin review")
                     else -> AppLang.t("وضعیت نامشخص (احتمالاً پس گرفته شده)", "Status unknown (probably withdrawn)")
                 }

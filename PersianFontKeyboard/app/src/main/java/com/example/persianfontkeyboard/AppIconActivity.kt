@@ -512,7 +512,7 @@ class AppIconActivity : AppCompatActivity() {
                 h.img.setImageDrawable(null)
                 val load = loader
                 io.execute {
-                    val bmp = load?.invoke()
+                    val bmp = load.invoke()
                     runOnUiThread { if (!isDestroyed && h.img.tag == key && bmp != null) h.img.setImageBitmap(bmp) }
                 }
             }
