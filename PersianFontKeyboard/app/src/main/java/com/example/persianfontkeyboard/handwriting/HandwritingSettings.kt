@@ -15,6 +15,7 @@ object HandwritingSettings {
     private const val KEY_FROM_FREE_DESIGN = "allow_free_design"
     private const val KEY_TO_DICTIONARY = "allow_send_dictionary"
     private const val KEY_AUTO_CLOUD = "auto_cloud_lookup"
+    private const val KEY_PAD_WINDOW = "pad_window_enabled"
     private const val KEY_PAD_MATCH = "pad_match_suggest"
     private const val KEY_PAD_MATCH_ONLINE = "pad_match_online"
     private const val KEY_PAD_GLYPH = "pad_match_glyph"
@@ -59,6 +60,14 @@ object HandwritingSettings {
     /** اگر واژه دست‌خط محلی نداشت، از فضای آنلاین تأییدشده‌ها هم دنبالش بگرد. */
     fun cloudLookup(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_CLOUD, true)
     fun setCloudLookup(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_CLOUD, on).apply()
+
+    /**
+     * نمایش پنجرهٔ «✍ نوشتن با دست‌خط» (کادر مشترک ویرایشگر اصلی، تبدیل متن به دبیره‌های باستانی،
+     * جستجوی واژگان، تالارها، نظرها، پیام‌های ذخیره‌شده و ...). اگر خاموش باشد با لمس آیکون ✍ پنجره باز نمی‌شود.
+     * پیش‌فرض: روشن.
+     */
+    fun padWindowEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_WINDOW, true)
+    fun setPadWindowEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_PAD_WINDOW, on).apply()
 
     /** در کادر نوشتن با دست‌خط، شکل نوشته‌شده با دست‌خط‌های موجود تطبیق داده و واژه پیشنهاد شود. */
     fun padMatch(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_MATCH, true)
