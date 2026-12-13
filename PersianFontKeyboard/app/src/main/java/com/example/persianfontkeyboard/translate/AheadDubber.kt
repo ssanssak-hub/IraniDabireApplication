@@ -13,19 +13,16 @@ import java.util.ArrayDeque
 import kotlin.math.abs
 
 /**
- * دوبلهٔ «زمان‌بندی‌شده» با تولید صدای جلوتر از پخش:
+ * دوبلهٔ «زمان‌بندی‌شده» با تولید صدای جلوتر از پخش (نسخهٔ گوینده‌آگاه و همگام‌تر):
  *
- *  ۱) جمله‌های مترجم‌شدهٔ نزدیک به موقعیت پخش با «موتور گفتار» برنامه (همان صدا، سرعت و موتور عصبی/گوشی)
- *     پیشاپیش به فایل صوتی تبدیل و در کش ذخیره می‌شوند (بنابراین تأخیر شبکه/موتور روی پخش اثر نمی‌گذارد)؛
- *  ۲) هر جمله درست سر زمان شروع گفتار اصلیِ خودش پخش می‌شود. اگر صدای دوبله از بازهٔ گفتار بلندتر
- *     باشد، با تندتر خواندن (تا ۱٫۲۵×) جا می‌شود؛ اگر بعد از آن مکثِ بین دو جمله است،
- *     بازهٔ جاشدن از همان مکث هم استفاده می‌کند (نه روی جملهٔ بعدی می‌افتد). اگر کوتاه‌تر باشد،
- *     سکوت می‌ماند؛ کشیده نمی‌شود؛
- *  ۳) صدای اصلی فیلم فقط در بازهٔ خواندن هر جمله به دلخواه کاربر بی‌صدا یا کم‌صدا می‌شود؛
- *     موسیقی و افکت‌های بین جمله‌ها دست‌نخورده می‌ماند؛
- *  ۴) اگر صدای جمله‌ای به موقع آماده نشد، آن جمله رها می‌شود و صدای اصلی باقی می‌ماند (نه سکوت؛ نه دیرکرد).
- *
- * توجه: این «همگام‌سازی با زمان‌بندی فیلم» است؛ همگام‌سازی با حرکت لب نیاز به پردازش تصویر دارد.
+ *  ۱) جمله‌های مترجم‌شده با «موتور گفتار» پیشاپیش به فایل صوتی تبدیل می‌شوند؛ هر جمله می‌تواند
+ *     صدا ([Item.voice]) و افکت ([Item.fxId]) اختصاصی گویندهٔ خودش را داشته باشد (مرد/زن/کاراکتر)؛
+ *  ۲) سکوت ابتدا و انتهای هر صدا اندازه گرفته می‌شود و پخش از اولین هجای واقعی شروع می‌شود؛
+ *     پس شروع صدا دقیقاً روی شروع گفتار اصلی می‌نشیند (نه با تأخیر سکوت ابتدایی موتور)؛
+ *  ۳) اگر صدا از بازه بلندتر باشد: ابتدا یک‌بار با سرعت خواندنِ بیشترِ خود موتور دوباره ساخته می‌شود؛
+ *     باقی‌مانده با تند کردن پخش (تا ۱٫۲۵×) جا می‌شود؛ کوتاه‌تر باشد سکوت می‌ماند؛
+ *  ۴) صدای اصلی فیلم فقط در بازهٔ خواندن هر جمله به دلخواه کاربر بی‌صدا یا کم‌صدا می‌شود؛
+ *  ۵) اگر صدای جمله‌ای به موقع آماده نشد، رها می‌شود و صدای اصلی می‌ماند.
  *
  * همهٔ توابع روی نخ اصلی صدا زده می‌شوند.
  */
@@ -33,25 +30,35 @@ class AheadDubber(
     ctx: Context,
     /** تنظیم بلندی صدای فیلم (۰ تا ۱). */
     private val setMovieVolume: (Float) -> Unit,
-    /** بلندی صدای فیلم در بازهٔ جملهٔ دوبله (با توجه به انتخاب کاربر). */
+    /** بلندی صدای فیلم در بازهٔ جملهٔ دوبله. */
     private val originalLevel: () -> Float,
     /** آیا صدای دوبله برای جاشدن در بازه تندتر شود؟ */
     private val fitEnabled: () -> Boolean,
-    /** سرعت پخش فیلم (دوبله هم‌نسبت با آن تند/کند می‌شود). */
+    /** سرعت پخش فیلم. */
     private val movieSpeed: () -> Float,
-    /** مدت ساخت هر جمله (ثانیه)؛ برای محاسبهٔ فاصلهٔ پیش‌پردازش. */
+    /** مدت ساخت هر جمله (ثانیه). */
     private val onSynthLatency: (Double) -> Unit
 ) {
 
-    class Item(val key: String, val start: Double, val end: Double, val text: String)
+    class Item(
+        val key: String,
+        val start: Double,
+        val end: Double,
+        val text: String,
+        /** صدای اختصاصی گوینده (با پیشوند موتور)؛ خالی = صدای تنظیمات. */
+        val voice: String = "",
+        /** افکت اختصاصی گوینده؛ null = افکت عمومی. */
+        val fxId: String? = null
+    )
 
-    private class Ready(val file: File, val durSec: Double)
+    private class Ready(val file: File, val durSec: Double, val leadSec: Double, val tailSec: Double) {
+        val speechSec: Double get() = (durSec - leadSec - tailSec).coerceAtLeast(0.2)
+    }
 
     companion object {
         private const val MAX_QUEUE = 10
         private const val EARLY_SEC = 0.12
         private const val LATE_SEC = 1.0
-        /** حداکثر چه مدت از مکثِ بعد از جمله هم برای جاشدن استفاده شود. */
         private const val MAX_EXTRA_SLOT_SEC = 4.0
     }
 
@@ -64,6 +71,8 @@ class AheadDubber(
     private val played = HashSet<String>()
     private val queue = ArrayDeque<Item>()
     private val queuedKeys = HashSet<String>()
+    private val slots = HashMap<String, Double>()
+    private val refit = HashMap<String, Float>()
     private var synthBusy = false
     private var lang = "fa"
     private var lastPos = 0.0
@@ -77,22 +86,17 @@ class AheadDubber(
         trimCache()
     }
 
-    /** چند جمله آمادهٔ پخش است (برای نمایش وضعیت). */
     val readyCount: Int get() = ready.size
 
     fun isReady(key: String): Boolean = ready.containsKey(key)
     fun isFailed(key: String): Boolean = failed.contains(key)
 
-    /**
-     * هر ضربه (۲۰۰ میلی‌ثانیه) از کنترلر صدا زده می‌شود.
-     * [items] = جمله‌های مترجم‌شدهٔ نزدیک به جلوی موقعیت فیلم (مرتب بر پایهٔ شروع).
-     * [moviePlaying] = آیا فیلم همین الان پخش می‌شود (در مکث/بافر اولیه، فقط پیش‌ساخت انجام می‌شود).
-     */
     fun update(posSec: Double, moviePlaying: Boolean, items: List<Item>, targetLang: String) {
         lang = targetLang
         lastPos = posSec
 
-        // پیش‌ساخت
+        for (item in items) slots[item.key] = slotFor(item, items)
+
         for (item in items) {
             if (queue.size >= MAX_QUEUE) break
             if (item.start < posSec - 1.0) continue
@@ -102,22 +106,19 @@ class AheadDubber(
         }
         pump()
 
-        // جمله‌ای که الان نوبتش است
         var due: Item? = null
         for (item in items) {
             if (played.contains(item.key)) continue
             if (posSec >= item.start - EARLY_SEC && posSec <= item.start + LATE_SEC) due = item
         }
-        // پنجره‌شان گذشته و پخش نشده (آماده نبوده): رها می‌شود، صدای اصلی می‌ماند
         if (moviePlaying) {
             for (item in items) if (!played.contains(item.key) && posSec > item.start + LATE_SEC) played.add(item.key)
         }
         if (moviePlaying && due != null) {
             val r = ready[due.key]
-            if (r != null) play(due, r, slotFor(due, items))
+            if (r != null) play(due, r, slots[due.key] ?: slotFor(due, items))
         }
 
-        // مکث/ادامهٔ هم‌زمان با فیلم
         val p = player
         if (p != null) {
             try {
@@ -133,11 +134,6 @@ class AheadDubber(
         }
     }
 
-    /**
-     * بازهٔ دردسترس برای جمله: خودِ بازهٔ گفتار اصلی، و اگر بعد از آن مکثی تا جملهٔ بعدی هست،
-     * همان مکث (تا [MAX_EXTRA_SLOT_SEC]) هم. به این ترتیب جمله‌های بلندترِ دوبله بدون رویهم‌افتادن
-     * و بدون تند شدن بی‌مورد جا می‌شوند.
-     */
     private fun slotFor(due: Item, items: List<Item>): Double {
         val own = (due.end - due.start).coerceAtLeast(0.8)
         val next = items.firstOrNull { it.start > due.start + 0.2 }
@@ -145,7 +141,6 @@ class AheadDubber(
         return maxOf(own, minOf(gap, own + MAX_EXTRA_SLOT_SEC))
     }
 
-    /** کاربر پرش کرد: همه‌چیز از نوبت‌بندی قدیمی پاک می‌شود؛ صداهای آماده‌شده می‌مانند. */
     fun onSeek() {
         stopPlayer(restoreVolume = true)
         queue.clear()
@@ -153,7 +148,6 @@ class AheadDubber(
         played.clear()
     }
 
-    /** فیلم/زیرنویس عوض شد: کلیدهای قدیم معنی ندارند. فایل‌های صوتی در کش دیسک می‌مانند. */
     fun reset() {
         generation++
         stopPlayer(restoreVolume = true)
@@ -162,10 +156,11 @@ class AheadDubber(
         played.clear()
         ready.clear()
         failed.clear()
+        slots.clear()
+        refit.clear()
         synthBusy = false
     }
 
-    /** تنظیمات صدا/موتور عوض شد: صداهای آماده باید دوباره ساخته شوند. */
     fun invalidate() = reset()
 
     fun stop() {
@@ -185,12 +180,17 @@ class AheadDubber(
 
     // ─────────── ساخت صدا ───────────
 
-    private fun plan(item: Item) = SpeechSettings.Plan(item.text, lang, lang == "fa")
+    private fun plan(item: Item): SpeechSettings.Plan {
+        val mul = refit[item.key]
+        val rate = if (mul != null) SpeechSettings.rate(app) * mul else 0f
+        return SpeechSettings.Plan(item.text, lang, lang == "fa", item.voice, item.fxId, rate)
+    }
 
     private fun fileFor(item: Item): File {
         val p = plan(item)
         val sig = "${item.text}|$lang|${SpeechSettings.neuralId(app, p)}|${SpeechSettings.rate(app)}|${SpeechSettings.pitch(app)}|" +
-            "${SpeechSettings.voiceFarsi(app)}|${SpeechSettings.voiceLatin(app)}|${SpeechSettings.engine(app)}"
+            "${SpeechSettings.voiceFarsi(app)}|${SpeechSettings.voiceLatin(app)}|${SpeechSettings.engine(app)}|" +
+            "${item.voice}|${item.fxId}|${refit[item.key]}"
         return File(dir, sha1(sig) + ".wav")
     }
 
@@ -200,7 +200,7 @@ class AheadDubber(
         while (true) {
             val next = queue.pollFirst() ?: break
             queuedKeys.remove(next.key)
-            if (next.start < lastPos - 2.0) continue   // دیگر لازم نیست
+            if (next.start < lastPos - 2.0) continue
             item = next
             break
         }
@@ -235,7 +235,21 @@ class AheadDubber(
         if (gen != generation) return
         file.setLastModified(System.currentTimeMillis())
         val dur = durationOf(file)
-        if (dur > 0.0) ready[item.key] = Ready(file, dur) else failed.add(item.key)
+        val trim = if (dur > 0.0) CastWav.trim(file) else null
+        val lead = trim?.lead ?: 0.0
+        val tail = trim?.tail ?: 0.0
+        val speech = (dur - lead - tail).coerceAtLeast(0.1)
+        val slot = slots[item.key] ?: (item.end - item.start).coerceAtLeast(0.8)
+        // بلندتر از بازه؟ یک‌بار با سرعت خواندنِ بیشتر دوباره بساز (کیفیت بهتر از تند کردن صدای آماده)
+        if (dur > 0.0 && fitEnabled() && !refit.containsKey(item.key) && speech > 1.0 && speech > slot * 1.3) {
+            refit[item.key] = (speech / (slot * 1.1)).toFloat().coerceIn(1.15f, 1.8f)
+            synthBusy = false
+            queue.addFirst(item)
+            queuedKeys.add(item.key)
+            pump()
+            return
+        }
+        if (dur > 0.0) ready[item.key] = Ready(file, dur, lead, tail) else failed.add(item.key)
         if (!cached) onSynthLatency((System.currentTimeMillis() - t0) / 1000.0)
         synthBusy = false
         pump()
@@ -273,9 +287,9 @@ class AheadDubber(
                     .build()
             )
             mp.setDataSource(r.file.absolutePath)
-            mp.setOnPreparedListener { p ->
-                if (mine != token) return@setOnPreparedListener
-                val fit = if (fitEnabled()) LookAheadMath.dubFitSpeed(r.durSec, slot) else 1.0
+            fun begin(p: MediaPlayer) {
+                if (mine != token) return
+                val fit = if (fitEnabled()) LookAheadMath.dubFitSpeed(r.speechSec, slot) else 1.0
                 val speed = (fit * movieSpeed()).coerceIn(0.5, 2.5).toFloat()
                 if (Build.VERSION.SDK_INT >= 23 && abs(speed - 1f) > 0.02f) {
                     try {
@@ -283,7 +297,23 @@ class AheadDubber(
                     } catch (_: Exception) {
                     }
                 }
-                p.start()
+                try {
+                    p.start()
+                } catch (_: Exception) {
+                }
+            }
+            mp.setOnPreparedListener { p ->
+                if (mine != token) return@setOnPreparedListener
+                // شروع از اولین هجای واقعی صدا (نه از سکوت ابتدایی موتور) → همگام با آغاز گفتار اصلی
+                val leadMs = (r.leadSec * 1000).toLong()
+                if (leadMs > 30L) {
+                    p.setOnSeekCompleteListener { sp -> begin(sp) }
+                    try {
+                        if (Build.VERSION.SDK_INT >= 26) p.seekTo(leadMs, MediaPlayer.SEEK_CLOSEST) else p.seekTo(leadMs.toInt())
+                    } catch (_: Exception) {
+                        begin(p)
+                    }
+                } else begin(p)
             }
             mp.setOnCompletionListener {
                 if (mine == token) stopPlayer(restoreVolume = true)
@@ -292,7 +322,6 @@ class AheadDubber(
                 if (mine == token) stopPlayer(restoreVolume = true)
                 true
             }
-            // صدای اصلی فیلم همان لحظه کم/قطع می‌شود
             setMovieVolume(originalLevel())
             mp.prepareAsync()
         } catch (_: Exception) {
