@@ -16,6 +16,11 @@ object HandwritingSettings {
     private const val KEY_TO_DICTIONARY = "allow_send_dictionary"
     private const val KEY_AUTO_CLOUD = "auto_cloud_lookup"
     private const val KEY_PAD_WINDOW = "pad_window_enabled"
+    private const val KEY_PAD_PLACE = "pad_place_"
+    private const val KEY_PAD_OFF_MODE = "pad_off_mode"
+    private const val KEY_PAD_QUIET_MODE = "pad_quiet_mode"
+    private const val KEY_PAD_QUIET_MIN = "pad_quiet_min_auto"
+    private const val KEY_PAD_AUTO_CLOSE = "pad_auto_close"
     private const val KEY_PAD_MATCH = "pad_match_suggest"
     private const val KEY_PAD_MATCH_ONLINE = "pad_match_online"
     private const val KEY_PAD_GLYPH = "pad_match_glyph"
@@ -32,6 +37,28 @@ object HandwritingSettings {
         REVIEW("review", AppLang.t("کارت‌های مرور واژگان", "Vocabulary review cards"), AppLang.t("زیر خود واژه", "Under the word itself")),
         GAME("game", AppLang.t("بازی واژگان", "Word game"), AppLang.t("پس از حل درست واژه، زیر واژه؛ و با راهنمای «دست‌خط» پیش از حل", "After correctly solving a word, under the word; and with the “Handwriting” hint before solving"))
     }
+
+    /** جاهایی که آیکون ✍ پنجرهٔ «نوشتن با دست‌خط» را باز می‌کند؛ [source] همان منبع [HandwritingPad.Target] است. */
+    class PadPlace(val source: String, val title: String)
+
+    fun padPlaces(): List<PadPlace> = listOf(
+        PadPlace(HandwritingQuick.SRC_EDITOR, AppLang.t("ویرایشگر اصلی", "Main editor")),
+        PadPlace(HandwritingQuick.SRC_CONVERTER, AppLang.t("تبدیل متن به دبیره‌های باستانی", "Convert text to ancient scripts")),
+        PadPlace(HandwritingQuick.SRC_SEARCH, AppLang.t("جستجوی واژگان", "Word search")),
+        PadPlace(HandwritingQuick.SRC_KEYBOARD, AppLang.t("کیبورد اپلیکیشن (تالارها، نظرها، پیام‌های ذخیره‌شده و ...)", "App keyboard (chat rooms, comments, saved messages, …)")),
+        PadPlace(HandwritingQuick.SRC_PAD, AppLang.t("بازی واژگان و سایر بخش‌ها", "Word game and other places"))
+    )
+
+    /** رفتار لمس آیکون ✍ وقتی پنجره غیرفعال است. */
+    const val OFF_TOAST = 0
+    const val OFF_COMPACT = 1
+    const val OFF_MENU = 2
+
+    fun offModeTitles(): List<String> = listOf(
+        AppLang.t("فقط پیام کوتاه (هیچ پنجره‌ای باز نشود)", "Just a short message (open no window)"),
+        AppLang.t("نوار کوچک نوشتن (بدون بخش‌های اضافه)", "Small writing bar (without the extras)"),
+        AppLang.t("پرسیدن: یک‌بار باز شود / نوار کوچک / تنظیمات", "Ask: open once / small bar / settings")
+    )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -62,12 +89,36 @@ object HandwritingSettings {
     fun setCloudLookup(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_CLOUD, on).apply()
 
     /**
-     * نمایش پنجرهٔ «✍ نوشتن با دست‌خط» (کادر مشترک ویرایشگر اصلی، تبدیل متن به دبیره‌های باستانی،
-     * جستجوی واژگان، تالارها، نظرها، پیام‌های ذخیره‌شده و ...). اگر خاموش باشد با لمس آیکون ✍ پنجره باز نمی‌شود.
-     * پیش‌فرض: روشن.
+     * کلید اصلیِ پنجرهٔ «✍ نوشتن با دست‌خط». اگر خاموش باشد در هیچ بخشی پنجرهٔ کامل باز نمی‌شود
+     * (رفتار لمس آیکون را [padOffMode] تعیین می‌کند). پیش‌فرض: روشن.
      */
     fun padWindowEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_WINDOW, true)
     fun setPadWindowEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_PAD_WINDOW, on).apply()
+
+    /** نمایش پنجره در یک بخش مشخص ([source] = منبع Target)؛ کلید اصلی هم باید روشن باشد. */
+    fun padShownFor(c: Context, source: String): Boolean =
+        padWindowEnabled(c) && prefs(c).getBoolean(KEY_PAD_PLACE + source, true)
+
+    /** مقدار ذخیره‌شدهٔ خودِ بخش، جدا از کلید اصلی (برای نمایش در تنظیمات). */
+    fun padPlaceEnabled(c: Context, source: String): Boolean = prefs(c).getBoolean(KEY_PAD_PLACE + source, true)
+    fun setPadPlaceEnabled(c: Context, source: String, on: Boolean) =
+        prefs(c).edit().putBoolean(KEY_PAD_PLACE + source, on).apply()
+
+    /** رفتار لمس آیکون وقتی پنجره غیرفعال است: [OFF_TOAST] / [OFF_COMPACT] / [OFF_MENU]. */
+    fun padOffMode(c: Context): Int = prefs(c).getInt(KEY_PAD_OFF_MODE, OFF_TOAST).coerceIn(0, 2)
+    fun setPadOffMode(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_OFF_MODE, v.coerceIn(0, 2)).apply()
+
+    /** در نوار کوچک: ۰ فهرست برای انتخاب، ۱ نوشتن خودکار اگر مطابقت کافی بود، ۲ همیشه بهترین نتیجه. */
+    fun padQuietMode(c: Context): Int = prefs(c).getInt(KEY_PAD_QUIET_MODE, 0).coerceIn(0, 2)
+    fun setPadQuietMode(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_QUIET_MODE, v.coerceIn(0, 2)).apply()
+
+    /** کمترین مطابقت (٪) برای نوشتن خودکار بهترین نتیجه در نوار کوچک. */
+    fun padQuietMinAuto(c: Context): Int = prefs(c).getInt(KEY_PAD_QUIET_MIN, 80).coerceIn(0, 100)
+    fun setPadQuietMinAuto(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_QUIET_MIN, v.coerceIn(0, 100)).apply()
+
+    /** پنجره بعد از درج یک واژه خودش بسته شود. */
+    fun padAutoClose(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_AUTO_CLOSE, false)
+    fun setPadAutoClose(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_PAD_AUTO_CLOSE, on).apply()
 
     /** در کادر نوشتن با دست‌خط، شکل نوشته‌شده با دست‌خط‌های موجود تطبیق داده و واژه پیشنهاد شود. */
     fun padMatch(c: Context): Boolean = prefs(c).getBoolean(KEY_PAD_MATCH, true)
