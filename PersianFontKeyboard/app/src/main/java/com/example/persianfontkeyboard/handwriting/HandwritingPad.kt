@@ -48,6 +48,9 @@ import kotlinx.coroutines.launch
  *  ۲) خودِ دست‌خط (شکل برداری، نه عکس) با دست‌خط‌های موجود در فرهنگ‌های آفلاین و آنلاین تطبیق داده می‌شود
  *     و واژه‌های مشابه، مثل «پیشنهاد واژه هنگام تایپ»، پیشنهاد می‌شوند؛
  *  ۳) دست‌خط را می‌تواند به «واژه با دست‌خط» بفرستد یا مستقیم به فرهنگ واژگان (و در صورت تمایل آنلاین) اضافه کند.
+ *
+ * کاربر می‌تواند این پنجره را غیرفعال کند (از همین پنجره یا از «واژه با دست‌خط ← تنظیمات»)؛
+ * در آن صورت [show] پنجره را باز نمی‌کند. وضعیت را با [isEnabled] می‌توان پرسید.
  */
 object HandwritingPad {
 
@@ -74,7 +77,19 @@ object HandwritingPad {
     private fun toast(c: Context, fa: String, en: String) =
         Toast.makeText(c, AppLang.t(fa, en), Toast.LENGTH_SHORT).show()
 
+    /** آیا کاربر پنجرهٔ نوشتن با دست‌خط را فعال گذاشته است؟ (صفحه‌ها می‌توانند آیکون ✍ را بر اساس آن پنهان کنند.) */
+    fun isEnabled(c: Context): Boolean = HandwritingSettings.padWindowEnabled(c)
+
     fun show(act: AppCompatActivity, target: Target) {
+        // کاربر پنجره را غیرفعال کرده است: باز نمی‌شود
+        if (!HandwritingSettings.padWindowEnabled(act)) {
+            toast(
+                act,
+                "پنجرهٔ «نوشتن با دست‌خط» غیرفعال است. از «واژه با دست‌خط ← تنظیمات» می‌توانید دوباره روشنش کنید.",
+                "The “Write by handwriting” window is disabled. You can turn it back on in “Word in handwriting → Settings”."
+            )
+            return
+        }
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val handler = Handler(Looper.getMainLooper())
@@ -459,6 +474,29 @@ object HandwritingPad {
                 .showStyled()
         }
 
+        // ----------------------------------------------------------------- غیرفعال کردن پنجره
+        fun confirmDisableWindow() {
+            AlertDialog.Builder(act)
+                .setTitle(AppLang.t("غیرفعال کردن پنجرهٔ نوشتن با دست‌خط", "Disable the handwriting window"))
+                .setMessage(
+                    AppLang.t(
+                        "از این پس با لمس آیکون ✍ (در ویرایشگر اصلی، تبدیل متن به دبیره‌های باستانی، فرهنگ واژگان، تالارها و ...) این پنجره باز نمی‌شود.\n\nهر وقت خواستید از «واژه با دست‌خط ← تنظیمات ← کادر نوشتن با دست‌خط» دوباره روشنش کنید.",
+                        "From now on, tapping the ✍ icon (in the main editor, ancient-scripts converter, the dictionary, chat rooms, etc.) will not open this window.\n\nYou can turn it back on any time in “Word in handwriting → Settings → Handwriting pad”."
+                    )
+                )
+                .setPositiveButton(AppLang.t("غیرفعال شود", "Disable")) { _, _ ->
+                    HandwritingSettings.setPadWindowEnabled(act, false)
+                    toast(
+                        act,
+                        "پنجرهٔ نوشتن با دست‌خط غیرفعال شد.",
+                        "The handwriting window was disabled."
+                    )
+                    dialog.dismiss()
+                }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .showStyled()
+        }
+
         // ----------------------------------------------------------------- چیدمان
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -610,6 +648,12 @@ object HandwritingPad {
                 "Text recognition covers Persian, English and Arabic only; for ancient scripts, shape matching suggests words from saved handwritings. Settings: “Word in handwriting” → Settings."
             )
         })
+
+        // غیرفعال کردن این پنجره (مثل «نمایش پنجره» در موتور تبدیل صدا به متن)
+        box.addView(
+            smallButton("🚫 " + AppLang.t("غیرفعال کردن این پنجره", "Disable this window")) { confirmDisableWindow() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        )
 
         dialog = AlertDialog.Builder(act)
             .setTitle("✍️ " + AppLang.t("نوشتن با دست‌خط", "Write by handwriting"))
