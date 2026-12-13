@@ -23,9 +23,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
-import com.google.android.gms.common.api.ApiException
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import kotlinx.coroutines.launch
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
@@ -36,12 +34,6 @@ class AuthActivity : BaseDictActivity() {
     private lateinit var content: LinearLayout
     private var registerMode = false
     private var busy = false
-
-    // ورود با گوگل (Activity Result API؛ جایگزین startActivityForResult منسوخ)
-    private val googleLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-            onGoogleResult(res.resultCode, res.data)
-        }
 
     // اجازهٔ اعلان (اندروید ۱۳+) برای اعلان‌های همگانی
     private val notifPermission =
@@ -334,25 +326,19 @@ class AuthActivity : BaseDictActivity() {
     // ─────────────────────────────────────────────────────────────
     private fun startGoogleSignIn() {
         if (busy) return
-        val client = AuthRepository.getGoogleSignInClient(this)
-        // اول signOut تا همیشه فهرست انتخاب حساب نشان داده شود
-        client.signOut().addOnCompleteListener { googleLauncher.launch(client.signInIntent) }
-    }
-
-    private fun onGoogleResult(resultCode: Int, data: Intent?) {
-        if (resultCode != Activity.RESULT_OK && data == null) return   // کاربر منصرف شد
-        val account = try {
-            GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
-        } catch (e: ApiException) {
-            if (e.statusCode != GoogleSignInStatusCodes.SIGN_IN_CANCELLED) toast(friendlyError(e))
-            return
-        }
         busy = true
         lifecycleScope.launch {
-            val r = runSafely { AuthRepository.signInWithGoogle(account) }
+            // Credential Manager: پنل انتخاب حساب گوگل → توکن هویت → ورود به Firebase
+            val r = runSafely {
+                val idToken = AuthRepository.requestGoogleIdToken(this@AuthActivity)
+                AuthRepository.signInWithGoogle(idToken)
+            }
             busy = false
             r.onSuccess { afterLogin(AppLang.t("با حساب گوگل وارد شدید", "You signed in with a Google account")) }
-                .onFailure { toast(friendlyError(it)) }
+                .onFailure { e ->
+                    // منصرف‌شدن کاربر خطا نیست
+                    if (e !is GetCredentialCancellationException) toast(friendlyError(e))
+                }
         }
     }
 

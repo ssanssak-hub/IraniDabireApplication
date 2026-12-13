@@ -1,12 +1,18 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.app.Activity
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.persianfontkeyboard.R
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
@@ -57,6 +63,9 @@ fun friendlyError(e: Throwable): String = when {
             AppLang.t("با این ایمیل قبلاً به روش دیگری ثبت‌نام شده؛ با ایمیل و گذرواژه وارد شوید.", "This email was registered another way before; sign in with email and password.")
         else -> AppLang.t("خطای احراز هویت: ${e.errorCode}", "Authentication error: ${e.errorCode}")
     }
+    e is GetCredentialCancellationException -> AppLang.t("ورود با گوگل لغو شد.", "Google sign-in was canceled.")
+    e is NoCredentialException -> AppLang.t("حساب گوگلی روی این دستگاه پیدا نشد؛ یک حساب گوگل به گوشی اضافه کنید.", "No Google account was found on this device; add a Google account to your phone.")
+    e is GetCredentialException -> AppLang.t("خطای ورود با گوگل: ${e.message ?: e.type}", "Google sign-in error: ${e.message ?: e.type}")
     e is ApiException -> when (e.statusCode) {
         12501 -> AppLang.t("ورود با گوگل لغو شد.", "Google sign-in was canceled.")
         10 -> AppLang.t("پیکربندی ورود با گوگل کامل نیست (اثرانگشت SHA-1 را در Firebase ثبت و google-services.json را دوباره دانلود کنید).", "Google sign-in configuration isn't complete (register the SHA-1 fingerprint in Firebase and download google-services.json again).")
@@ -152,7 +161,7 @@ object AuthRepository {
         }
         runCatching { FirebaseMessaging.getInstance().unsubscribeFromTopic(PUSH_TOPIC_ALL) }
         auth().signOut()
-        runCatching { getGoogleSignInClient(context).signOut() }
+        runCatching { clearGoogleCredentialState(context) }
         adminCache = null
         roleCache = null
     }
@@ -161,18 +170,27 @@ object AuthRepository {
     // ورود با گوگل
     // ─────────────────────────────────────────────────────────────
 
-    /** کلاینت ورود گوگل؛ default_web_client_id را افزونهٔ Google Services از google-services.json می‌سازد. */
-    fun getGoogleSignInClient(context: Context): GoogleSignInClient {
-        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestIdToken(context.getString(R.string.default_web_client_id))
-            .requestEmail()
-            .build()
-        return GoogleSignIn.getClient(context, gso)
+    /**
+     * درخواست توکن هویت گوگل با Credential Manager (جایگزین GoogleSignIn منسوخ).
+     * default_web_client_id را افزونهٔ Google Services از google-services.json می‌سازد.
+     */
+    suspend fun requestGoogleIdToken(activity: Activity): String {
+        val option = GetSignInWithGoogleOption.Builder(activity.getString(R.string.default_web_client_id)).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+        if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            return GoogleIdTokenCredential.createFrom(credential.data).idToken
+        }
+        throw IllegalStateException(AppLang.t("توکن گوگل دریافت نشد؛ دوباره امتحان کنید.", "The Google token wasn't received; try again."))
     }
 
-    /** ورود به Firebase با حساب گوگل؛ اگر سند users/{uid} نبود، می‌سازد. */
-    suspend fun signInWithGoogle(account: GoogleSignInAccount): FirebaseUser {
-        val idToken = account.idToken ?: throw IllegalStateException(AppLang.t("توکن گوگل دریافت نشد؛ دوباره امتحان کنید.", "The Google token wasn't received; try again."))
+    /** پاک‌کردن وضعیت ورود گوگل هنگام خروج (جایگزین GoogleSignInClient.signOut). */
+    suspend fun clearGoogleCredentialState(context: Context) {
+        CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+    }
+
+    /** ورود به Firebase با توکن هویت گوگل؛ اگر سند users/{uid} نبود، می‌سازد. */
+    suspend fun signInWithGoogle(idToken: String): FirebaseUser {
         val credential = GoogleAuthProvider.getCredential(idToken, null)
         val result = auth().signInWithCredential(credential).await()
         val user = result.user ?: throw IllegalStateException(AppLang.t("ورود با گوگل ناموفق بود.", "Google sign-in failed."))
@@ -398,7 +416,7 @@ object AuthRepository {
                 val uid = auth().currentUser?.uid
                 if (uid != null) runCatching { NotificationRepository.deleteAll(uid) }
                 runCatching { deleteAccount() }
-                if (context != null) runCatching { getGoogleSignInClient(context).signOut() }
+                if (context != null) runCatching { clearGoogleCredentialState(context) }
                 auth().signOut()
                 adminCache = null
                 roleCache = null
