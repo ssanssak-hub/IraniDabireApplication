@@ -331,6 +331,20 @@
             android:resizeableActivity="true"
             android:label="@string/label_live_movie_player_activity" />
 
+        <!-- تماشای آنلاین شبکه‌های ماهواره‌ای (پخش‌کنندهٔ IPTV): فهرست کانال‌ها و پخش‌کنندهٔ زنده -->
+        <activity
+            android:name=".SatelliteTvActivity"
+            android:exported="false"
+            android:label="@string/label_satellite_tv_activity" />
+
+        <activity
+            android:name=".SatelliteTvPlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:label="@string/label_satellite_tv_player_activity" />
+
         <service
             android:name=".MovieDownloadService"
             android:exported="false"
