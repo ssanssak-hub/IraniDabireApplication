@@ -1,0 +1,317 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import android.util.LruCache
+import android.widget.ImageView
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Collections
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** فهرست کلیدهای کانال‌هایی که پخش‌کننده برای پرش بین کانال‌ها (کانال بعدی/قبلی) می‌بیند. */
+object SatSession {
+    @Volatile var queue: List<String> = emptyList()
+}
+
+/**
+ * دریافت، کش و ادغام فهرست‌های کانال برای «تماشای آنلاین شبکه‌های ماهواره‌ای».
+ * تمام توابع شبکه‌ای این شیء باید از نخ پس‌زمینه صدا زده شوند.
+ */
+object SatRepo {
+    const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+    val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    class Loaded(val items: List<SatItem>, val errors: List<String>, val skipped: Int, val fromNetwork: Boolean)
+
+    private class Fetched(
+        val title: String,
+        val channels: List<SatChannel>,
+        val skipped: Int,
+        val error: String?,
+        val fromNetwork: Boolean
+    )
+
+    @Volatile var current: List<SatItem> = emptyList()
+        private set
+    @Volatile private var index: Map<String, SatItem> = emptyMap()
+
+    fun find(key: String): SatItem? = index[key]
+
+    private fun cacheDir(ctx: Context): File = File(ctx.cacheDir, "satellite_tv").apply { mkdirs() }
+    private fun localDir(ctx: Context): File = File(ctx.filesDir, "satellite_tv_local").apply { mkdirs() }
+
+    /** فایل M3U واردشده از گوشی را در حافظهٔ خصوصی برنامه کپی می‌کند و مسیرش را برمی‌گرداند. */
+    fun saveLocalPlaylist(ctx: Context, id: String, text: String): String {
+        val f = File(localDir(ctx), "$id.m3u")
+        f.writeText(text)
+        return f.absolutePath
+    }
+
+    // ------------------------------------------------------------------ بارگذاری
+
+    fun load(ctx: Context, force: Boolean): Loaded {
+        val app = ctx.applicationContext
+        val enabled = SatStore.enabledIds(app)
+        val accounts = SatStore.accounts(app).filter { it.id in enabled }
+        val presets = SatPresets.all.filter { it.id in enabled }
+        val errors = ArrayList<String>()
+        val results = ArrayList<Fetched>()
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = ArrayList<Callable<Fetched>>()
+            accounts.forEach { a -> tasks.add(Callable { fetchAccount(app, a, force) }) }
+            presets.forEach { p -> tasks.add(Callable { fetchPreset(app, p, force) }) }
+            for (f in pool.invokeAll(tasks)) {
+                try { results.add(f.get()) } catch (e: Exception) { errors.add(e.message ?: e.toString()) }
+            }
+        } finally {
+            pool.shutdown()
+        }
+        val seen = HashSet<String>()
+        val all = ArrayList<SatChannel>()
+        var skipped = 0
+        var net = false
+        for (f in results) {
+            skipped += f.skipped
+            if (f.fromNetwork) net = true
+            f.error?.let { errors.add("${f.title}: $it") }
+            for (c in f.channels) if (seen.add(c.url)) all.add(c)
+        }
+        val items = SatClassifier.buildItems(all)
+        current = items
+        index = items.associateBy { it.key }
+        return Loaded(items, errors, skipped, net)
+    }
+
+    private fun cachedText(file: File, ttlMs: Long, force: Boolean, fetch: () -> String): Pair<String, Boolean> {
+        val fresh = file.isFile && System.currentTimeMillis() - file.lastModified() < ttlMs
+        if (fresh && !force) return file.readText() to false
+        return try {
+            val t = fetch()
+            file.writeText(t)
+            t to true
+        } catch (e: Exception) {
+            // اینترنت نبود یا سرور خطا داد: نسخهٔ قبلی را نشان بده
+            if (file.isFile) file.readText() to false else throw e
+        }
+    }
+
+    private fun download(url: String, headers: Map<String, String>): String {
+        val b = Request.Builder().url(url)
+        var hasUa = false
+        for ((k, v) in headers) {
+            if (k.equals("User-Agent", true)) hasUa = true
+            b.header(k, v)
+        }
+        if (!hasUa) b.header("User-Agent", DEFAULT_UA)
+        http.newCall(b.build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP " + r.code)
+            return r.body.string()
+        }
+    }
+
+    private fun fetchPreset(app: Context, p: SatPreset, force: Boolean): Fetched {
+        return try {
+            val (text, net) = cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { download(p.url, emptyMap()) }
+            val r = SatM3u.parse(text)
+            Fetched(p.fa, r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
+        } catch (e: Exception) {
+            Fetched(p.fa, emptyList(), 0, e.message ?: e.toString(), false)
+        }
+    }
+
+    private fun basic(user: String, pass: String): String =
+        "Basic " + Base64.encodeToString("$user:$pass".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
+    private fun hostOf(url: String): String = try { java.net.URI(url).host.orEmpty().lowercase(Locale.ROOT) } catch (_: Exception) { "" }
+
+    private fun fetchAccount(app: Context, a: SatAccount, force: Boolean): Fetched {
+        return try {
+            val list: List<SatChannel>
+            var skipped = 0
+            var net = false
+            when (a.kind) {
+                "file" -> {
+                    val r = SatM3u.parse(File(a.url).readText())
+                    list = r.channels; skipped = r.skipped
+                }
+                "xtream" -> {
+                    val (text, n) = cachedText(File(cacheDir(app), "src_${a.id}.json"), 6L * 3600_000L, force) { xtreamPlaylistJson(a) }
+                    net = n
+                    list = xtreamChannels(a, JSONObject(text))
+                }
+                else -> {
+                    val headers = LinkedHashMap<String, String>()
+                    if (a.userAgent.isNotBlank()) headers["User-Agent"] = a.userAgent
+                    var url = a.url.trim().replace("{user}", Uri.encode(a.user)).replace("{pass}", Uri.encode(a.pass))
+                    if (a.user.isNotBlank() && url == a.url.trim() && !url.contains("username=", true)) headers["Authorization"] = basic(a.user, a.pass)
+                    val (text, n) = cachedText(File(cacheDir(app), "src_${a.id}.m3u"), 6L * 3600_000L, force) { download(url, headers) }
+                    net = n
+                    val r = SatM3u.parse(text)
+                    list = r.channels; skipped = r.skipped
+                }
+            }
+            Fetched(a.title, list.map { it.copy(sourceId = a.id) }, skipped, null, net)
+        } catch (e: Exception) {
+            Fetched(a.title, emptyList(), 0, e.message ?: e.toString(), false)
+        }
+    }
+
+    // ------------------------------------------------------------------ Xtream Codes
+
+    private fun xtreamBase(a: SatAccount): String {
+        var b = a.url.trim().trimEnd('/')
+        if (!b.contains("://")) b = "http://$b"
+        return b
+    }
+
+    private fun xtreamApi(a: SatAccount): String =
+        xtreamBase(a) + "/player_api.php?username=" + Uri.encode(a.user) + "&password=" + Uri.encode(a.pass)
+
+    private fun xtreamHeaders(a: SatAccount): Map<String, String> =
+        if (a.userAgent.isNotBlank()) mapOf("User-Agent" to a.userAgent) else emptyMap()
+
+    /** فهرست کانال‌های زندهٔ Xtream (فقط کانال‌های زنده؛ نه فیلم/سریال VOD) به‌صورت یک JSON واحد. */
+    private fun xtreamPlaylistJson(a: SatAccount): String {
+        val api = xtreamApi(a)
+        val cats = download(api + "&action=get_live_categories", xtreamHeaders(a))
+        val streams = download(api + "&action=get_live_streams", xtreamHeaders(a))
+        val o = JSONObject()
+        o.put("cats", JSONArray(cats))
+        o.put("streams", JSONArray(streams))
+        return o.toString()
+    }
+
+    private fun xtreamChannels(a: SatAccount, o: JSONObject): List<SatChannel> {
+        val catNames = HashMap<String, String>()
+        o.optJSONArray("cats")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                catNames[c.opt("category_id")?.toString().orEmpty()] = c.optString("category_name")
+            }
+        }
+        val base = xtreamBase(a)
+        val ext = if (a.output == "ts") "ts" else "m3u8"
+        val headers = xtreamHeaders(a)
+        val out = ArrayList<SatChannel>()
+        val arr = o.optJSONArray("streams") ?: return out
+        for (i in 0 until arr.length()) {
+            val s = arr.optJSONObject(i) ?: continue
+            val sid = s.opt("stream_id")?.toString().orEmpty()
+            if (sid.isEmpty()) continue
+            val raw = s.optString("name").ifBlank { "Channel $sid" }
+            val url = base + "/live/" + Uri.encode(a.user) + "/" + Uri.encode(a.pass) + "/" + sid + "." + ext
+            val tvg = s.optString("epg_channel_id")
+            out.add(
+                SatChannel(
+                    id = SatM3u.idOf(tvg, url), name = SatM3u.cleanName(raw), rawName = raw, url = url,
+                    logo = s.optString("stream_icon"), group = catNames[s.opt("category_id")?.toString().orEmpty()].orEmpty(),
+                    tvgId = tvg, height = SatM3u.heightOf(raw), headers = headers
+                )
+            )
+        }
+        return out
+    }
+
+    /** وضعیت اشتراک (فعال/منقضی، تاریخ پایان، تعداد اتصال) برای دکمهٔ «آزمایش اتصال». */
+    fun testAccount(app: Context, a: SatAccount): String {
+        return try {
+            when (a.kind) {
+                "xtream" -> {
+                    val o = JSONObject(download(xtreamApi(a), xtreamHeaders(a)))
+                    val u = o.optJSONObject("user_info") ?: return AppLang.t("پاسخ سرور معتبر نیست؛ آدرس سرور را بررسی کنید.", "The server's answer isn't valid; check the server address.")
+                    val st = u.optString("status")
+                    val exp = u.optString("exp_date").toLongOrNull()
+                    val expText = if (exp != null && exp > 0) SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(exp * 1000)) else AppLang.t("بدون محدودیت", "no limit")
+                    AppLang.t("وضعیت: $st\nپایان اشتراک: $expText\nاتصال همزمان: ${u.optString("active_cons")} از ${u.optString("max_connections")}",
+                        "Status: $st\nExpires: $expText\nConnections: ${u.optString("active_cons")} of ${u.optString("max_connections")}")
+                }
+                "file" -> AppLang.t("${SatM3u.parse(File(a.url).readText()).channels.size} کانال در فایل پیدا شد.", "${SatM3u.parse(File(a.url).readText()).channels.size} channels found in the file.")
+                else -> {
+                    val fa = fetchAccount(app, a, true)
+                    if (fa.error != null) fa.error else AppLang.t("اتصال موفق — ${fa.channels.size} کانال پیدا شد.", "Connected — ${fa.channels.size} channels found.")
+                }
+            }
+        } catch (e: Exception) {
+            AppLang.t("اتصال ناموفق: ", "Connection failed: ") + (e.message ?: e.toString())
+        }
+    }
+
+    // ------------------------------------------------------------------ هدرهای پخش
+
+    /** هدرهای درخواست لینک پخش: خود پلی‌لیست، اشتراک مربوطه و رمز اختصاصی کانال (که برتری دارد). */
+    fun headersFor(ctx: Context, item: SatItem, ch: SatChannel): Map<String, String> {
+        val h = LinkedHashMap(ch.headers)
+        val acc = if (ch.sourceId.startsWith("acc_")) SatStore.accountById(ctx, ch.sourceId) else null
+        if (acc != null) {
+            if (acc.userAgent.isNotBlank() && h.keys.none { it.equals("User-Agent", true) }) h["User-Agent"] = acc.userAgent
+            // نام کاربری/رمز فقط برای همان سرور اشتراک فرستاده می‌شود (نشت رمز به سرورهای دیگر ممنوع)
+            if (acc.kind == "m3u" && acc.user.isNotBlank() && hostOf(acc.url) == hostOf(ch.url) && !h.containsKey("Authorization")) {
+                h["Authorization"] = basic(acc.user, acc.pass)
+            }
+        }
+        SatStore.channelCred(ctx, item.key)?.let { (u, p) ->
+            if (u.isNotBlank() || p.isNotBlank()) h["Authorization"] = basic(u, p)
+        }
+        return h
+    }
+}
+
+/** بارگذار سبک لوگوی کانال‌ها (کش حافظه، بدون وابستگی اضافه). */
+object SatLogos {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val pool = Executors.newFixedThreadPool(3)
+    private val failed: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+    fun load(url: String, into: ImageView) {
+        into.tag = url
+        if (url.isBlank()) { into.setImageDrawable(null); return }
+        val hit = cache.get(url)
+        if (hit != null) { into.setImageBitmap(hit); return }
+        into.setImageDrawable(null)
+        if (url in failed) return
+        pool.execute {
+            val bmp = try { fetch(url) } catch (_: Throwable) { null }
+            if (bmp == null) { failed.add(url); return@execute }
+            cache.put(url, bmp)
+            into.post { if (into.tag == url) into.setImageBitmap(bmp) }
+        }
+    }
+
+    private fun fetch(url: String): Bitmap? {
+        val bytes = SatRepo.http.newCall(Request.Builder().url(url).header("User-Agent", SatRepo.DEFAULT_UA).build()).execute().use { r ->
+            if (!r.isSuccessful) return null
+            r.body.bytes()
+        }
+        if (bytes.isEmpty() || bytes.size > 3_000_000) return null
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var sample = 1
+        while (o.outWidth / sample > 256 || o.outHeight / sample > 256) sample *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o2)
+    }
+}

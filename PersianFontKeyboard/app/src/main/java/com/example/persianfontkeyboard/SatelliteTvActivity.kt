@@ -1,0 +1,740 @@
+package com.example.persianfontkeyboard
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+
+/**
+ * «تماشای آنلاین شبکه‌های ماهواره‌ای» — صفحهٔ فهرست کانال‌ها (زیرمجموعهٔ «استودیو فیلم، زیرنویس و دوبله»).
+ *
+ * برنامه خود سیگنال ماهواره دریافت نمی‌کند؛ یک پخش‌کنندهٔ IPTV است که پلی‌لیست‌های عمومی (iptv-org) و
+ * اشتراک‌ها/لینک‌های شخصی خود کاربر (M3U، Xtream Codes، فایل گوشی) را می‌خواند، کانال‌ها را خودکار
+ * دسته‌بندی می‌کند (ایرانی/خارجی، موضوع، کشور) و در [SatelliteTvPlayerActivity] پخش می‌کند.
+ */
+class SatelliteTvActivity : AppCompatActivity() {
+
+    companion object {
+        /** «fav» یا «recent»: صفحه روی علاقه‌مندی‌ها یا آخرین دیده‌شده‌ها باز شود */
+        const val EXTRA_FILTER = "filter"
+    }
+
+    private enum class Scope { ALL, FAV, RECENT, IRANIAN, AFGHAN, FOREIGN }
+
+    private var all: List<SatItem> = emptyList()
+    private var errors: List<String> = emptyList()
+    private var scope = Scope.ALL
+    private var category: SatCategory? = null
+    private var country: String? = null
+    private var query = ""
+
+    private lateinit var scopeRow: LinearLayout
+    private lateinit var catRow: LinearLayout
+    private lateinit var countryBtn: Button
+    private lateinit var statusText: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var adapter: ChannelAdapter
+
+    private val pickM3u = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importLocal(uri)
+    }
+
+    // ------------------------------------------------------------------ چرخهٔ حیات
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.apply(this)
+        super.onCreate(savedInstanceState)
+        buildUi()
+        MainMenuApply.attach(this, MenuTarget.SUBTITLE_CREATE)
+        when (intent.getStringExtra(EXTRA_FILTER)) {
+            "fav" -> scope = Scope.FAV
+            "recent" -> scope = Scope.RECENT
+        }
+        val start = {
+            if (SatRepo.current.isNotEmpty()) { all = SatRepo.current; refreshUi() } else load(false)
+        }
+        if (SatStore.noticeAccepted(this)) start() else showNotice(start)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // بعد از برگشت از پخش‌کننده: علاقه‌مندی‌ها و آخرین دیده‌شده‌ها ممکن است عوض شده باشند
+        if (all.isNotEmpty() && ::adapter.isInitialized) refreshUi()
+    }
+
+    // ------------------------------------------------------------------ ابزارهای ظاهر
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun attrColor(attr: Int, fallback: Int): Int {
+        val tv = TypedValue()
+        return if (theme.resolveAttribute(attr, tv, true)) tv.data else fallback
+    }
+
+    private fun textColorAttr() = attrColor(R.attr.appText, Color.BLACK)
+    private fun secondaryAttr() = attrColor(R.attr.appSecondaryText, Color.GRAY)
+    private fun en() = AppLang.isEnglish
+    private fun n(i: Int): String = if (en()) i.toString() else TehranTime.faDigits(i.toString())
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    private fun chip(text: String, selected: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 13f
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        setTextColor(if (selected) attrColor(R.attr.appToolbarText, Color.WHITE) else textColorAttr())
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(if (selected) attrColor(R.attr.appToolbar, Color.DKGRAY) else attrColor(R.attr.appSurface, Color.LTGRAY))
+        }
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(dp(4), dp(2), dp(4), dp(2))
+        }
+    }
+
+    private fun chipScroller(row: LinearLayout): HorizontalScrollView = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        setPadding(dp(6), 0, dp(6), 0)
+        addView(row)
+    }
+
+    private fun buildUi() {
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            setBackgroundColor(attrColor(R.attr.appBackground, Color.WHITE))
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setBackgroundColor(attrColor(R.attr.appToolbar, Color.DKGRAY))
+        }
+        bar.addView(ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = AppLang.t("بازگشت", "Back")
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        bar.addView(TextView(this).apply {
+            text = AppLang.t("تماشای آنلاین شبکه‌های ماهواره‌ای", "Watch satellite channels online")
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(attrColor(R.attr.appToolbarText, Color.WHITE))
+            setPadding(dp(8), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(Button(this).apply {
+            text = "⟳"
+            textSize = 14f
+            minWidth = 0
+            minimumWidth = 0
+            contentDescription = AppLang.t("به‌روزرسانی فهرست", "Refresh list")
+            setOnClickListener { load(true) }
+        })
+        bar.addView(Button(this).apply {
+            text = "⋮"
+            textSize = 14f
+            minWidth = 0
+            minimumWidth = 0
+            contentDescription = AppLang.t("منو", "Menu")
+            setOnClickListener { showMenu() }
+        })
+        outer.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val search = EditText(this).apply {
+            hint = AppLang.t("🔎 جستجوی نام کانال…", "🔎 Search channel name…")
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                    query = s?.toString().orEmpty()
+                    if (all.isNotEmpty()) refreshList()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        outer.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(dp(10), dp(6), dp(10), 0)
+        })
+
+        scopeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        outer.addView(chipScroller(scopeRow), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        catRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        outer.addView(chipScroller(catRow), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        countryBtn = Button(this).apply {
+            textSize = 12f
+            setOnClickListener { showCountryDialog() }
+        }
+        outer.addView(countryBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(dp(10), 0, dp(10), 0)
+        })
+
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; visibility = View.GONE }
+        outer.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
+        statusText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(secondaryAttr())
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+        }
+        outer.addView(statusText)
+
+        adapter = ChannelAdapter()
+        val list = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@SatelliteTvActivity)
+            this.adapter = this@SatelliteTvActivity.adapter
+            setHasFixedSize(false)
+        }
+        outer.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(outer)
+    }
+
+    // ------------------------------------------------------------------ بارگذاری و فیلتر
+
+    private fun load(force: Boolean) {
+        progress.visibility = View.VISIBLE
+        statusText.text = AppLang.t("در حال دریافت فهرست کانال‌ها… (بار اول چند ثانیه طول می‌کشد)", "Downloading the channel list… (the first time takes a few seconds)")
+        val app = applicationContext
+        Thread {
+            val r = try { SatRepo.load(app, force) } catch (_: Throwable) { null }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.visibility = View.GONE
+                if (r == null) {
+                    statusText.text = AppLang.t("خطا در دریافت فهرست", "Error loading the list")
+                    return@runOnUiThread
+                }
+                all = r.items
+                errors = r.errors
+                refreshUi()
+            }
+        }.start()
+    }
+
+    private fun baseList(): List<SatItem> {
+        val favs = SatStore.favorites(this)
+        var l: List<SatItem> = when (scope) {
+            Scope.ALL -> all
+            Scope.FAV -> all.filter { it.key in favs }
+            Scope.RECENT -> SatStore.recents(this).mapNotNull { SatRepo.find(it) }
+            Scope.IRANIAN -> all.filter { it.info.origin == SatOrigin.IRANIAN }
+            Scope.AFGHAN -> all.filter { it.info.origin == SatOrigin.AFGHAN }
+            Scope.FOREIGN -> all.filter { it.info.origin == SatOrigin.FOREIGN }
+        }
+        country?.let { c -> l = l.filter { it.info.country == c } }
+        if (query.isNotBlank()) {
+            val q = SatClassifier.norm(query)
+            l = l.filter { SatClassifier.norm(it.name).contains(q) }
+        }
+        return l
+    }
+
+    private fun shown(): List<SatItem> {
+        val base = baseList()
+        val c = category ?: return base
+        return base.filter { it.info.category == c }
+    }
+
+    private fun refreshUi() {
+        buildScopeChips()
+        refreshList()
+    }
+
+    private fun buildScopeChips() {
+        scopeRow.removeAllViews()
+        fun add(label: String, s: Scope) = scopeRow.addView(chip(label, scope == s) {
+            scope = s
+            country = null
+            category = null
+            refreshUi()
+        })
+        add(AppLang.t("همه", "All"), Scope.ALL)
+        add("⭐ " + AppLang.t("علاقه‌مندی", "Favorites"), Scope.FAV)
+        add("🕘 " + AppLang.t("آخرین دیده‌شده", "Recent"), Scope.RECENT)
+        add(SatOrigin.IRANIAN.icon + " " + SatOrigin.IRANIAN.title(en()), Scope.IRANIAN)
+        add(SatOrigin.AFGHAN.icon + " " + SatOrigin.AFGHAN.title(en()), Scope.AFGHAN)
+        add(SatOrigin.FOREIGN.icon + " " + SatOrigin.FOREIGN.title(en()), Scope.FOREIGN)
+    }
+
+    private fun refreshList() {
+        val base = baseList()
+        // چیپ‌های دسته‌بندی فقط شامل دسته‌هایی است که در این نما کانال دارند
+        val counts = LinkedHashMap<SatCategory, Int>()
+        for (c in SatCategory.values()) {
+            val k = base.count { it.info.category == c }
+            if (k > 0) counts[c] = k
+        }
+        if (category != null && category !in counts) category = null
+        catRow.removeAllViews()
+        catRow.addView(chip(AppLang.t("همهٔ دسته‌ها", "All categories") + " (" + n(base.size) + ")", category == null) { category = null; refreshList() })
+        for ((c, k) in counts) {
+            catRow.addView(chip(c.icon + " " + c.title(en()) + " (" + n(k) + ")", category == c) { category = c; refreshList() })
+        }
+        // کشور: فقط وقتی چند کشور در فهرست هست
+        val countries = baseCountries()
+        countryBtn.visibility = if (countries.size > 1 && (scope == Scope.ALL || scope == Scope.FOREIGN)) View.VISIBLE else View.GONE
+        countryBtn.text = "🌍 " + AppLang.t("کشور: ", "Country: ") + (country?.let { SatClassifier.countryName(it, en()) } ?: AppLang.t("همه", "All"))
+
+        val list = shown()
+        adapter.data = list
+        adapter.notifyDataSetChanged()
+        statusText.text = if (list.isEmpty()) {
+            when {
+                all.isEmpty() -> (errors.firstOrNull()?.let { AppLang.t("فهرست دریافت نشد: ", "Couldn't load the list: ") + it } ?: AppLang.t("هنوز فهرستی بارگذاری نشده", "No list loaded yet"))
+                scope == Scope.FAV -> AppLang.t("هنوز کانالی را علاقه‌مندی نکرده‌ای؛ روی ☆ بزنید", "No favorites yet; tap ☆")
+                else -> AppLang.t("کانالی پیدا نشد", "No channels found")
+            }
+        } else {
+            AppLang.t("${n(list.size)} کانال", "${n(list.size)} channels") +
+                (if (errors.isNotEmpty()) AppLang.t(" • … بعضی منبع‌ها دریافت نشدند (منو ← منبع‌ها)", " • some sources failed (menu → sources)") else "")
+        }
+    }
+
+    private fun baseCountries(): List<String> {
+        val saved = country
+        country = null
+        val l = baseList()
+        country = saved
+        return l.map { it.info.country }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+    }
+
+    private fun showCountryDialog() {
+        val saved = country
+        country = null
+        val l = baseList()
+        country = saved
+        val counts = l.map { it.info.country }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+        val labels = listOf(AppLang.t("همهٔ کشورها", "All countries")) + counts.map { SatClassifier.countryName(it.key, en()) + " (" + n(it.value) + ")" }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("کشور", "Country"))
+            .setItems(labels.toTypedArray()) { _, which ->
+                country = if (which == 0) null else counts[which - 1].key
+                category = null
+                refreshList()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ------------------------------------------------------------------ فهرست
+
+    private inner class ChannelAdapter : RecyclerView.Adapter<ChannelAdapter.VH>() {
+        var data: List<SatItem> = emptyList()
+
+        inner class VH(val box: LinearLayout, val logo: ImageView, val title: TextView, val sub: TextView, val star: TextView) : RecyclerView.ViewHolder(box)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val box = LinearLayout(this@SatelliteTvActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val logo = ImageView(this@SatelliteTvActivity).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(attrColor(R.attr.appSurface, Color.LTGRAY)) }
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+            }
+            box.addView(logo, LinearLayout.LayoutParams(dp(52), dp(52)))
+            val col = LinearLayout(this@SatelliteTvActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+            val title = TextView(this@SatelliteTvActivity).apply {
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColorAttr())
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            }
+            val sub = TextView(this@SatelliteTvActivity).apply {
+                textSize = 12f
+                setTextColor(secondaryAttr())
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            col.addView(title)
+            col.addView(sub)
+            box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val star = TextView(this@SatelliteTvActivity).apply {
+                textSize = 22f
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+            }
+            box.addView(star, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return VH(box, logo, title, sub, star)
+        }
+
+        override fun getItemCount(): Int = data.size
+
+        override fun onBindViewHolder(h: VH, position: Int) {
+            val item = data[position]
+            h.title.text = item.name
+            val parts = ArrayList<String>()
+            parts.add(item.info.category.icon + " " + item.info.category.title(en()))
+            if (item.info.country.isNotBlank()) parts.add(SatClassifier.countryName(item.info.country, en()))
+            val best = item.best.height
+            if (best > 0) parts.add(n(best) + "p")
+            if (item.variants.size > 1) parts.add(AppLang.t("${n(item.variants.size)} لینک", "${n(item.variants.size)} links"))
+            h.sub.text = parts.joinToString(" • ")
+            SatLogos.load(item.logo, h.logo)
+            val fav = SatStore.favorites(this@SatelliteTvActivity).contains(item.key)
+            h.star.text = if (fav) "★" else "☆"
+            h.star.setTextColor(if (fav) Color.rgb(255, 193, 7) else secondaryAttr())
+            h.star.setOnClickListener {
+                val now = SatStore.toggleFavorite(this@SatelliteTvActivity, item.key)
+                h.star.text = if (now) "★" else "☆"
+                h.star.setTextColor(if (now) Color.rgb(255, 193, 7) else secondaryAttr())
+                if (scope == Scope.FAV && !now) refreshList()
+            }
+            h.box.setOnClickListener { open(item) }
+            h.box.setOnLongClickListener { showChannelMenu(item); true }
+        }
+    }
+
+    private fun open(item: SatItem) {
+        SatSession.queue = adapter.data.map { it.key }
+        startActivity(Intent(this, SatelliteTvPlayerActivity::class.java).putExtra(SatelliteTvPlayerActivity.EXTRA_KEY, item.key))
+    }
+
+    private fun showChannelMenu(item: SatItem) {
+        val fav = SatStore.favorites(this).contains(item.key)
+        val labels = arrayOf(
+            if (fav) AppLang.t("حذف از علاقه‌مندی‌ها", "Remove from favorites") else AppLang.t("⭐ افزودن به علاقه‌مندی‌ها", "⭐ Add to favorites"),
+            AppLang.t("🔐 نام کاربری و رمز این کانال…", "🔐 Username and password for this channel…"),
+            AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link"),
+            AppLang.t("ℹ لینک‌ها و جزئیات", "ℹ Links and details")
+        )
+        AlertDialog.Builder(this)
+            .setTitle(item.name)
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> { SatStore.toggleFavorite(this, item.key); refreshList() }
+                    1 -> showChannelCredDialog(item)
+                    2 -> {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("link", item.best.url))
+                        toast(AppLang.t("لینک کپی شد", "Link copied"))
+                    }
+                    3 -> showDetails(item)
+                }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun showDetails(item: SatItem) {
+        val sb = StringBuilder()
+        sb.append(item.info.origin.icon).append(' ').append(item.info.origin.title(en())).append(" • ")
+            .append(item.info.category.title(en())).append('\n').append('\n')
+        item.variants.forEachIndexed { i, v ->
+            sb.append(n(i + 1)).append(") ")
+            if (v.height > 0) sb.append(n(v.height)).append("p ")
+            if (v.geoBlocked) sb.append(AppLang.t("[محدود به منطقه] ", "[geo-blocked] "))
+            if (v.not247) sb.append(AppLang.t("[نه شبانه‌روزی] ", "[not 24/7] "))
+            sb.append('\n').append(v.url.substringBefore('?')).append('\n').append('\n')
+        }
+        AlertDialog.Builder(this).setTitle(item.name).setMessage(sb.toString().trim())
+            .setPositiveButton(AppLang.t("بستن", "Close"), null).showStyled()
+    }
+
+    /** نام کاربری و رمز اختصاصی یک کانال (برای کانال‌هایی که اشتراک خصوصی دارند)؛ رمزنگاری‌شده ذخیره می‌شود. */
+    fun showChannelCredDialog(item: SatItem) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
+        val cur = SatStore.channelCred(this, item.key)
+        box.addView(TextView(this).apply {
+            text = AppLang.t("اگر این کانال نام کاربری و رمز می‌خواهد (اشتراک خودتان)، این‌جا بنویسید. فقط روی همین گوشی و به‌صورت رمزنگاری‌شده نگه داشته می‌شود. خالی بگذارید تا پاک شود.", "If this channel needs a username and password (your own subscription), enter them here. They are kept encrypted on this phone only. Leave empty to clear.")
+            textSize = 12f
+            setTextColor(secondaryAttr())
+        })
+        val u = EditText(this).apply { hint = AppLang.t("نام کاربری", "Username"); setSingleLine(true); setText(cur?.first.orEmpty()); textDirection = View.TEXT_DIRECTION_LTR }
+        val p = EditText(this).apply {
+            hint = AppLang.t("رمز عبور", "Password"); setSingleLine(true); setText(cur?.second.orEmpty()); textDirection = View.TEXT_DIRECTION_LTR
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(u)
+        box.addView(p)
+        AlertDialog.Builder(this).setTitle(item.name).setView(box)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
+                val ok = SatStore.setChannelCred(this, item.key, u.text.toString(), p.text.toString())
+                toast(if (ok) AppLang.t("ذخیره شد", "Saved") else AppLang.t("ذخیرهٔ امن روی این گوشی در دسترس نیست؛ رمز ذخیره نشد", "Secure storage isn't available on this phone; the password wasn't saved"))
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    // ------------------------------------------------------------------ منو
+
+    private fun showMenu() {
+        val labels = arrayOf(
+            AppLang.t("📡 منبع‌های فهرست کانال‌ها", "📡 Channel list sources"),
+            AppLang.t("🔑 اشتراک‌ها و رمزهای من", "🔑 My subscriptions and passwords"),
+            AppLang.t("➕ افزودن فهرست شخصی (لینک M3U یا Xtream)", "➕ Add a personal list (M3U link or Xtream)"),
+            AppLang.t("📂 وارد کردن فایل M3U از گوشی", "📂 Import an M3U file from the phone"),
+            AppLang.t("🎞 کیفیت پیش‌فرض پخش", "🎞 Default playback quality"),
+            AppLang.t("ℹ درباره‌ی این بخش", "ℹ About this section")
+        )
+        AlertDialog.Builder(this)
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> showSourcesDialog()
+                    1 -> showAccountsDialog()
+                    2 -> showAccountEditor(null)
+                    3 -> pickM3u.launch(arrayOf("*/*"))
+                    4 -> showQualityDialog()
+                    5 -> showNotice(null)
+                }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun showNotice(then: (() -> Unit)?) {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("تماشای آنلاین شبکه‌های ماهواره‌ای", "Watch satellite channels online"))
+            .setMessage(AppLang.t(
+                "• این بخش فقط یک پخش‌کننده است؛ خود برنامه سیگنال ماهواره دریافت نمی‌کند و چیزی بازپخش نمی‌کند.\n" +
+                    "• کانال‌های آماده از پروژهٔ متن‌باز iptv-org (لینک‌های عمومیِ منتشرشده توسط خود شبکه‌ها) می‌آیند؛ بعضی ممکن است قطع یا محدود به یک منطقه باشند.\n" +
+                    "• اگر اشتراک قانونی خودتان را دارید (لینک M3U یا Xtream Codes)، از «اشتراک‌ها و رمزهای من» اضافه‌ش کنید؛ رمزها رمزنگاری‌شده روی همین گوشی نگه داشته می‌شوند.\n" +
+                    "• مسئولیت محتوای فهرست‌های شخصی با خود کاربر است. کانال‌های ۱۸+ همیشه پنهان می‌شوند.\n" +
+                    "• در صفحهٔ پخش، زیرنویس زنده، ترجمه و دوبلهٔ زنده (با موتور ترجمهٔ برنامه) هم هست.",
+                "• This section is only a player: the app receives no satellite signal and rebroadcasts nothing.\n" +
+                    "• Ready-made channels come from the open-source iptv-org project (public links published by the channels themselves); some may be down or region-limited.\n" +
+                    "• If you have your own legal subscription (M3U link or Xtream Codes), add it under “My subscriptions and passwords”; passwords are kept encrypted on this phone.\n" +
+                    "• The user is responsible for the content of personal lists. 18+ channels are always hidden.\n" +
+                    "• The player also offers live subtitles, translation and dubbing (with the app's translation engine)."
+            ))
+            .setCancelable(then == null)
+            .setPositiveButton(AppLang.t("متوجه شدم", "Got it")) { _, _ ->
+                SatStore.setNoticeAccepted(this)
+                then?.invoke()
+            }
+            .showStyled()
+    }
+
+    private fun showSourcesDialog() {
+        val presets = SatPresets.all
+        val accounts = SatStore.accounts(this)
+        val ids = presets.map { it.id } + accounts.map { it.id }
+        val labels = presets.map { it.title(en()) } + accounts.map { "🔑 " + it.title }
+        val enabled = SatStore.enabledIds(this)
+        val checked = BooleanArray(ids.size) { ids[it] in enabled }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("منبع‌های فهرست کانال‌ها", "Channel list sources"))
+            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(AppLang.t("اعمال و به‌روزرسانی", "Apply and refresh")) { _, _ ->
+                SatStore.setEnabledIds(this, ids.filterIndexed { i, _ -> checked[i] }.toSet())
+                load(false)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun showQualityDialog() {
+        val values = intArrayOf(0, 1080, 720, 480, 360, -1)
+        val labels = arrayOf(
+            AppLang.t("خودکار (بهترین کیفیتِ ممکن)", "Auto (best possible)"), "۱۰۸۰p".let { if (en()) "1080p max" else "حداکثر ۱۰۸۰p" },
+            if (en()) "720p max" else "حداکثر ۷۲۰p", if (en()) "480p max" else "حداکثر ۴۸۰p", if (en()) "360p max" else "حداکثر ۳۶۰p",
+            AppLang.t("💾 صرفه‌جویی در داده (کم‌حجم‌ترین)", "💾 Data saver (smallest)")
+        )
+        val cur = values.indexOf(SatStore.maxHeight(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("کیفیت پیش‌فرض پخش", "Default playback quality"))
+            .setSingleChoiceItems(labels, cur) { d, which ->
+                SatStore.setMaxHeight(this, values[which])
+                d.dismiss()
+                toast(AppLang.t("اعمال شد؛ از پخش بعدی انجام می‌شود", "Applied; used from the next playback"))
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ------------------------------------------------------------------ اشتراک‌ها
+
+    private fun showAccountsDialog() {
+        val accounts = SatStore.accounts(this)
+        if (accounts.isEmpty()) {
+            showAccountEditor(null)
+            return
+        }
+        val labels = accounts.map {
+            val k = when (it.kind) { "xtream" -> "Xtream"; "file" -> AppLang.t("فایل", "File"); else -> "M3U" }
+            "🔑 ${it.title}  ($k)"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("اشتراک‌ها و رمزهای من", "My subscriptions and passwords"))
+            .setItems(labels.toTypedArray()) { _, which -> showAccountEditor(accounts[which]) }
+            .setNeutralButton(AppLang.t("➕ افزودن", "➕ Add")) { _, _ -> showAccountEditor(null) }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun showAccountEditor(existing: SatAccount?) {
+        if (existing?.kind == "file") {
+            AlertDialog.Builder(this).setTitle(existing.title)
+                .setMessage(AppLang.t("این فهرست از فایل گوشی آمده است. حذف شود؟", "This list came from a file on the phone. Delete it?"))
+                .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                    try { java.io.File(existing.url).delete() } catch (_: Exception) {}
+                    SatStore.deleteAccount(this, existing.id)
+                    load(false)
+                }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showStyled()
+            return
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
+        fun label(t: String) = box.addView(TextView(this).apply { text = t; textSize = 12f; setTextColor(secondaryAttr()); setPadding(0, dp(8), 0, 0) })
+        fun field(hint: String, value: String, password: Boolean = false): EditText {
+            val e = EditText(this).apply {
+                this.hint = hint
+                setSingleLine(true)
+                setText(value)
+                textDirection = View.TEXT_DIRECTION_LTR
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                textSize = 13f
+                inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
+            }
+            box.addView(e)
+            return e
+        }
+        label(AppLang.t("نوع اشتراک", "Subscription type"))
+        val kinds = listOf("m3u", "xtream")
+        val kindSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@SatelliteTvActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf(AppLang.t("لینک پلی‌لیست M3U", "M3U playlist link"), "Xtream Codes"))
+            setSelection(if (existing?.kind == "xtream") 1 else 0)
+        }
+        box.addView(kindSpinner)
+        val title = field(AppLang.t("عنوان (مثلاً «اشتراک من»)", "Title (e.g. “My subscription”)"), existing?.title.orEmpty())
+        val url = field(AppLang.t("آدرس لینک M3U یا آدرس سرور (http://host:port)", "M3U link or server address (http://host:port)"), existing?.url.orEmpty())
+        val user = field(AppLang.t("نام کاربری (اختیاری برای M3U)", "Username (optional for M3U)"), existing?.user.orEmpty())
+        val pass = field(AppLang.t("رمز عبور (اختیاری برای M3U)", "Password (optional for M3U)"), existing?.pass.orEmpty(), password = true)
+        val ua = field(AppLang.t("User-Agent (اختیاری، برای سرویس‌هایی که می‌خواهند)", "User-Agent (optional, for services that require it)"), existing?.userAgent.orEmpty())
+        label(AppLang.t("قالب پخش (فقط Xtream)", "Stream format (Xtream only)"))
+        val outSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@SatelliteTvActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf(AppLang.t("m3u8 (HLS، پیشنهادی)", "m3u8 (HLS, recommended)"), "ts"))
+            setSelection(if (existing?.output == "ts") 1 else 0)
+        }
+        box.addView(outSpinner)
+
+        fun collect(): SatAccount = SatAccount(
+            id = existing?.id ?: SatAccount.newId(),
+            title = title.text.toString().trim().ifBlank { AppLang.t("اشتراک من", "My subscription") },
+            kind = kinds[kindSpinner.selectedItemPosition],
+            url = url.text.toString().trim(),
+            user = user.text.toString().trim(),
+            pass = pass.text.toString(),
+            userAgent = ua.text.toString().trim(),
+            output = if (outSpinner.selectedItemPosition == 1) "ts" else "m3u8"
+        )
+        box.addView(Button(this).apply {
+            text = AppLang.t("🔌 آزمایش اتصال", "🔌 Test connection")
+            setOnClickListener {
+                val acc = collect()
+                if (acc.url.isBlank()) { toast(AppLang.t("آدرس را بنویسید", "Enter the address")); return@setOnClickListener }
+                toast(AppLang.t("در حال آزمایش…", "Testing…"))
+                val app = applicationContext
+                Thread {
+                    val msg = SatRepo.testAccount(app, acc)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) AlertDialog.Builder(this@SatelliteTvActivity).setMessage(msg)
+                            .setPositiveButton(AppLang.t("باشه", "OK"), null).showStyled()
+                    }
+                }.start()
+            }
+        })
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) AppLang.t("افزودن اشتراک", "Add subscription") else existing.title)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+        if (existing != null) builder.setNeutralButton(AppLang.t("حذف", "Delete")) { _, _ ->
+            SatStore.deleteAccount(this, existing.id)
+            load(false)
+        }
+        val dlg = builder.showStyled()
+        // با ورودی نامعتبر پنجره باز می‌ماند تا متنی که نوشته‌اید از بین نرود
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            val acc = collect()
+            when {
+                acc.url.isBlank() -> toast(AppLang.t("آدرس را بنویسید", "Enter the address"))
+                acc.kind == "xtream" && (acc.user.isBlank() || acc.pass.isBlank()) -> toast(AppLang.t("برای Xtream نام کاربری و رمز لازم است", "Xtream needs a username and password"))
+                else -> {
+                    val ok = SatStore.saveAccount(this, acc)
+                    if (!ok && acc.pass.isNotEmpty()) toast(AppLang.t("ذخیرهٔ امن روی این گوشی در دسترس نیست؛ رمز ذخیره نشد", "Secure storage isn't available on this phone; the password wasn't saved"))
+                    dlg.dismiss()
+                    load(true)
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ وارد کردن فایل
+
+    private fun displayNameOf(uri: Uri): String {
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0)) return it.getString(0)
+            }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment ?: "playlist.m3u"
+    }
+
+    private fun importLocal(uri: Uri) {
+        val app = applicationContext
+        val name = displayNameOf(uri)
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                if (bytes.isEmpty() || bytes.size > 40 * 1024 * 1024) throw java.io.IOException("size")
+                val text = String(bytes, Charsets.UTF_8)
+                val parsed = SatM3u.parse(text)
+                if (parsed.channels.isEmpty()) {
+                    runOnUiThread { toast(AppLang.t("در این فایل کانال قابل‌پخشی پیدا نشد (فایل M3U معتبر لازم است)", "No playable channel was found (a valid M3U file is needed)")) }
+                    return@Thread
+                }
+                val id = SatAccount.newId()
+                val path = SatRepo.saveLocalPlaylist(app, id, text)
+                SatStore.saveAccount(app, SatAccount(id, name, "file", path))
+                runOnUiThread {
+                    toast(AppLang.t("${n(parsed.channels.size)} کانال اضافه شد", "${n(parsed.channels.size)} channels added"))
+                    load(false)
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast(AppLang.t("خواندن فایل ناموفق بود", "Reading the file failed")) }
+            }
+        }.start()
+    }
+}

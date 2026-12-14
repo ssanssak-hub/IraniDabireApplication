@@ -6,4 +6,8 @@
     <exclude domain="sharedpref" path="offline_talar_prefs.xml" />
     <exclude domain="file" path="offline_talar.jsonl" />
     <exclude domain="file" path="offline_talar_reactions.jsonl" />
+    <!-- تماشای آنلاین شبکه‌های ماهواره‌ای: رمزها با کلید Keystore همین گوشی رمزنگاری شده‌اند و روی گوشی دیگر قابل‌خواندن نیستند؛
+         فهرست‌های واردشده از گوشی هم ممکن است نام کاربری و رمز داخل لینک‌ها داشته باشند -->
+    <exclude domain="sharedpref" path="satellite_tv_secure.xml" />
+    <exclude domain="file" path="satellite_tv_local" />
 </full-backup-content>

@@ -1,0 +1,219 @@
+package com.example.persianfontkeyboard
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** یک پلی‌لیست آمادهٔ عمومی (پروژهٔ متن‌باز iptv-org). */
+data class SatPreset(
+    val id: String,
+    val fa: String,
+    val en: String,
+    val url: String,
+    val hint: SatOrigin?,
+    val defaultOn: Boolean
+) {
+    fun title(english: Boolean) = if (english) en else fa
+}
+
+object SatPresets {
+    private const val BASE = "https://iptv-org.github.io/iptv/"
+
+    val all: List<SatPreset> = listOf(
+        SatPreset("ir", "ایران (صداوسیما و …)", "Iran (IRIB and more)", BASE + "countries/ir.m3u", SatOrigin.IRANIAN, true),
+        SatPreset("fas", "فارسی‌زبان در سراسر جهان", "Persian-language worldwide", BASE + "languages/fas.m3u", SatOrigin.IRANIAN, true),
+        SatPreset("prs", "دری (افغانستان)", "Dari (Afghan Persian)", BASE + "languages/prs.m3u", SatOrigin.AFGHAN, true),
+        SatPreset("af", "افغانستان", "Afghanistan", BASE + "countries/af.m3u", SatOrigin.AFGHAN, true),
+        SatPreset("tj", "تاجیکستان", "Tajikistan", BASE + "countries/tj.m3u", SatOrigin.AFGHAN, false),
+        SatPreset("pus", "پشتو", "Pashto", BASE + "languages/pus.m3u", SatOrigin.AFGHAN, false),
+        SatPreset("kur", "کردی", "Kurdish", BASE + "languages/kur.m3u", null, false),
+        SatPreset("aze", "آذربایجانی", "Azerbaijani", BASE + "languages/aze.m3u", null, false),
+        SatPreset("tur", "ترکی", "Turkish", BASE + "languages/tur.m3u", null, false),
+        SatPreset("ara", "عربی", "Arabic", BASE + "languages/ara.m3u", null, false),
+        SatPreset("eng", "انگلیسی", "English", BASE + "languages/eng.m3u", null, false),
+        SatPreset("world", "همهٔ شبکه‌های جهان (فهرست کامل؛ حجیم)", "All channels worldwide (full list; large)", BASE + "index.m3u", null, true)
+    )
+
+    fun byId(id: String): SatPreset? = all.firstOrNull { it.id == id }
+}
+
+/**
+ * اشتراک/فهرست شخصی کاربر.
+ * kind: «m3u» (لینک M3U، با نام کاربری/رمز اختیاری)، «xtream» (Xtream Codes) یا «file» (فایل M3U واردشده از گوشی؛ url = مسیر فایل).
+ */
+data class SatAccount(
+    val id: String,
+    val title: String,
+    val kind: String,
+    val url: String,
+    val user: String = "",
+    val pass: String = "",
+    val userAgent: String = "",
+    /** فقط Xtream: قالب لینک پخش (m3u8 یا ts) */
+    val output: String = "m3u8"
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("title", title).put("kind", kind).put("url", url)
+        .put("user", user).put("pass", pass).put("ua", userAgent).put("out", output)
+
+    companion object {
+        fun fromJson(o: JSONObject) = SatAccount(
+            id = o.optString("id"), title = o.optString("title"), kind = o.optString("kind", "m3u"),
+            url = o.optString("url"), user = o.optString("user"), pass = o.optString("pass"),
+            userAgent = o.optString("ua"), output = o.optString("out", "m3u8").ifBlank { "m3u8" }
+        )
+
+        fun newId(): String = "acc_" + UUID.randomUUID().toString().take(8)
+    }
+}
+
+/**
+ * ذخیره‌سازی تنظیمات «تماشای آنلاین شبکه‌های ماهواره‌ای».
+ *
+ * رمزها (اشتراک‌ها و رمز تک‌تک کانال‌ها) فقط در EncryptedSharedPreferences نگه داشته می‌شوند؛ اگر Keystore
+ * گوشی در دسترس نباشد رمز ذخیره نمی‌شود (به‌جای ذخیرهٔ نارمز).
+ */
+object SatStore {
+    private const val PREFS = "satellite_tv"
+    private const val SECURE = "satellite_tv_secure"
+
+    @Volatile private var secureCache: SharedPreferences? = null
+    @Volatile private var secureTried = false
+
+    private fun prefs(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun secure(ctx: Context): SharedPreferences? {
+        if (secureTried) return secureCache
+        synchronized(this) {
+            if (secureTried) return secureCache
+            secureCache = try {
+                val app = ctx.applicationContext
+                val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+                EncryptedSharedPreferences.create(
+                    app, SECURE, key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                )
+            } catch (_: Exception) {
+                null
+            }
+            secureTried = true
+            return secureCache
+        }
+    }
+
+    fun secureAvailable(ctx: Context): Boolean = secure(ctx) != null
+
+    // ------------------------------------------------------------------ منبع‌های فعال
+
+    fun enabledIds(ctx: Context): Set<String> {
+        val p = prefs(ctx)
+        val saved = p.getStringSet("enabled_ids", null)
+        if (saved != null) return saved.toSet()
+        return SatPresets.all.filter { it.defaultOn }.map { it.id }.toSet()
+    }
+
+    fun setEnabledIds(ctx: Context, ids: Set<String>) {
+        prefs(ctx).edit().putStringSet("enabled_ids", HashSet(ids)).apply()
+    }
+
+    // ------------------------------------------------------------------ اشتراک‌ها
+
+    fun accounts(ctx: Context): List<SatAccount> {
+        val raw = try { secure(ctx)?.getString("accounts", null) } catch (_: Exception) { null }
+            ?: prefs(ctx).getString("accounts_nopass", null)
+            ?: return emptyList()
+        return try {
+            val a = JSONArray(raw)
+            (0 until a.length()).map { SatAccount.fromJson(a.getJSONObject(it)) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun accountById(ctx: Context, id: String): SatAccount? = accounts(ctx).firstOrNull { it.id == id }
+
+    private fun writeAccounts(ctx: Context, list: List<SatAccount>): Boolean {
+        val sec = secure(ctx)
+        return if (sec != null) {
+            val a = JSONArray(); list.forEach { a.put(it.toJson()) }
+            sec.edit().putString("accounts", a.toString()).apply()
+            prefs(ctx).edit().remove("accounts_nopass").apply()
+            true
+        } else {
+            // بدون ذخیرهٔ امن، رمز هرگز نوشته نمی‌شود
+            val a = JSONArray(); list.forEach { a.put(it.copy(pass = "").toJson()) }
+            prefs(ctx).edit().putString("accounts_nopass", a.toString()).apply()
+            false
+        }
+    }
+
+    /** اشتراک را ذخیره/به‌روز می‌کند و فعالش می‌کند. false = رمز ذخیره نشد (ذخیرهٔ امن در دسترس نیست). */
+    fun saveAccount(ctx: Context, acc: SatAccount): Boolean {
+        val list = accounts(ctx).filter { it.id != acc.id } + acc
+        val ok = writeAccounts(ctx, list)
+        setEnabledIds(ctx, enabledIds(ctx) + acc.id)
+        return ok
+    }
+
+    fun deleteAccount(ctx: Context, id: String) {
+        writeAccounts(ctx, accounts(ctx).filter { it.id != id })
+        setEnabledIds(ctx, enabledIds(ctx) - id)
+    }
+
+    // ------------------------------------------------------------------ رمز اختصاصی کانال
+
+    /** نام کاربری و رمز یک کانال خاص (احراز هویت ساده HTTP)؛ null اگر تنظیم نشده. */
+    fun channelCred(ctx: Context, key: String): Pair<String, String>? {
+        val v = try { secure(ctx)?.getString("cred_$key", null) } catch (_: Exception) { null } ?: return null
+        val i = v.indexOf('\n')
+        if (i < 0) return null
+        return v.substring(0, i) to v.substring(i + 1)
+    }
+
+    /** false = ذخیرهٔ امن در دسترس نیست و چیزی ذخیره نشد. */
+    fun setChannelCred(ctx: Context, key: String, user: String, pass: String): Boolean {
+        val sec = secure(ctx) ?: return false
+        val e = sec.edit()
+        if (user.isBlank() && pass.isBlank()) e.remove("cred_$key") else e.putString("cred_$key", user.trim() + "\n" + pass)
+        e.apply()
+        return true
+    }
+
+    // ------------------------------------------------------------------ علاقه‌مندی و اخیر
+
+    fun favorites(ctx: Context): Set<String> = prefs(ctx).getStringSet("favorites", emptySet())!!.toSet()
+
+    /** true = حالا در علاقه‌مندی‌هاست. */
+    fun toggleFavorite(ctx: Context, key: String): Boolean {
+        val s = HashSet(favorites(ctx))
+        val now = if (s.contains(key)) { s.remove(key); false } else { s.add(key); true }
+        prefs(ctx).edit().putStringSet("favorites", s).apply()
+        return now
+    }
+
+    fun recents(ctx: Context): List<String> =
+        prefs(ctx).getString("recents", "")!!.split('\n').filter { it.isNotBlank() }
+
+    fun addRecent(ctx: Context, key: String) {
+        val l = ArrayList(recents(ctx)); l.remove(key); l.add(0, key)
+        prefs(ctx).edit().putString("recents", l.take(30).joinToString("\n")).apply()
+    }
+
+    // ------------------------------------------------------------------ تنظیمات پخش
+
+    /** سقف کیفیت تصویر؛ ۰ = خودکار، -۱ = صرفه‌جویی در داده */
+    fun maxHeight(ctx: Context): Int = prefs(ctx).getInt("max_height", 0)
+    fun setMaxHeight(ctx: Context, h: Int) { prefs(ctx).edit().putInt("max_height", h).apply() }
+
+    fun noticeAccepted(ctx: Context): Boolean = prefs(ctx).getBoolean("notice_v1", false)
+    fun setNoticeAccepted(ctx: Context) { prefs(ctx).edit().putBoolean("notice_v1", true).apply() }
+
+    /** آخرین لینک سالم هر کانال (شمارهٔ لینک در فهرست کیفیت‌ها) */
+    fun lastVariant(ctx: Context, key: String): Int = prefs(ctx).getInt("variant_$key", 0)
+    fun setLastVariant(ctx: Context, key: String, idx: Int) { prefs(ctx).edit().putInt("variant_$key", idx).apply() }
+}

@@ -36,7 +36,7 @@ import java.io.File
 /**
  * «پخش زنده فیلم» — صفحهٔ اصلی.
  *
- * کاربر لینک مستقیم فیلم را می‌دهد یا فیلمی از گوشی برمی‌دارد و سه راه دارد:
+ * کاربر لینک مستقیم فیلم را می‌دهد یا فیلمی از گوشی می‌ردارد و سه راه دارد:
  *  ۱) پخش زنده (استریم، بدون دانلود)
  *  ۲) دانلود و تماشا همزمان (بخش دانلودشده را همان لحظه می‌بیند)
  *  ۳) فقط دانلود (صبر می‌کند)
@@ -267,6 +267,7 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
         buildSourceCard()
         buildOptionsCard()
         buildActionsCard()
+        buildSatelliteCard()
         buildDownloadsCard()
     }
 
@@ -395,6 +396,21 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
                 "You can pause a download at any time and continue later; even if you close the app, downloading continues in the background."
             ), 11f, secondary = true
         )
+    }
+
+    /** ورودی «تماشای آنلاین شبکه‌های ماهواره‌ای» (فهرست کانال‌های IPTV). */
+    private fun buildSatelliteCard() {
+        val c = card(AppLang.t("تماشای آنلاین شبکه‌های ماهواره‌ای", "Watch satellite channels online"))
+        label(
+            c,
+            AppLang.t(
+                "فهرست شبکه‌های تلویزیونی (ایرانی و خارجی) را باز کنید و زنده ببینید، با ترجمه و دوبلهٔ زنده برای کانال‌های HLS.",
+                "Open a list of TV channels (Persian and foreign) and watch live, with live translation and dubbing for HLS channels."
+            ), 12f, secondary = true
+        )
+        bigButton(c, AppLang.t("📡 تماشای آنلاین شبکه‌های ماهواره‌ای", "📡 Watch satellite channels online")) {
+            startActivity(Intent(this, SatelliteTvActivity::class.java))
+        }
     }
 
     private fun buildDownloadsCard() {
