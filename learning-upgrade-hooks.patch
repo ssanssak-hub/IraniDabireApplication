@@ -36,3 +36,24 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
          }
      }
  
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
+@@ -98,5 +98,6 @@
+         val index = indexFor(script, typeface)
+         val learned = GlyphLearning.samplesFor(ctx, script)
++        val boosts = com.example.persianfontkeyboard.dictionary.LearningRerank.boosts(ctx, script.name)
+ 
+         val items = ArrayList<Item>()
+         for (b in boxes) {
+@@ -118,7 +119,10 @@
+                 }
+                 Cand(e, sc.coerceIn(0f, 1f))
+-            }.sortedByDescending { it.score }.take(topK)
++            }.let { scored ->
++                val adj = com.example.persianfontkeyboard.dictionary.LearningRerank.rerank(scored.map { it.entry.text }, scored.map { it.score }, boosts)
++                scored.mapIndexed { i, c -> if (adj[i] == c.score) c else Cand(c.entry, adj[i]) }
++            }.sortedByDescending { it.score }.take(topK)
+             items.add(
+                 Item(
+                     maskBitmap(mask, bw, bh), b.line, b.gapBefore, cands,
