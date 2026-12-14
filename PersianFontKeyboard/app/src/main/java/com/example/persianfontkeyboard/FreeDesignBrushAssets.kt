@@ -9,6 +9,8 @@ object FreeDesignBrushAssets {
     @Volatile private var tileBitmap: Bitmap? = null
 
     fun init(context: Context) {
+        // اتصال «سامانه قلم نوری» به بوم طراحی آزاد (بی‌خطر و چندباره‌قابل‌فراخوانی؛ بیرون از طراحی آزاد اثری ندارد)
+        runCatching { FreeDesignStylus.attach(context) }
         if (tileBitmap != null) return
         synchronized(this) {
             if (tileBitmap == null) {
