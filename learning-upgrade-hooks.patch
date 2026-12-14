@@ -1,0 +1,38 @@
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
+@@ -296,6 +296,7 @@
+             } else {
+                 TranslationMemory.correct(this, scriptKey, res.original, t)
++                LearningLog.correction(this, feature.key, scriptKey)
+                 SmartTranslateEngine.invalidate()
+                 toast(AppLang.t("یاد گرفته شد؛ دفعهٔ بعد همین ترجمه می‌آید.", "Learned; next time this translation appears."))
+                 onCorrected()
+@@ -380,6 +381,7 @@
+         }
+         val q = ScanStats.quality(scores)
+         val coverage = ScanStats.coverageLine(gloss)
++        if (!inDialog) LearningLog.session(this, feature.key, script?.name ?: "TEXT", text, r.letters, q?.average?.toFloat() ?: -1f, q?.low ?: 0)
+ 
+         c.addView(
+             statRow(
+@@ -560,7 +562,7 @@
+         AlertDialog.Builder(this)
+             .setTitle(AppLang.t("یادگیری موتور", "Engine learning"))
+             .setMessage(TranslationMemory.summary(this))
+-            .setPositiveButton(AppLang.t("بستن", "Close"), null)
++            .setPositiveButton(AppLang.t("📊 داشبورد", "📊 Dashboard")) { _, _ -> LearningDashboard.show(this) }
+             .setNeutralButton(AppLang.t("فایل یادگیری", "Learning file")) { _, _ -> showLearningFileMenu() }
+             .setNegativeButton(AppLang.t("پاک کردن یادگیری", "Clear learning")) { _, _ ->
+                 AlertDialog.Builder(this)
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
+@@ -610,6 +610,7 @@
+         } else {
+             statsView.visibility = View.VISIBLE
+             statsView.text = "📊 " + ScanStats.summaryLine(st) + AppLang.t("   (لمس برای جزئیات)", "   (tap for details)")
++            LearningLog.session(this, feature.key, target.script?.name ?: "TEXT", currentOriginal(), st.letters, -1f, 0)
+         }
+     }
+ 
