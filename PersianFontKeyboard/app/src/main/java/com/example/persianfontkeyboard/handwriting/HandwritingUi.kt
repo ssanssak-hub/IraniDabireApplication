@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -18,6 +19,12 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.dictionary.SttQuietPolicy
 import com.example.persianfontkeyboard.dictionary.runSafely
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.example.persianfontkeyboard.dictionary.FontResolver
+import com.example.persianfontkeyboard.glyphrender.GlyphRenderEngine
+import com.example.persianfontkeyboard.glyphrender.GlyphRenderUi
+import com.example.persianfontkeyboard.glyphrender.RenderScript
 import kotlinx.coroutines.withTimeoutOrNull
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
@@ -158,16 +165,41 @@ object HandwritingUi {
                     }
                 }
             }
-            val found = h ?: return@launch
-            val shape = repo.shapeOf(found) ?: return@launch
+            val shape = h?.let { repo.shapeOf(it) }
+            // رندر خودکار حروف (پیش‌فرض خاموش): برای همهٔ واژه‌ها، حتی بدون دست‌خط، کنار دست‌خط نشان داده می‌شود
+            val auto = buildAuto(act, terms, h?.term, place, heightDp)
+            if (shape == null && auto == null) return@launch
             if (act.isFinishing || act.isDestroyed || holder.tag != gen) return@launch
             holder.removeAllViews()
-            holder.addView(
-                card(act, shape, heightDp, caption = caption),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            )
+            val hwCard = shape?.let { card(act, it, heightDp, caption = caption) }
+            if (hwCard != null && auto != null) {
+                val rowBox = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+                rowBox.addView(hwCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(act, 4) })
+                rowBox.addView(auto, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(act, 4) })
+                holder.addView(rowBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            } else {
+                holder.addView(
+                    (hwCard ?: auto)!!,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                )
+            }
             holder.visibility = View.VISIBLE
         }
+    }
+
+    /** کارت رندر خودکار حروف برای یکی از [terms] (اولویت با [preferred])؛ null اگر خاموش است یا چیزی رندر نشد. */
+    private suspend fun buildAuto(
+        act: AppCompatActivity, terms: Collection<String>, preferred: String?,
+        place: HandwritingSettings.Place, heightDp: Int
+    ): View? {
+        if (!HandwritingSettings.autoRenderShownFor(act, place)) return null
+        val term = preferred ?: terms.firstOrNull { it.length <= 48 } ?: return null
+        val info = runSafely { WordForms.resolve(act, term, "", "") }.getOrNull()
+        val script = RenderScript.forTerm(term, info?.scriptTitle) ?: return null
+        val tf = if (script.isAncient) null
+        else info?.word?.let { FontResolver.forWord(act, it, null, script.typeface(act)) }
+        val w = withContext(Dispatchers.Default) { GlyphRenderEngine.render(act, term, script, tf) } ?: return null
+        return GlyphRenderUi.autoCard(act, w, heightDp)
     }
 
     /** پنجرهٔ تنظیمات: نمایش در بخش‌ها، رنگ، دریافت از طراحی آزاد، ارسال به دیکشنری. */
@@ -333,6 +365,46 @@ object HandwritingUi {
                 .show()
         }
         col.addView(sensBtn)
+
+        // ------------------------------------------------------------- رندر خودکار حروف
+        head(AppLang.t("رندر خودکار حروف", "Automatic letter render"))
+        note(AppLang.t(
+            "شکل برداریِ حرف‌های هر واژه (دبیره‌های باستانی، لاتین، فارسی/عربی) خودکار از فونت ساخته می‌شود و کنار دست‌خط نشان داده می‌شود؛ حتی برای واژه‌های بدون دست‌خط و واژه‌های پیش‌فرض دیکشنری.",
+            "The vector shape of each word's letters (ancient scripts, Latin, Persian/Arabic) is built automatically from the font and shown beside the handwriting, even for words without handwriting and the dictionary's default words."
+        ))
+        val autoBoxes = ArrayList<CheckBox>()
+        check(AppLang.t("نمایش رندر خودکار حروف کنار دست‌خط (پیش‌فرض خاموش)", "Show automatic letter render beside the handwriting (off by default)"), HandwritingSettings.autoRenderEnabled(act)) { v ->
+            HandwritingSettings.setAutoRenderEnabled(act, v)
+            for (b in autoBoxes) b.isEnabled = v
+        }
+        for (p in HandwritingSettings.Place.values()) {
+            autoBoxes.add(check(p.title, HandwritingSettings.autoRenderPlaceSaved(act, p), HandwritingSettings.autoRenderEnabled(act)) { v ->
+                HandwritingSettings.setAutoRenderPlace(act, p, v)
+            })
+        }
+        check(AppLang.t("حروف جدا از هم (یکی‌درمیان دو رنگ) به‌جای کل واژه", "Separate letters (alternating two colors) instead of the whole word"), HandwritingSettings.autoRenderLetters(act)) {
+            HandwritingSettings.setAutoRenderLetters(act, it)
+        }
+        check(AppLang.t("در ترجمه AR، عکس کتیبه و جستجو با عکس کتیبه: شکل حروف اسکن‌شده رندر و با رندر خودکار و دست‌خط من مقایسه شود", "In AR translation, inscription photo and inscription-photo search: render the scanned letter shapes and compare them with the automatic render and my handwriting"), HandwritingSettings.scanCompare(act)) {
+            HandwritingSettings.setScanCompare(act, it)
+        }
+
+        col.addView(Button(act).apply {
+            text = AppLang.t("📈 تاریخچهٔ مقایسه و تمرین حروف", "📈 Letter comparison and practice history")
+            isAllCaps = false
+            setOnClickListener { com.example.persianfontkeyboard.glyphrender.CompareHistoryUi.showAll(act) }
+        })
+
+        col.addView(Button(act).apply {
+            text = AppLang.t("⚖ مقایسهٔ دو دست‌خط", "⚖ Compare two handwritings")
+            isAllCaps = false
+            setOnClickListener { com.example.persianfontkeyboard.glyphrender.HandwritingCompareUi.show(act) }
+        })
+        col.addView(Button(act).apply {
+            text = AppLang.t("🧠 مرور فاصله‌دار حروف", "🧠 Spaced letter review")
+            isAllCaps = false
+            setOnClickListener { com.example.persianfontkeyboard.glyphrender.ReviewUi.start(act) }
+        })
 
         head(AppLang.t("اجازه‌ها", "Permissions"))
         check(AppLang.t("دریافت دست‌خط از طراحی آزاد", "Take handwriting from Free Design"), HandwritingSettings.allowFreeDesign(act)) {

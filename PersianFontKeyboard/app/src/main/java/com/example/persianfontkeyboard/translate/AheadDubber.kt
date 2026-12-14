@@ -37,7 +37,9 @@ class AheadDubber(
     /** سرعت پخش فیلم. */
     private val movieSpeed: () -> Float,
     /** مدت ساخت هر جمله (ثانیه). */
-    private val onSynthLatency: (Double) -> Unit
+    private val onSynthLatency: (Double) -> Unit,
+    /** حداکثر فایل‌های صدای دوبلهٔ نگه‌داری‌شده در کش (دوبلهٔ پیشرفته بیشتر). */
+    private val cacheLimit: () -> Int = { 300 }
 ) {
 
     class Item(
@@ -351,7 +353,8 @@ class AheadDubber(
             val all = dir.listFiles() ?: return
             for (f in all) if (f.name.contains(".part.") && now - f.lastModified() > 10 * 60_000L) f.delete()
             val rest = (dir.listFiles() ?: return).filter { it.isFile }.sortedByDescending { it.lastModified() }
-            if (rest.size > 300) rest.drop(300).forEach { it.delete() }
+            val limit = cacheLimit().coerceAtLeast(300)
+            if (rest.size > limit) rest.drop(limit).forEach { it.delete() }
         } catch (_: Exception) {
         }
     }

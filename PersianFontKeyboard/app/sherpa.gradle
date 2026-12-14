@@ -4,7 +4,7 @@
 //  • فقط arm64-v8a و فقط دو فایل لازم (libonnxruntime.so و libsherpa-onnx-jni.so) از بستهٔ رسمی برداشته می‌شود
 //    (بقیه ABIها و کتابخانه‌های c-api/cxx-api حذف می‌شوند). در APK هم فشرده ذخیره می‌شوند
 //    (packaging.jniLibs.useLegacyPackaging = true در build.gradle)؛ حدود ۲۸ مگابایت خام ≈ ۱۰ مگابایت داخل APK.
-//  • از کدهای Kotlin رسمی فقط ۸ فایل لازم گرفته می‌شود.
+//  • از کدهای Kotlin رسمی فقط ۱۰ فایل لازم گرفته می‌شود.
 //  • همه‌چیز هنگام بیلد از GitHub (k2-fsa/sherpa-onnx) دانلود و در app/build/sherpa کش می‌شود؛
 //    چیزی داخل مخزن commit نمی‌شود.
 //
@@ -24,8 +24,10 @@ if (sherpaEnabled && !sherpaAarPresent) {
     def sherpaJni = new File(sherpaRoot, 'jniLibs')
     def sherpaSrc = new File(sherpaRoot, 'kotlin')
     def sherpaTar = new File(sherpaRoot, "sherpa-onnx-v${sherpaVersion}-android.tar.bz2")
-    def bridgeFile = file('src/sherpa/SherpaAsrBridge.kt')
-    def apiMark = new File(sherpaSrc, "ok-${sherpaVersion}-${bridgeFile.exists() ? bridgeFile.text.hashCode() : 0}")
+    // همهٔ فایل‌های پل اتصال (تشخیص گفتار + جداسازی گفتار برای دوبلهٔ پیشرفته)
+    def bridgeFiles = (file('src/sherpa').listFiles() ?: [] as File[]).findAll { it.name.endsWith('.kt') }.sort { it.name }
+    def bridgeHash = bridgeFiles.collect { it.text }.join('\n').hashCode()
+    def apiMark = new File(sherpaSrc, "ok-${sherpaVersion}-${bridgeHash}")
     def libMark = new File(sherpaRoot, "libs-${sherpaVersion}.ok")
 
     android {
@@ -46,13 +48,15 @@ if (sherpaEnabled && !sherpaAarPresent) {
         conn.inputStream.withStream { ins -> dest.withOutputStream { out -> out << ins } }
     }
 
-    // ۸ فایل Kotlin لازم برای تشخیص گفتار (و Piper) + پل اتصال برنامه
+    // ۱۰ فایل Kotlin لازم برای تشخیص گفتار (و Piper) و جداسازی گفتار + پل اتصال برنامه
     tasks.register('fetchSherpaApi') {
         group = 'sherpa'
         outputs.upToDateWhen { apiMark.exists() }
         doLast {
             def names = ['FeatureConfig', 'HomophoneReplacerConfig', 'OfflineRecognizer', 'OfflineStream',
-                         'OnlineRecognizer', 'OnlineStream', 'QnnConfig', 'Tts']
+                         'OnlineRecognizer', 'OnlineStream', 'QnnConfig', 'Tts',
+                         // جداسازی گفتار (GTCRN / DPDFNet) برای «دوبلهٔ پیشرفته»
+                         'OfflineSpeechDenoiser', 'DenoisedAudio']
             def tmp = new File(sherpaRoot, 'kotlin.tmp')
             tmp.deleteDir()
             def pkg = new File(tmp, 'com/k2fsa/sherpa/onnx')
@@ -61,8 +65,8 @@ if (sherpaEnabled && !sherpaAarPresent) {
                 names.each { n ->
                     download("https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt".toString(), new File(pkg, n + '.kt'))
                 }
-                if (bridgeFile.exists()) {
-                    new File(tmp, 'SherpaAsrBridge.kt').setText(bridgeFile.getText('UTF-8'), 'UTF-8')
+                bridgeFiles.each { bf ->
+                    new File(tmp, bf.name).setText(bf.getText('UTF-8'), 'UTF-8')
                 }
                 sherpaSrc.deleteDir()
                 if (!tmp.renameTo(sherpaSrc)) {

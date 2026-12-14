@@ -37,6 +37,7 @@ import com.example.persianfontkeyboard.SrtSubtitleParser
 import com.example.persianfontkeyboard.SubtitleLine
 import com.example.persianfontkeyboard.SubtitleSegmenter
 import com.example.persianfontkeyboard.WhisperNative
+import com.example.persianfontkeyboard.dictionary.SpeechEngineActivity
 import com.example.persianfontkeyboard.dictionary.SttEngineActivity
 import com.example.persianfontkeyboard.dictionary.WordSearchActivity
 import com.example.persianfontkeyboard.showStyled
@@ -86,11 +87,14 @@ class LiveTranslateController(
     private val app: Context = act.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tap = LiveAudioTap()
+    private val swap = AmbienceSwapProcessor()
+    private val adv = AdvancedDub(app, swap)
     private val translator = LiveSubtitleTranslator(app, scope)
     private var engine: LiveCaptionEngine? = null
     private var dubber: AheadDubber? = null
     private var statusView: TextView? = null
     private var dialogRef: android.app.Dialog? = null
+    private var advDialogRef: android.app.Dialog? = null
 
     /**
      * هدرهای HTTP لینک فعلی (مثل Referer یا Cookie)؛ پلیر پیش از پخش مقدار می‌دهد.
@@ -135,6 +139,9 @@ class LiveTranslateController(
     private fun fileOn() = placeOn() && LiveTranslateSettings.fileEnabled(app) && !anyLang()
     private fun audioOn() = placeOn() && LiveTranslateSettings.audioEnabled(app)
     private fun dubOn() = placeOn() && LiveTranslateSettings.dubEnabled(app) && !anyLang()
+    /** دوبلهٔ پیشرفته روشن است (دوبلهٔ صوتی هم فعال باشد). */
+    private fun advOn() = dubOn() && LiveTranslateSettings.advDub(app)
+    private fun dubCap() = if (advOn()) 200 else 40
     private fun aheadWanted() = placeOn() && LiveTranslateSettings.aheadEnabled(app) && (audioOn() || fileOn() || dubOn())
 
     private fun mediaUri(): Uri? = try {
@@ -148,7 +155,9 @@ class LiveTranslateController(
         val a = engine?.latency?.p95()
         val d = if (dubOn()) dubLatency.p95() else null
         val sum = if (a == null && d == null) null else (a ?: 0.0) + (d ?: 0.0)
-        val base = LookAheadMath.leadSeconds(sum, dubOn())
+        val maxLead = if (advOn()) LookAheadMath.MAX_LEAD_ADVANCED_SEC else LookAheadMath.MAX_LEAD_SEC
+        var base = LookAheadMath.leadSeconds(sum, dubOn(), maxLead)
+        if (advOn()) base = max(base, LiveTranslateSettings.advMinLeadSec(app).toDouble())
         return if (powerRestricted) min(base, 12.0) else base
     }
 
@@ -174,11 +183,12 @@ class LiveTranslateController(
     // ─────────── اتصال به پلیر ───────────
 
     /** جای `DefaultRenderersFactory(this)` در ساختن ExoPlayer. */
-    fun renderersFactory(ctx: Context): DefaultRenderersFactory = LiveRenderersFactory(ctx, tap)
+    fun renderersFactory(ctx: Context): DefaultRenderersFactory = LiveRenderersFactory(ctx, tap, swap)
 
     /** پس از ساخته‌شدن پلیر: حالت‌های روشنِ دفعهٔ قبل دوباره برقرار می‌شوند. */
     fun onPlayerReady() {
         if (!placeOn()) return
+        if (advOn()) AdvancedDub.trimCache(app, LiveTranslateSettings.cacheMaxMb(app))
         lastSourceUri = mediaUri()
         lastTickPos = -1.0
         if (audioOn()) startAudio(silent = true)
@@ -201,6 +211,7 @@ class LiveTranslateController(
         lastSavedCovered = 0.0
         partialPlan.reset()
         dubber?.reset()
+        adv.stop()
     }
 
     /** از ضرباهنگ ۲۰۰ میلی‌ثانیه‌ای پلیر. */
@@ -216,6 +227,7 @@ class LiveTranslateController(
         lastTickPos = posSec
         if (jumped) dubber?.onSeek()
         aheadTick(posSec, jumped)
+        advTick(posSec)
         holdTick()
         dubTick(posSec)
     }
@@ -267,6 +279,7 @@ class LiveTranslateController(
             engine?.stop()
             translator.stop()
             dubber?.release()
+            adv.release()
         } catch (_: Throwable) {
         }
         scope.cancel()
@@ -599,6 +612,19 @@ class LiveTranslateController(
         savePartialCacheIfDue()
     }
 
+    /** دوبلهٔ پیشرفته: جداسازی صدای فیلم جلوتر از پخش (فقط با مدل نصب‌شده و منبع قابل دیکود). */
+    private fun advTick(pos: Double) {
+        if (!advOn() || !LiveTranslateSettings.advSeparation(app)) {
+            adv.stop()
+            return
+        }
+        val uri = mediaUri()
+        adv.tick(
+            uri, requestHeaders, pos, player()?.audioFormat?.language,
+            keyHash(), uri != null && canDecodeAhead(uri), leadSec()
+        )
+    }
+
     private fun restartAhead(pos: Double, hold: Boolean) {
         val e = engine ?: return
         val f = feeder ?: return
@@ -659,7 +685,8 @@ class LiveTranslateController(
             return
         }
         val waited = (System.currentTimeMillis() - holdSinceWall) / 1000.0
-        val maxWait = if (dubOn()) 90.0 else 45.0
+        val veryLong = LiveTranslateSettings.prerollMode(app) == LookAheadMath.PREROLL_VERY_LONG
+        val maxWait = if (veryLong) (if (dubOn()) 300.0 else 90.0) else if (dubOn()) 90.0 else 45.0
         val e = engine
         val engineFailed = e != null && audioOn() && !cachedFull && e.lastError != null && !e.running
         if (readiness(holdStartPos, holdTarget) >= 1.0 || waited >= maxWait || engineFailed) endHold(true)
@@ -686,6 +713,7 @@ class LiveTranslateController(
         }
         if (fileOn()) r = min(r, fileReadiness(startPos, target))
         if (dubOn()) r = min(r, dubReadiness(startPos, target))
+        if (advOn() && adv.wanted()) r = min(r, adv.readiness(startPos, target))
         return r
     }
 
@@ -725,7 +753,7 @@ class LiveTranslateController(
         if (LiveTranslateSettings.fileEnabled(app) && ls.isNotEmpty()) {
             if (translator.total == ls.size) {
                 var i = SubtitleLookup.firstIndexFrom(ls, pos - delay - 1.0)
-                while (i < ls.size && ls[i].startSeconds + delay <= horizon && out.size < 40) {
+                while (i < ls.size && ls[i].startSeconds + delay <= horizon && out.size < dubCap()) {
                     val tr = translator.translated(i)
                     if (tr != null && tr.trim() != ls[i].text.trim()) {
                         out.add(AheadDubber.Item("f$i", ls[i].startSeconds + delay, ls[i].endSeconds + delay, tr))
@@ -742,7 +770,7 @@ class LiveTranslateController(
             val tr = c.translated ?: continue
             if (tr.trim() == c.original.trim()) continue
             out.add(AheadDubber.Item("c${c.id}", c.start, c.end, tr))
-            if (out.size >= 40) break
+            if (out.size >= dubCap()) break
         }
         return out
     }
@@ -764,11 +792,13 @@ class LiveTranslateController(
         val d = dubber ?: AheadDubber(
             app,
             { v -> player()?.volume = v * com.example.persianfontkeyboard.mediatext.AudioMix.originalFactor },
-            { LiveTranslateSettings.originalLevel(app) },
+            // با دوبلهٔ پیشرفته و ماسک آماده، صدای پلیر همان صدای محیط است و نباید قطع یا کم شود
+            { if (adv.active()) LiveTranslateSettings.advAmbienceLevel(app) else LiveTranslateSettings.originalLevel(app) },
             { LiveTranslateSettings.dubFit(app) },
             // سرعت خواندن دوبله = سرعت پخش فیلم × ضریب انتخابی کاربر
             { (player()?.playbackParameters?.speed ?: 1f) * LiveTranslateSettings.dubSpeed(app) },
-            { sec -> dubLatency.record(sec) }
+            { sec -> dubLatency.record(sec) },
+            { if (advOn()) 1000 else 300 }
         ).also { dubber = it }
         d.update(posSec, p.isPlaying, dubItems(posSec), LiveTranslateSettings.target(app))
     }
@@ -804,6 +834,7 @@ class LiveTranslateController(
         dubber?.takeIf { dubOn() }?.let {
             parts.add(AppLang.t("دوبله: ${it.readyCount} جمله آمادهٔ پخش.", "Dubbing: ${it.readyCount} lines ready."))
         }
+        adv.status().takeIf { it.isNotBlank() }?.let { parts.add(it) }
         if (holding) parts.add(AppLang.t("⏳ پخش بعد از آماده‌سازی بافر شروع می‌شود.", "⏳ Playback starts once the buffer is ready."))
         return parts.joinToString("\n").ifBlank { AppLang.t("هیچ ترجمهٔ زنده‌ای روشن نیست.", "No live translation is on.") }
     }
@@ -877,6 +908,16 @@ class LiveTranslateController(
         box.addView(swFile)
         box.addView(swAudio)
         box.addView(swDub)
+        // ── دوبلهٔ پیشرفته ──
+        val swAdv = switch(
+            AppLang.t(
+                "🎬 دوبلهٔ پیشرفته: بافر خیلی بلند و (با مدل جداسازی) حذف گفتار بازیگر با نگه‌داشتن صدای ماشین، پرنده و موسیقی",
+                "🎬 Advanced dubbing: very long buffer and (with a separation model) removing the actor's speech while keeping cars, birds and music"
+            ),
+            LiveTranslateSettings.advDub(app)
+        )
+        box.addView(swAdv)
+        box.addView(button(AppLang.t("⚙ تنظیمات دوبلهٔ پیشرفته…", "⚙ Advanced dubbing settings…")) { showAdvDialog() })
 
         // ── زبان زیرنویس ──
         val targets = TranslateLangs.targetCodes()
@@ -954,7 +995,8 @@ class LiveTranslateController(
             listOf(
                 AppLang.t("خودکار (زیرنویس ۳۰ ثانیه، دوبله ۹۰ ثانیه)", "Auto (subtitles 30 s, dubbing 90 s)"),
                 AppLang.t("کم (شروع سریع‌تر)", "Short (faster start)"),
-                AppLang.t("زیاد (پخش رانده‌تر)", "Long (smoother playback)")
+                AppLang.t("زیاد (پخش رانده‌تر)", "Long (smoother playback)"),
+                AppLang.t("خیلی بلند (دوبله ۶۰۰ ثانیه؛ شروع دیرتر، پخش بسیار روان)", "Very long (dubbing 600 s; later start, very smooth playback)")
             ),
             LiveTranslateSettings.prerollMode(app)
         )
@@ -1086,7 +1128,9 @@ class LiveTranslateController(
                 spModel?.let { LiveTranslateSettings.setModelId(app, modelIds[it.selectedItemPosition.coerceIn(0, modelIds.size - 1)]) }
                 LiveTranslateSettings.setFileEnabled(app, swFile.isChecked)
                 LiveTranslateSettings.setAudioEnabled(app, swAudio.isChecked)
-                LiveTranslateSettings.setDubEnabled(app, swDub.isChecked)
+                LiveTranslateSettings.setAdvDub(app, swAdv.isChecked)
+                // دوبلهٔ پیشرفته بر پایهٔ دوبلهٔ صوتی است
+                LiveTranslateSettings.setDubEnabled(app, swDub.isChecked || swAdv.isChecked)
                 lastPowerCheck = 0L
                 applyState()
             }
@@ -1097,6 +1141,84 @@ class LiveTranslateController(
             statusView = null
             if (dialogRef === dlg) dialogRef = null
         }
+    }
+
+    /** پنجرهٔ تنظیمات «دوبلهٔ پیشرفته». */
+    private fun showAdvDialog() {
+        if (act.isFinishing) return
+        val box = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        box.addView(label(
+            AppLang.t(
+                "دوبلهٔ پیشرفته بافر را بلندتر می‌کند (تا ۶۰۰ ثانیه جلوتر، تا ۲۰۰ جمله، تا ۱۰۰۰ فایل صدا در کش) و اگر مدل جداسازی نصب باشد، گفتار بازیگر را از صدای فیلم کم می‌کند و صدای محیط را نگه می‌دارد. این فقط برای فایل محلی، دانلودشده و لینک مستقیم ممکن است.",
+                "Advanced dubbing makes the buffer longer (up to 600 s ahead, 200 lines, 1000 cached audio files) and, if a separation model is installed, lowers the actor's speech while keeping the ambience. It works for local files, downloads and direct links only."
+            ), 11.5f, top = 0
+        ))
+        val swSep = switch(
+            AppLang.t("جداسازی گفتار بازیگر از صدای محیط (نیازمند مدل)", "Separate the actor's speech from the ambience (needs a model)"),
+            LiveTranslateSettings.advSeparation(app)
+        )
+        box.addView(swSep)
+        val models = DubSepModels.installed(app)
+        val cur = DubSepModels.selected(app)
+        box.addView(label(AppLang.t("مدل جداسازی", "Separation model"), bold = true))
+        val spModel: Spinner? = if (models.isNotEmpty()) {
+            spinner(models.map { it.title }, models.indexOfFirst { it.id == cur?.id }.coerceAtLeast(0)).also { box.addView(it) }
+        } else {
+            box.addView(label(
+                AppLang.t("هیچ مدلی نصب نیست؛ بدون مدل فقط بافر بلند کار می‌کند و دوبلهٔ معمولی صدای اصلی را کم یا قطع می‌کند.", "No model is installed; without one only the long buffer applies and regular dubbing lowers or mutes the original sound."),
+                11.5f, top = 4
+            ))
+            null
+        }
+        box.addView(button(AppLang.t("🎬 دانلود و مدیریت مدل‌ها در «موتور گفتار»…", "🎬 Download and manage models in “Speech engine”…")) {
+            advDialogRef?.dismiss()
+            act.startActivity(Intent(act, SpeechEngineActivity::class.java))
+        })
+        val levels = listOf(1.0f, 0.8f, 0.6f, 0.4f)
+        box.addView(label(AppLang.t("بلندی صدای محیط زیر دوبله", "Ambience volume under the dub"), bold = true))
+        val spLevel = spinner(
+            listOf("100٪", "80٪", "60٪", "40٪"),
+            levels.indexOfFirst { it <= LiveTranslateSettings.advAmbienceLevel(app) + 0.01f }.let { if (it < 0) levels.size - 1 else it }
+        )
+        box.addView(spLevel)
+        val mins = listOf(0, 60, 120, 300, 600)
+        box.addView(label(AppLang.t("حداقل فاصلهٔ پیش‌پردازش (حالت خودکار کمتر از این نمی‌شود)", "Minimum look-ahead (automatic mode never goes below this)"), bold = true))
+        val spMin = spinner(
+            listOf(
+                AppLang.t("خاموش", "Off"), AppLang.t("۱ دقیقه", "1 minute"), AppLang.t("۲ دقیقه", "2 minutes"),
+                AppLang.t("۵ دقیقه", "5 minutes"), AppLang.t("۱۰ دقیقه", "10 minutes")
+            ),
+            mins.indexOfFirst { it >= LiveTranslateSettings.advMinLeadSec(app) }.let { if (it < 0) mins.size - 1 else it }
+        )
+        box.addView(spMin)
+        box.addView(label(
+            AppLang.t(
+                "بافر بزرگ‌تر یعنی باتری، ترافیک ترجمه و مصرف موتور گفتار بیشتر؛ با پرش در فیلم بخشی از آن هدر می‌رود. «بافر اولیهٔ خیلی بلند» را در پنجرهٔ ترجمهٔ زنده انتخاب کنید.",
+                "A bigger buffer means more battery, translation traffic and speech-engine use, and part of it is wasted when you seek. Pick “Very long” for the initial buffer in the Live translation window."
+            ), 11f, top = 8
+        ))
+        box.addView(button(AppLang.t("🧹 پاک‌کردن جداسازی ذخیره‌شدهٔ این فیلم", "🧹 Clear this movie's saved separation")) {
+            adv.clearCurrent()
+            toast(AppLang.t("جداسازی ذخیره‌شده پاک شد.", "Saved separation was cleared."))
+        })
+        val dlg = AlertDialog.Builder(act)
+            .setTitle(AppLang.t("🎬 دوبلهٔ پیشرفته", "🎬 Advanced dubbing"))
+            .setView(ScrollView(act).apply { addView(box) })
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
+                LiveTranslateSettings.setAdvSeparation(app, swSep.isChecked)
+                spModel?.let { LiveTranslateSettings.setAdvModelId(app, models[it.selectedItemPosition.coerceIn(0, models.size - 1)].id) }
+                LiveTranslateSettings.setAdvAmbienceLevel(app, levels[spLevel.selectedItemPosition.coerceIn(0, levels.size - 1)])
+                LiveTranslateSettings.setAdvMinLeadSec(app, mins[spMin.selectedItemPosition.coerceIn(0, mins.size - 1)])
+                adv.stop()
+                lastPowerCheck = 0L
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+        advDialogRef = dlg
+        dlg.setOnDismissListener { if (advDialogRef === dlg) advDialogRef = null }
     }
 
     /** تنظیمات ذخیره‌شده را روی کارها اعمال می‌کند. */
@@ -1110,6 +1232,7 @@ class LiveTranslateController(
             return
         }
         dubber?.invalidate()
+        adv.stop()
         val lines = subtitleLines()
         if (LiveTranslateSettings.fileEnabled(app) && !anyLang()) {
             if (lines.isEmpty()) {

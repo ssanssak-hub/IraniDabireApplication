@@ -40,6 +40,10 @@ class AlphabetTableActivity : AppCompatActivity() {
         const val EXTRA_SCRIPT_INDEX = "script_index"
         const val EXTRA_START_SEARCH = "start_search"
 
+        /** از «ترجمه AR»، «عکس کتیبه» و «جستجو با عکس کتیبه»: متنِ خوانده‌شده و خط آن؛ در پنل «رندر خودکار» جدول گذاشته می‌شود. */
+        const val EXTRA_RENDER_TEXT = "render_text"
+        const val EXTRA_RENDER_SCRIPT = "render_script"
+
         /** قانون واکه‌ها در پارسی باستان؛ هم در صفحه و هم در PDF می‌آید. */
         val OLD_PERSIAN_RULES: String get() = AppLang.t("قانون واکه‌ها در پارسی باستان: a کوتاه معمولاً در نشانهٔ همخوان نهفته است؛ بنابراین k معمولاً ka خوانده می‌شود و برای ka نشانهٔ جداگانهٔ a نمی‌آید. واکه‌های مستقل a، i و u نشانه‌های جدا دارند. تنها برخی همخوان‌ها نشانه‌های ویژهٔ i یا u دارند (مانند di/du، ji، mi/mu، vi، ku، gu، tu، nu و ru). در بقیهٔ موارد، i یا u پس از همخوان با نشانهٔ واکهٔ جدا نوشته می‌شود. u واکه است و با v همخوان یکی نیست؛ w، e و o در این آوانویسی نشانهٔ مستقل پارسی باستان ندارند. این توضیح قاعده‌ای آموزشی است؛ املای واژه‌های تاریخی باید جداگانه بررسی شود. نکته اگر حرف 𐏃  پیش از حرف 𐎢 بکار برود حرف 𐏃 حذف می‌شود . برای حروف صامت که دارای حرف مصوت ویژه هستند ابتدا حرف را ساده بنویسید سپس مصوت رو بنویسید اگر پس از حرف مصوت بخواهید دوباره همان مصوت را بنویسید باید دوبار آن را بنویسید یا از حالت bar استفاده کنید. برای مثال برای نوشتن نام کوروش دو شکل کلی نوشتار دارد: kuuuruuush /kuūruūsh / kuuuruuuš /kuūruūš. حالت بار با تکرار مصوت های خط میخی پارسی باستان: ā=aa, ī=ii, ū=uu", "Vowel rule in Old Persian: a short a is usually inherent in the consonant sign; so k is usually read as ka and no separate sign for a comes with ka. The independent vowels a, i and u have separate signs. Only some consonants have special i or u signs (such as di/du, ji, mi/mu, vi, ku, gu, tu, nu and ru). In the other cases, i or u after a consonant is written with a separate vowel sign. u is a vowel and isn't the same as the consonant v; w, e and o have no independent Old Persian sign in this transcription. This explanation is a learning rule; the spelling of historical words must be checked separately. Note: if the letter 𐏃 comes before the letter 𐎢, the letter 𐏃 is dropped. For consonants that have a special vowel sign, first write the plain consonant and then the vowel; if after a vowel you want the same vowel again, write it twice or use the bar mode. For example, the name Cyrus has two general spellings: kuuuruuush / kuūruūsh / kuuuruuuš / kuūruūš. Bar mode repeats the vowels of Old Persian cuneiform: ā=aa, ī=ii, ū=uu")
 
@@ -53,6 +57,13 @@ class AlphabetTableActivity : AppCompatActivity() {
     }
 
     private lateinit var content: LinearLayout
+
+    /** حرف‌های متنِ رندر (از سه بخش اسکن)؛ سطرهای همین حرف‌ها در جدول رنگی می‌شوند. */
+    private val highlightLetters: Set<String> by lazy {
+        com.example.persianfontkeyboard.glyphrender.GlyphClusters
+            .split(com.example.persianfontkeyboard.glyphrender.GlyphClusters.clean(intent.getStringExtra(EXTRA_RENDER_TEXT).orEmpty()))
+            .map { it.text }.toSet()
+    }
     // فونت پایه‌ی همراه برنامه گلیف‌های Unicode دبیره‌های باستانی را دارد؛
     // فونت انتخابی کاربر ممکن است این محدوده‌ها را نداشته باشد.
     private var glyphTypeface: Typeface = Typeface.DEFAULT
@@ -216,6 +227,24 @@ class AlphabetTableActivity : AppCompatActivity() {
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .show()
+        }
+        action(AppLang.t("رندر حروف", "Render letters"), AppLang.t("شکل رندرشدهٔ خودکار همهٔ حروف این دبیره", "Automatically rendered shape of all letters of this script"), false) {
+            val letters = ScriptConverter.alphabet(currentScript).filter { it.show == null }.map { it.text }.distinct().take(200)
+            com.example.persianfontkeyboard.glyphrender.GlyphRenderUi.showAllLetters(
+                this@AlphabetTableActivity, com.example.persianfontkeyboard.glyphrender.RenderScript.of(currentScript), letters
+            )
+        }
+        action(AppLang.t("تمرین حروف", "Practice letters"), AppLang.t("کشیدن حرف با انگشت و سنجش شباهت با رندر خودکار", "Draw a letter with your finger and measure its similarity to the automatic render"), false) {
+            val letters = ScriptConverter.alphabet(currentScript).filter { it.show == null }.map { it.text }.distinct().take(200)
+            if (letters.isNotEmpty()) com.example.persianfontkeyboard.glyphrender.GlyphPractice.show(
+                this@AlphabetTableActivity, com.example.persianfontkeyboard.glyphrender.RenderScript.of(currentScript), letters.first(), letters
+            )
+        }
+        action(AppLang.t("برگهٔ تمرین PDF", "PDF practice sheet"), AppLang.t("برگهٔ چاپی تمرین حروف با راهنمای کم‌رنگ‌شونده", "Printable letter practice sheet with a fading guide"), false) {
+            com.example.persianfontkeyboard.glyphrender.PracticeSheetUi.show(this@AlphabetTableActivity, com.example.persianfontkeyboard.glyphrender.RenderScript.of(currentScript))
+        }
+        action(AppLang.t("مرور حروف", "Review letters"), AppLang.t("مرور فاصله‌دار حرف‌های ضعیف شما", "Spaced review of your weak letters"), false) {
+            com.example.persianfontkeyboard.glyphrender.ReviewUi.start(this@AlphabetTableActivity)
         }
         action(AppLang.t("ستون‌ها", "Columns"), AppLang.t("تنظیم اندازهٔ ستون‌های جدول", "Adjust the table's column sizes"), true) { showColumnWidthDialog() }
         // فایل‌های PDF ذخیره‌شده (کتاب‌های ایمپورت‌شده و دانلودشده) در کتابخانهٔ برنامه
@@ -418,6 +447,15 @@ class AlphabetTableActivity : AppCompatActivity() {
                 setBackgroundColor(color(R.attr.appSurface))
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+
+        // پنل رندر خودکار حروف (متن بنویسید یا از بخش‌های اسکن بیاید)
+        val panelScript = com.example.persianfontkeyboard.glyphrender.RenderScript.byId(intent.getStringExtra(EXTRA_RENDER_SCRIPT))
+            ?.takeIf { it.ancient == null || it.ancient == script }
+            ?: com.example.persianfontkeyboard.glyphrender.RenderScript.of(script)
+        content.addView(
+            com.example.persianfontkeyboard.glyphrender.GlyphRenderUi.tablePanel(this, panelScript, intent.getStringExtra(EXTRA_RENDER_TEXT).orEmpty()),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(6) }
         )
 
         if (script == AncientScript.IRANI) {
@@ -830,7 +868,11 @@ class AlphabetTableActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setBackgroundColor(if (header) color(R.attr.appToolbar) else color(R.attr.appSurface))
+            setBackgroundColor(
+                if (header) color(R.attr.appToolbar)
+                else if (cp != null && cp in highlightLetters) (color(R.attr.appAccent) and 0x00FFFFFF) or 0x55000000
+                else color(R.attr.appSurface)
+            )
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT

@@ -210,6 +210,9 @@ class SttEngineActivity : BaseDictActivity() {
         content.addView(button(AppLang.t("🗣 موتور گفتار (تلفظ ماشینی)", "🗣 Speech engine (machine pronunciation)"), filled = false) {
             startActivity(Intent(this, SpeechEngineActivity::class.java))
         }, lp(4))
+        content.addView(button(AppLang.t("🎬 مدل جداسازی صدا برای دوبلهٔ پیشرفته (در موتور گفتار)", "🎬 Voice separation model for advanced dubbing (in Speech engine)"), filled = false) {
+            startActivity(Intent(this, SpeechEngineActivity::class.java))
+        }, lp(4))
 
         // نمایه
         content.addView(label(AppLang.t("نمایهٔ صدا (برای تشخیص سریع‌تر)", "Voice index (for faster recognition)"), 11.5f, secondary = true), lp(14))

@@ -26,6 +26,11 @@ object HandwritingSettings {
     private const val KEY_PAD_GLYPH = "pad_match_glyph"
     private const val KEY_PAD_SENS = "pad_match_sens"
 
+    private const val KEY_AUTO_MASTER = "autorender_master"
+    private const val KEY_AUTO_PLACE = "autorender_place_"
+    private const val KEY_AUTO_LETTERS = "autorender_letters"
+    private const val KEY_AUTO_SCAN = "autorender_scan_compare"
+
     /** بخش‌هایی از برنامه که دست‌خط (در صورت وجود) زیر واژه نشان داده می‌شود. */
     enum class Place(val key: String, val title: String, val hint: String) {
         DETAIL("detail", AppLang.t("جزئیات واژه در فرهنگ واژگان", "Word details in the Dictionary"), AppLang.t("زیر خود واژه", "Under the word itself")),
@@ -135,4 +140,29 @@ object HandwritingSettings {
     /** حساسیت تطبیق: ۰ = سخت‌گیر، ۱ = متعادل، ۲ = آسان‌گیر. */
     fun padSensitivity(c: Context): Int = prefs(c).getInt(KEY_PAD_SENS, 1).coerceIn(0, 2)
     fun setPadSensitivity(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_SENS, v.coerceIn(0, 2)).apply()
+
+    // ------------------------------------------------------------- رندر خودکار حروف
+
+    /** کلید اصلی «رندر خودکار حروف» (کنار دست‌خط، برای همهٔ واژه‌ها). پیش‌فرض: خاموش. */
+    fun autoRenderEnabled(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_MASTER, false)
+    fun setAutoRenderEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_MASTER, on).apply()
+
+    /** نمایش رندر خودکار در یک بخش؛ کلید اصلی هم باید روشن باشد. */
+    fun autoRenderShownFor(c: Context, place: Place): Boolean =
+        autoRenderEnabled(c) && prefs(c).getBoolean(KEY_AUTO_PLACE + place.key, true)
+
+    fun autoRenderPlaceSaved(c: Context, place: Place): Boolean = prefs(c).getBoolean(KEY_AUTO_PLACE + place.key, true)
+    fun setAutoRenderPlace(c: Context, place: Place, on: Boolean) =
+        prefs(c).edit().putBoolean(KEY_AUTO_PLACE + place.key, on).apply()
+
+    /** حروف جدا از هم (و یکی‌درمیان دو رنگ) به‌جای کل واژه. */
+    fun autoRenderLetters(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_LETTERS, true)
+    fun setAutoRenderLetters(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_LETTERS, on).apply()
+
+    /**
+     * در «ترجمه AR»، «عکس کتیبه» و «جستجو با عکس کتیبه»، شکل حروف اسکن‌شده رندر و با رندر خودکار
+     * (و دست‌خط شخصی، اگر برای واژه باشد) مقایسه شود. پیش‌فرض: روشن.
+     */
+    fun scanCompare(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_SCAN, true)
+    fun setScanCompare(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_SCAN, on).apply()
 }

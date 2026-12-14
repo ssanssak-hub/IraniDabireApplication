@@ -151,6 +151,33 @@ abstract class ScanBaseActivity : BaseDictActivity() {
         }
     }
 
+    // ───────────────────────── رندر خودکار و مقایسهٔ شکل حروف ─────────────────────────
+
+    /** رندر و مقایسهٔ شکل حروف اسکن‌شده روشن است؟ (تنظیم در «تنظیمات واژه با دست‌خط») */
+    protected fun compareEnabled(): Boolean =
+        com.example.persianfontkeyboard.handwriting.HandwritingSettings.scanCompare(this)
+
+    /** فونت دلخواه برای رندر خطّ عمومی (فونت پیش‌فرض برنامه اگر کاربر خواسته)؛ دبیره‌های باستانی همیشه فونت پایه. */
+    protected fun renderTypeface(script: com.example.persianfontkeyboard.glyphrender.RenderScript): Typeface? =
+        if (!script.isAncient && ScanPrefs.useAppFont(this)) appTypeface() else null
+
+    /** کارت «رندر و مقایسه»: شکل اسکن‌شده ↔ رندر خودکار ↔ دست‌خط من (اگر دارد)، با دکمهٔ جدول آموزشی. */
+    protected fun compareCard(
+        input: com.example.persianfontkeyboard.glyphrender.ScanWordInput,
+        onReplace: ((Int, String) -> Unit)? = null
+    ): View =
+        com.example.persianfontkeyboard.glyphrender.GlyphRenderUi.compareCard(
+            this, input,
+            { sc, text -> com.example.persianfontkeyboard.glyphrender.GlyphRenderUi.openTable(this, sc, text) },
+            onReplace
+        )
+
+    /** دکمهٔ باز کردن جدول آموزشی دبیره‌ها با رندر خودکار متنِ خوانده‌شده. */
+    protected fun tableButton(script: com.example.persianfontkeyboard.glyphrender.RenderScript, text: () -> String): Button =
+        button(AppLang.t("📖 جدول آموزشی دبیره", "📖 Script learning table"), filled = false) {
+            com.example.persianfontkeyboard.glyphrender.GlyphRenderUi.openTable(this, script, text())
+        }
+
     // ───────────────────────── کپی و دانلود ─────────────────────────
 
     protected fun copyText(labelText: String, text: String) {

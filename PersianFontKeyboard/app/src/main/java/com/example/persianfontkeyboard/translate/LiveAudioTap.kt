@@ -100,18 +100,27 @@ class LiveAudioTap : BaseAudioProcessor() {
     }
 }
 
-/** سازندهٔ رندرر که [LiveAudioTap] را در زنجیرهٔ صدا می‌گذارد؛ جای `DefaultRenderersFactory(this)`. */
+/**
+ * سازندهٔ رندرر که [LiveAudioTap] را در زنجیرهٔ صدا می‌گذارد؛ جای `DefaultRenderersFactory(this)`.
+ * اگر [swap] داده شود («دوبلهٔ پیشرفته»)، بعد از شنود در زنجیره می‌آید و زمان فیلم هر بافر به آن داده می‌شود.
+ */
 @OptIn(UnstableApi::class)
-class LiveRenderersFactory(context: Context, private val tap: LiveAudioTap) : DefaultRenderersFactory(context) {
+class LiveRenderersFactory(
+    context: Context,
+    private val tap: LiveAudioTap,
+    private val swap: AmbienceSwapProcessor? = null
+) : DefaultRenderersFactory(context) {
 
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean
     ): AudioSink? {
-        return DefaultAudioSink.Builder(context)
+        val chain: Array<AudioProcessor> = if (swap != null) arrayOf(tap, swap) else arrayOf(tap)
+        val base = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
-            .setAudioProcessors(arrayOf<AudioProcessor>(tap))
+            .setAudioProcessors(chain)
             .build()
+        return if (swap != null) AmbienceAudioSink(base, swap) else base
     }
 }

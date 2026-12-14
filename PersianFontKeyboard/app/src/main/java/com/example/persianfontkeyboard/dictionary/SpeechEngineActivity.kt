@@ -85,6 +85,12 @@ class SpeechEngineActivity : BaseDictActivity() {
         }.start()
     }
 
+    /** «جداسازی صدا برای دوبلهٔ پیشرفته»: انتخاب دستی فایل مدل ONNX از حافظه. */
+    private var dubSepPanel: DubSepPanel? = null
+    private val pickDubSepModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) dubSepPanel?.onFilePicked(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val content = LinearLayout(this).apply {
@@ -117,6 +123,11 @@ class SpeechEngineActivity : BaseDictActivity() {
         modeSpinner = spinner(SpeechSettings.MODE_TITLES)
 
         buildNeuralSection(content, ::section)
+
+        // مدل جداسازی گفتار از صدای محیط (دوبلهٔ پیشرفته در ترجمهٔ زنده): دانلود، وارد کردن فایل، حذف
+        val dubSep = DubSepPanel(this) { pickDubSepModel.launch(arrayOf("*/*")) }
+        dubSepPanel = dubSep
+        section(AppLang.t("🎬 جداسازی صدا برای دوبلهٔ پیشرفته", "🎬 Voice separation for advanced dubbing"), dubSep.view)
 
         section(AppLang.t("موتور گفتار گوشی", "Phone speech engine"), engineSpinner)
         content.addView(

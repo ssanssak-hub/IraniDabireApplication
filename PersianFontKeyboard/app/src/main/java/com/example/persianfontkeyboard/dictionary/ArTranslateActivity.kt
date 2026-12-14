@@ -65,6 +65,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         private const val KIND_ANCIENT = 0
         private const val KIND_LATIN = 1
         private const val KIND_AI = 2
+        private const val KIND_PA = 3
     }
 
     private class Target(val id: String, val title: String, val script: AncientScript?, val kind: Int)
@@ -81,6 +82,7 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     private val targets: List<Target> by lazy {
         listOf(Target("latin", AppLang.t("لاتین / انگلیسی و آوانگاری (ML Kit)", "Latin / English and transcription (ML Kit)"), null, KIND_LATIN)) +
+            Target("persian_arabic", AppLang.t("فارسی / عربی (هوش مصنوعی؛ با دکمهٔ تشخیص دقیق)", "Persian / Arabic (AI; with the precise-detect button)"), null, KIND_PA) +
             AncientScript.values().map { Target("anc:" + it.name, it.title, it, KIND_ANCIENT) } +
             Target("ai", AppLang.t("هر خط یا زبان دیگر (هوش مصنوعی؛ با دکمهٔ تشخیص دقیق)", "Any script or other language (AI; with the precise-detect button)"), null, KIND_AI)
     }
@@ -229,6 +231,26 @@ class ArTranslateActivity : ScanBaseActivity() {
                 lp(4)
             )
         }
+        // رندر خودکار و مقایسهٔ شکل حروف + جدول آموزشی دبیره‌ها
+        panel.addView(
+            button(AppLang.t("🔬 رندر و مقایسهٔ شکل حروف", "🔬 Letter shape render and comparison"), filled = false) { showCompare() }.apply {
+                textSize = 11.5f; minWidth = 0; minimumWidth = 0
+            },
+            lp(4)
+        )
+        panel.addView(
+            button(AppLang.t("📖 جدول آموزشی دبیره", "📖 Script learning table"), filled = false) {
+                val rs = currentRenderScript() ?: com.example.persianfontkeyboard.glyphrender.RenderScript.PERSIAN_ARABIC
+                com.example.persianfontkeyboard.glyphrender.GlyphRenderUi.openTable(this, rs, currentOriginal())
+            }.apply { textSize = 11.5f; minWidth = 0; minimumWidth = 0 },
+            lp(4)
+        )
+        panel.addView(
+            button(AppLang.t("🔎 حدس آفلاین فارسی/عربی (از فرهنگ‌ها)", "🔎 Offline Persian/Arabic guess (from dictionaries)"), filled = false) { showOfflineGuess() }.apply {
+                textSize = 11.5f; minWidth = 0; minimumWidth = 0
+            },
+            lp(4)
+        )
         infoView = label("", 11.5f, secondary = true)
         panel.addView(infoView, lp(6))
         origView = TextView(this).apply {
@@ -282,6 +304,19 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     // ───────────────────────── تنظیم‌ها ─────────────────────────
 
+    private fun isAiKind(): Boolean = target.kind == KIND_AI || target.kind == KIND_PA
+
+    /** خط رندر هدف فعلی؛ برای «هر خط» از روی متن خوانده‌شده حدس زده می‌شود. */
+    private fun currentRenderScript(): com.example.persianfontkeyboard.glyphrender.RenderScript? {
+        val rs = com.example.persianfontkeyboard.glyphrender.RenderScript
+        return when (target.kind) {
+            KIND_ANCIENT -> target.script?.let { rs.of(it) }
+            KIND_LATIN -> rs.LATIN
+            KIND_PA -> rs.PERSIAN_ARABIC
+            else -> rs.forTerm(currentOriginal(), null)
+        }
+    }
+
     private fun scriptKey(): String = target.script?.name ?: ("lang:" + target.id)
 
     private fun langId(): String =
@@ -305,7 +340,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         fixBtn.visibility = if (target.kind == KIND_ANCIENT) View.VISIBLE else View.GONE
         overlay.setFrame(0, 0, null)
         statusLabel.text = when (target.kind) {
-            KIND_AI -> AppLang.t("دوربین را روی متن بگیرید و «تشخیص دقیق (AI)» را بزنید.", "Point the camera at text and tap “Precise detection (AI)”.")
+            KIND_AI, KIND_PA -> AppLang.t("دوربین را روی متن بگیرید و «تشخیص دقیق (AI)» را بزنید.", "Point the camera at text and tap “Precise detection (AI)”.")
             else -> AppLang.t("دوربین را روی متن بگیرید…", "Point the camera at text…")
         }
     }
@@ -356,9 +391,9 @@ class ArTranslateActivity : ScanBaseActivity() {
     private fun onProxy(proxy: ImageProxy) {
         val now = SystemClock.elapsedRealtime()
         val interval = if (target.kind == KIND_ANCIENT) 800L else 650L
-        if (frozen || busy || target.kind == KIND_AI || now - lastRun < interval) {
+        if (frozen || busy || isAiKind() || now - lastRun < interval) {
             // حالت AI: فقط پیش‌نمایش؛ ولی آخرین فریم را برای تشخیص دقیق نگه می‌داریم
-            if (target.kind == KIND_AI && !frozen && now - lastRun >= 400L) {
+            if (isAiKind() && !frozen && now - lastRun >= 400L) {
                 lastRun = now
                 try {
                     val bmp = proxy.toBitmap()
@@ -523,7 +558,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         lifecycleScope.launch {
             val jpeg = withContext(Dispatchers.Default) { toJpeg(frame, roi, 1280) }
             val oc = SmartTranslateEngine.readImageWithAi(
-                this@ArTranslateActivity, jpeg, target.script?.title ?: AppLang.t("هر خط و زبان", "Any script and language"), scriptKey()
+                this@ArTranslateActivity, jpeg, target.script?.title ?: (if (target.kind == KIND_PA) com.example.persianfontkeyboard.handwriting.WordForms.SCRIPT_PERSIAN_ARABIC else AppLang.t("هر خط و زبان", "Any script and language")), scriptKey()
             )
             aiOutcome = oc
             lines = emptyList()
@@ -544,6 +579,88 @@ class ArTranslateActivity : ScanBaseActivity() {
         val bos = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.JPEG, 82, bos)
         return bos.toByteArray()
+    }
+
+    // ───────────────────────── رندر و مقایسهٔ شکل حروف ─────────────────────────
+
+    /** آنچه روی تصویر ثابت‌شده خوانده شده را با رندر خودکار (و دست‌خط شخصی) مقایسه می‌کند. */
+    private fun showCompare() {
+        if (!compareEnabled()) {
+            toast(AppLang.t("رندر و مقایسه در «تنظیمات واژه با دست‌خط» خاموش است.", "Render and comparison is off in “Word handwriting settings”."))
+            return
+        }
+        if (!frozen) toggleFreeze()
+        val frame = lastFrame
+        val rs = currentRenderScript()
+        if (frame == null || rs == null || currentOriginal().isBlank()) {
+            toast(AppLang.t("هنوز متنی خوانده نشده است؛ دوربین را روی نوشته بگیرید.", "No text has been read yet; point the camera at the writing."))
+            return
+        }
+        val tf = renderTypeface(rs)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val ai = aiOutcome
+        if (ai != null) {
+            val ls = ai.original.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (ls.size == 1) {
+                val box = if (target.kind == KIND_ANCIENT) roiFor(frame.width, frame.height) else null
+                val img = if (box != null) com.example.persianfontkeyboard.glyphrender.ScanTextReader.crop(frame, box, 0f) else frame
+                col.addView(compareCard(com.example.persianfontkeyboard.glyphrender.ScanWordInput(ls[0], rs, wordImage = img, typeface = tf)), lp(6))
+            } else {
+                for (l in ls.take(4)) col.addView(compareCard(com.example.persianfontkeyboard.glyphrender.ScanWordInput(l, rs, typeface = tf)), lp(6))
+            }
+        } else {
+            for (l in lines.take(6)) {
+                val r = l.rect
+                val box = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                val img = com.example.persianfontkeyboard.glyphrender.ScanTextReader.crop(frame, box)
+                col.addView(compareCard(com.example.persianfontkeyboard.glyphrender.ScanWordInput(l.original, rs, wordImage = img, typeface = tf)), lp(6))
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("رندر و مقایسهٔ شکل حروف", "Letter shape render and comparison"))
+            .setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** حدس آفلاین (بدون هوش مصنوعی) برای فارسی/عربی روی فریم ثابت‌شده: واژه‌های فرهنگ‌های شما را پیشنهاد می‌دهد. */
+    private fun showOfflineGuess() {
+        if (!frozen) toggleFreeze()
+        val frame = lastFrame
+        if (frame == null) {
+            toast(AppLang.t("هنوز تصویری نیست؛ دوربین را روی نوشته بگیرید.", "No image yet; point the camera at the writing."))
+            return
+        }
+        val note = TextView(this).apply {
+            text = AppLang.t("در حال حدس آفلاین از روی فرهنگ‌های شما…", "Offline guess from your dictionaries…")
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("حدس آفلاین فارسی/عربی", "Offline Persian/Arabic guess"))
+            .setView(ScrollView(this).apply { addView(note) })
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .create()
+        dlg.show()
+        lifecycleScope.launch {
+            val rs = com.example.persianfontkeyboard.glyphrender.RenderScript.PERSIAN_ARABIC
+            val rd = com.example.persianfontkeyboard.glyphrender.ScanTextReader.readOffline(this@ArTranslateActivity, frame, rs)
+            val sb = StringBuilder()
+            if (rd.isEmpty) {
+                sb.append(AppLang.t("نوشته‌ای در تصویر پیدا نشد.", "No writing found in the image."))
+            } else {
+                sb.append(AppLang.t("این فقط یک حدس شکلی است و فقط واژه‌های فرهنگ‌های شما را می‌یابد. هر واژه را بررسی کنید.\n\n", "This is only a shape-based guess and finds only words in your dictionaries. Check each word.\n\n"))
+                for ((i, w) in rd.words.withIndex()) {
+                    val c = rd.alts[i].orEmpty()
+                    sb.append(AppLang.t("واژه ${i + 1}: ", "Word ${i + 1}: "))
+                    sb.append(if (c.isEmpty()) AppLang.t("پیشنهادی نیست", "no suggestion") else c.take(4).joinToString("  ·  ") { x -> "${x.text} ٪${com.example.persianfontkeyboard.glyphrender.MaskOps.percent(x.score)}" })
+                    sb.append('\n')
+                }
+            }
+            note.text = sb.toString()
+        }
     }
 
     // ───────────────────────── اتصال به تالار VR ─────────────────────────

@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object SmartTranslateEngine {
 
     enum class Origin(val fa: String) {
+        ENGINE("موتور ترجمه"),
         MEMORY("حافظهٔ یادگیرنده"),
         OFFLINE("دیکشنری آفلاین"),
         ONLINE("دیکشنری آنلاین"),
@@ -50,6 +51,9 @@ object SmartTranslateEngine {
     /** بعد از اصلاح کاربر صدا بزنید تا نتیجه‌های کش‌شدهٔ قدیمی کنار بروند. */
     fun invalidate() = synchronized(cache) { cache.clear() }
 
+    /** کلید «مکان» در تنظیمات موتور ترجمه (برای زبان مقصد). */
+    private fun placeFor(@Suppress("UNUSED_PARAMETER") src: TranslationSource): String = "insc_search"
+
     private fun norm(s: String) = TextNormalizer.normalize(s)
 
     private fun allowed(origin: String, src: TranslationSource): Boolean = when (origin) {
@@ -57,6 +61,7 @@ object SmartTranslateEngine {
         "OFFLINE" -> src.offline
         "ONLINE" -> src.online
         "AI" -> src.ai
+        "ENGINE" -> src.engine
         else -> false
     }
 
@@ -144,7 +149,31 @@ object SmartTranslateEngine {
             glosses.add(g)
         }
 
-        // ۳) هوش مصنوعی برای هرچه پیدا نشد
+        // ۳) موتور ترجمهٔ برنامه (منبع «موتور ترجمه»): برای واژه‌های بی‌ترجمه، کل عبارت را ترجمه می‌کند
+        var engineTranslation: String? = null
+        val unresolvedForEngine = glosses.indices.filter { glosses[it] == null }
+        if (source.engine && unresolvedForEngine.isNotEmpty()) {
+            val src = unresolvedForEngine.joinToString(" ") { toks[it].text }
+            val r = runSafely {
+                com.example.persianfontkeyboard.translate.TranslateEngine.translate(
+                    app, src,
+                    com.example.persianfontkeyboard.translate.TranslateSettings.from(app),
+                    com.example.persianfontkeyboard.translate.TranslateSettings.toFor(app, placeFor(source))
+                )
+            }.getOrNull()
+            val text = r?.text?.trim().orEmpty()
+            if (text.isNotBlank()) {
+                if (unresolvedForEngine.size == toks.size) engineTranslation = text
+                else if (unresolvedForEngine.size == 1) glosses[unresolvedForEngine[0]] = WordGloss(toks[unresolvedForEngine[0]].text, text, "", "", Origin.ENGINE)
+                else engineTranslation = (glosses.filterNotNull().joinToString(" ") { it.fa } + " " + text).trim()
+                if (toks.size == 1) {
+                    glosses[0] = WordGloss(toks[0].text, text, "", "", Origin.ENGINE)
+                    engineTranslation = null
+                }
+            }
+        }
+
+        // ۴) هوش مصنوعی برای هرچه پیدا نشد
         var aiTranslation: String? = null
         var aiError: String? = null
         val unresolved = glosses.indices.filter { glosses[it] == null }
@@ -185,9 +214,10 @@ object SmartTranslateEngine {
                 else -> "؟"
             }
         }
-        val translation = aiTranslation ?: if (shown.any { it.origin != Origin.NONE }) joined else ""
+        val translation = aiTranslation ?: engineTranslation ?: if (shown.any { it.origin != Origin.NONE }) joined else ""
         val origin = when {
             aiTranslation != null -> Origin.AI
+            engineTranslation != null -> Origin.ENGINE
             shown.all { it.origin == Origin.NONE } -> Origin.NONE
             else -> shown.filter { it.origin != Origin.NONE }.groupBy { it.origin }
                 .maxByOrNull { it.value.size }?.key ?: Origin.NONE

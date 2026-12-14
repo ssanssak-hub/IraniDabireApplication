@@ -12,13 +12,17 @@ enum class TranslationSource(
     val title: String,
     val offline: Boolean,
     val online: Boolean,
-    val ai: Boolean
+    val ai: Boolean,
+    /** «موتور ترجمه» برنامه (صفحهٔ موتور ترجمه: ماشینی آفلاین/آنلاین/هوش مصنوعی طبق ترتیب و تنظیم‌های همان صفحه). */
+    val engine: Boolean = false
 ) {
     OFFLINE("offline", AppLang.t("دیکشنری‌های آفلاین", "Offline dictionaries"), true, false, false),
     ONLINE("online", AppLang.t("دیکشنری‌های آنلاین", "Online dictionaries"), false, true, false),
     OFFLINE_ONLINE("offline_online", AppLang.t("دیکشنری‌های آنلاین و آفلاین", "Online and offline dictionaries"), true, true, false),
     AI("ai", AppLang.t("هوش مصنوعی", "AI"), false, false, true),
-    ALL("all", AppLang.t("همهٔ منابع (آفلاین، آنلاین و هوش مصنوعی)", "All sources (offline, online and AI)"), true, true, true);
+    ENGINE("engine", AppLang.t("موتور ترجمه", "Translation engine"), false, false, false, true),
+    DICT_ENGINE("dict_engine", AppLang.t("دیکشنری‌ها (آفلاین و آنلاین) + موتور ترجمه", "Dictionaries (offline and online) + translation engine"), true, true, false, true),
+    ALL("all", AppLang.t("همهٔ منابع (آفلاین، آنلاین، موتور ترجمه و هوش مصنوعی)", "All sources (offline, online, translation engine and AI)"), true, true, true, true);
 
     companion object {
         fun byId(id: String?): TranslationSource = values().firstOrNull { it.id == id } ?: ALL

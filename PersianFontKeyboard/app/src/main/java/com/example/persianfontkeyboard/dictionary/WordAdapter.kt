@@ -14,6 +14,9 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.handwriting.HandwritingSettings
 import com.example.persianfontkeyboard.handwriting.HandwritingShape
 import com.example.persianfontkeyboard.handwriting.HandwritingView
+import com.example.persianfontkeyboard.glyphrender.AutoRenderView
+import com.example.persianfontkeyboard.glyphrender.GlyphRenderEngine
+import com.example.persianfontkeyboard.glyphrender.RenderScript
 import com.example.persianfontkeyboard.AppLang
 
 /** سه حالت نمایش: 0 = کارتی، 1 = لیستی (فشرده)، 2 = جدولی. */
@@ -73,7 +76,10 @@ class WordAdapter(
         val speaker: TextView,
         val hw: HandwritingView,
         val comment: TextView
-    ) : RecyclerView.ViewHolder(card)
+    ) : RecyclerView.ViewHolder(card) {
+        /** رندر خودکار حروف (کنار دست‌خط)؛ فقط وقتی در تنظیمات دست‌خط روشن باشد دیده می‌شود. */
+        var auto: AutoRenderView? = null
+    }
 
     override fun getItemViewType(position: Int): Int = mode
 
@@ -105,6 +111,11 @@ class WordAdapter(
         /** دست‌خط واژه؛ کوچک و کنار آیکون بلندگو. با لمس، کادر واژه باز می‌شود (خودش لمس را نمی‌گیرد). */
         fun hwView() = HandwritingView(ctx).apply {
             useOriginalColors = HandwritingSettings.originalColors(ctx)
+            visibility = View.GONE
+            isClickable = false
+        }
+
+        fun autoView() = AutoRenderView(ctx).apply {
             visibility = View.GONE
             isClickable = false
         }
@@ -153,10 +164,12 @@ class WordAdapter(
                 row.addView(farsi, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(extra, LinearLayout.LayoutParams(-2, -2))
                 row.addView(hw, LinearLayout.LayoutParams(dp(56), dp(32)))
+                val auto = autoView()
+                row.addView(auto, LinearLayout.LayoutParams(dp(56), dp(32)))
                 row.addView(speaker, LinearLayout.LayoutParams(-2, -2))
                 val cm = commentView()
                 row.addView(cm, LinearLayout.LayoutParams(-2, -2))
-                return VH(row, term, farsi, extra, meta, iranian, speaker, hw, cm)
+                return VH(row, term, farsi, extra, meta, iranian, speaker, hw, cm).also { it.auto = auto }
             }
             MODE_TABLE -> {
                 val row = LinearLayout(ctx).apply {
@@ -176,12 +189,14 @@ class WordAdapter(
                 val term = tv(18f, text).apply { typeface = glyph; gravity = Gravity.CENTER }
                 val iranian = iranianView(14f).apply { gravity = Gravity.CENTER }
                 val hw = hwView()
+                val tableAuto = autoView()
                 val termCell = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     addView(term, LinearLayout.LayoutParams(-2, -2))
                     addView(iranian, LinearLayout.LayoutParams(-2, -2))
                     addView(hw, LinearLayout.LayoutParams(dp(64), dp(30)))
+                    addView(tableAuto, LinearLayout.LayoutParams(dp(64), dp(30)))
                 }
                 val extra = tv(12f, text).apply { gravity = Gravity.CENTER }       // آوانگاری
                 val farsi = tv(13f, text, true).apply { gravity = Gravity.CENTER }
@@ -191,7 +206,7 @@ class WordAdapter(
                     background = GradientDrawable().apply { setStroke(dp(1), secondary); setColor(surface) }
                 }
                 row.addView(cm, LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT))
-                return VH(row, term, farsi, extra, meta, iranian, speaker, hw, cm)
+                return VH(row, term, farsi, extra, meta, iranian, speaker, hw, cm).also { it.auto = tableAuto }
             }
             else -> {
                 val card = LinearLayout(ctx).apply {
@@ -210,6 +225,8 @@ class WordAdapter(
                 termRow.addView(term, LinearLayout.LayoutParams(0, -2, 1f))
                 // دست‌خط درست کنار آیکون بلندگو
                 termRow.addView(hw, LinearLayout.LayoutParams(dp(96), dp(46)))
+                val auto = autoView()
+                termRow.addView(auto, LinearLayout.LayoutParams(dp(96), dp(46)))
                 termRow.addView(speaker, LinearLayout.LayoutParams(-2, -2))
                 val cm = commentView().apply { textSize = 22f }
                 termRow.addView(cm, LinearLayout.LayoutParams(-2, -2))
@@ -222,7 +239,7 @@ class WordAdapter(
                 card.addView(farsi, LinearLayout.LayoutParams(-1, -2))
                 card.addView(extra, LinearLayout.LayoutParams(-1, -2))
                 card.addView(meta, LinearLayout.LayoutParams(-1, -2))
-                return VH(card, term, farsi, extra, meta, iranian, speaker, hw, cm)
+                return VH(card, term, farsi, extra, meta, iranian, speaker, hw, cm).also { it.auto = auto }
             }
         }
     }
@@ -255,6 +272,21 @@ class WordAdapter(
             holder.hw.setShape(shape)
         } else {
             holder.hw.visibility = View.GONE
+        }
+
+        // رندر خودکار حروف (پیش‌فرض خاموش؛ تنظیمش در «تنظیمات واژه با دست‌خط»): برای همهٔ واژه‌ها، حتی بدون دست‌خط
+        val av = holder.auto
+        if (av != null) {
+            var shown = false
+            if (HandwritingSettings.autoRenderShownFor(ctx, HandwritingSettings.Place.LIST)) {
+                val sc = RenderScript.forTerm(w.term, w.script)
+                val rw = sc?.let { GlyphRenderEngine.render(ctx, w.term, it, if (it.isAncient) null else holder.term.typeface) }
+                if (rw != null) {
+                    av.set(rw, false)
+                    shown = true
+                }
+            }
+            av.visibility = if (shown) View.VISIBLE else View.GONE
         }
 
         // بلندگو: 🔊 صدای واقعی، 🔈 تلفظ ماشینی (موتور گفتار)

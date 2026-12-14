@@ -12,6 +12,9 @@ object LookAheadMath {
     const val MIN_LEAD_SEC = 30.0
     const val MAX_LEAD_SEC = 240.0
 
+    /** سقف فاصلهٔ جلوتر در «دوبلهٔ پیشرفته». */
+    const val MAX_LEAD_ADVANCED_SEC = 600.0
+
     /** فاصلهٔ آغازین تا وقتی هنوز تأخیری اندازه‌گیری نشده. */
     const val DEFAULT_LEAD_SUBTITLE = 45.0
     const val DEFAULT_LEAD_DUB = 90.0
@@ -23,6 +26,10 @@ object LookAheadMath {
     const val PREROLL_AUTO = 0
     const val PREROLL_SHORT = 1
     const val PREROLL_LONG = 2
+
+    /** «خیلی بلند»: دوبله ۶۰۰ ثانیه، زیرنویس ۱۲۰ ثانیه. */
+    const val PREROLL_VERY_LONG = 3
+    const val PREROLL_MAX_MODE = 3
 
     /** رفتار صدای اصلی فیلم هنگام خواندن دوبله. */
     const val ORIG_MUTE = 0
@@ -41,18 +48,19 @@ object LookAheadMath {
      * فاصلهٔ هدف از پخش (ثانیه): L = p95(تأخیر کل) × ۱٫۵ + حاشیهٔ امن.
      * تأخیر کل = تشخیص گفتار + ترجمه (+ ساخت صدای دوبله). اگر هنوز اندازه‌ای نیست، مقدار پیش‌فرض.
      */
-    fun leadSeconds(p95LatencySec: Double?, dubbing: Boolean): Double {
+    fun leadSeconds(p95LatencySec: Double?, dubbing: Boolean, maxLead: Double = MAX_LEAD_SEC): Double {
         if (p95LatencySec == null || p95LatencySec <= 0.0) {
             return if (dubbing) DEFAULT_LEAD_DUB else DEFAULT_LEAD_SUBTITLE
         }
         val margin = if (dubbing) MARGIN_DUB else MARGIN_SUBTITLE
-        return (p95LatencySec * 1.5 + margin).coerceIn(MIN_LEAD_SEC, MAX_LEAD_SEC)
+        return (p95LatencySec * 1.5 + margin).coerceIn(MIN_LEAD_SEC, maxOf(MIN_LEAD_SEC, maxLead))
     }
 
     /** چند ثانیه از فیلم پیش از شروع پخش آماده شود (زیرنویس کمتر، دوبله بیشتر). */
     fun prerollSeconds(dubbing: Boolean, mode: Int): Double = when (mode) {
         PREROLL_SHORT -> if (dubbing) 45.0 else 15.0
         PREROLL_LONG -> if (dubbing) 180.0 else 60.0
+        PREROLL_VERY_LONG -> if (dubbing) 600.0 else 120.0
         else -> if (dubbing) 90.0 else 30.0
     }
 

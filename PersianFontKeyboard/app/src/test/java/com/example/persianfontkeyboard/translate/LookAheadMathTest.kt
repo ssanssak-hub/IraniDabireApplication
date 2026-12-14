@@ -96,4 +96,12 @@ class LookAheadMathTest {
         assertTrue(SubtitleLangPolicy.canShowPartial("fa", "fa", false, true))
         assertTrue(SubtitleLangPolicy.canShowPartial("en", "fa", true, true))
     }
+
+    @Test fun advancedCapsAndVeryLongPreroll() {
+        // سقف پیش‌فرض ۲۴۰ بی‌تغییر؛ دوبلهٔ پیشرفته تا ۶۰۰
+        assertEquals(240.0, LookAheadMath.leadSeconds(1000.0, true), 0.0)
+        assertEquals(600.0, LookAheadMath.leadSeconds(1000.0, true, LookAheadMath.MAX_LEAD_ADVANCED_SEC), 0.0)
+        assertEquals(600.0, LookAheadMath.prerollSeconds(true, LookAheadMath.PREROLL_VERY_LONG), 0.0)
+        assertTrue(LookAheadMath.prerollSeconds(true, LookAheadMath.PREROLL_LONG) < LookAheadMath.prerollSeconds(true, LookAheadMath.PREROLL_VERY_LONG))
+    }
 }

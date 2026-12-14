@@ -100,8 +100,8 @@ object LiveTranslateSettings {
     fun aheadEnabled(c: Context): Boolean = p(c).getBoolean("ahead", true)
     fun setAheadEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("ahead", v).apply()
 
-    fun prerollMode(c: Context): Int = p(c).getInt("preroll", LookAheadMath.PREROLL_AUTO).coerceIn(0, 2)
-    fun setPrerollMode(c: Context, v: Int) = p(c).edit().putInt("preroll", v.coerceIn(0, 2)).apply()
+    fun prerollMode(c: Context): Int = p(c).getInt("preroll", LookAheadMath.PREROLL_AUTO).coerceIn(0, LookAheadMath.PREROLL_MAX_MODE)
+    fun setPrerollMode(c: Context, v: Int) = p(c).edit().putInt("preroll", v.coerceIn(0, LookAheadMath.PREROLL_MAX_MODE)).apply()
 
     /** تندتر پخش کردن جملهٔ دوبلهٔ بلند (تا ۱٫۲۵×) تا در بازهٔ گفتار اصلی بیاید. */
     fun dubFit(c: Context): Boolean = p(c).getBoolean("dub_fit", true)
@@ -126,6 +126,28 @@ object LiveTranslateSettings {
     /** حذف متن‌های ساختگی Whisper در سکوت یا موسیقی. */
     fun hallucinationFilter(c: Context): Boolean = p(c).getBoolean("halluc_filter", true)
     fun setHallucinationFilter(c: Context, v: Boolean) = p(c).edit().putBoolean("halluc_filter", v).apply()
+
+    // ─────────── دوبلهٔ پیشرفته ───────────
+
+    /** دوبلهٔ پیشرفته: بافر بلندتر + (با مدل نصب‌شده) حذف گفتار بازیگر و نگه‌داشتن صدای محیط. */
+    fun advDub(c: Context): Boolean = p(c).getBoolean("adv_dub", false)
+    fun setAdvDub(c: Context, v: Boolean) = p(c).edit().putBoolean("adv_dub", v).apply()
+
+    /** استفاده از مدل جداسازی صدا (اگر نصب باشد). */
+    fun advSeparation(c: Context): Boolean = p(c).getBoolean("adv_sep", true)
+    fun setAdvSeparation(c: Context, v: Boolean) = p(c).edit().putBoolean("adv_sep", v).apply()
+
+    /** شناسهٔ مدل جداسازی؛ خالی = نخستین مدل نصب‌شده. */
+    fun advModelId(c: Context): String = p(c).getString("adv_sep_model", "") ?: ""
+    fun setAdvModelId(c: Context, v: String) = p(c).edit().putString("adv_sep_model", v).apply()
+
+    /** بلندی صدای محیط زیر دوبله (۰٫۳ تا ۱). */
+    fun advAmbienceLevel(c: Context): Float = p(c).getFloat("adv_amb_level", 1.0f).coerceIn(0.3f, 1f)
+    fun setAdvAmbienceLevel(c: Context, v: Float) = p(c).edit().putFloat("adv_amb_level", v.coerceIn(0.3f, 1f)).apply()
+
+    /** «حداقل فاصله»: حالت خودکار هیچ‌وقت از این مقدار (ثانیه) کمتر نمی‌شود؛ ۰ = خاموش. */
+    fun advMinLeadSec(c: Context): Int = p(c).getInt("adv_min_lead", 120).coerceIn(0, 600)
+    fun setAdvMinLeadSec(c: Context, v: Int) = p(c).edit().putInt("adv_min_lead", v.coerceIn(0, 600)).apply()
 
     // ─────────── سرویس تشخیص گفتار سازگار با OpenAI ───────────
 
