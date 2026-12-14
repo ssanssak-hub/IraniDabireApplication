@@ -20,6 +20,9 @@ import kotlin.math.sin
  *
  * رسم واقعی همیشه از [FreeDesignPensNature2D] (نوع حامل) می‌گذرد؛ این شیء برای جاهایی است که
  * مستقیم از قلم‌های سه‌بعدی ثابت یا پیش‌نمایش سه‌بعدی می‌پرسند.
+ *
+ * قلم‌های سه‌بعدیِ ثابتِ «سطوح تاریخی» ([FreeDesignPensAncientPlus]، شناسه 3d_anc_*) هم از همین راه به تب
+ * سه‌بعدی ثابت می‌آیند و رسم و پیش‌نمایششان به آنجا فرستاده می‌شود.
  */
 object FreeDesignPensTrendDock {
 
@@ -49,11 +52,16 @@ object FreeDesignPensTrendDock {
     /** آیا این شناسه از قلم‌های ترند است (دوبعدی یا سه‌بعدی، ثابت یا متحرک)؟ */
     fun owns(id: String): Boolean = known(id)
 
-    fun isStatic3D(id: String): Boolean = id.startsWith("tr3_") && known(id)
+    fun isStatic3D(id: String): Boolean =
+        (id.startsWith("tr3_") && known(id)) || FreeDesignPensAncientPlus.isStatic3D(id)
 
     fun isAnimated3D(id: String): Boolean = id.startsWith(ANIM3_PUBLIC) && known(id)
 
     fun draw(canvas: Canvas, pts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, alpha: Int) {
+        if (FreeDesignPensAncientPlus.owns(pen.id)) {
+            FreeDesignPensAncientPlus.draw(canvas, pts, pen, color, size, alpha)
+            return
+        }
         val iid = internalId(pen.id)
         val p = if (iid == pen.id) pen else pen.copy(id = iid)
         if (FreeDesignPensTrend.has(iid)) {
@@ -65,6 +73,10 @@ object FreeDesignPensTrendDock {
 
     /** پیش‌نمایش ثابت یا متحرک: همان رسم واقعی روی یک مسیر موج‌دار کوتاه (ساعت انیمیشن از خود رسم می‌آید). */
     fun renderPreview(canvas: Canvas, pen: DesignPen, w: Float, h: Float, colorOverride: Int?) {
+        if (FreeDesignPensAncientPlus.owns(pen.id)) {
+            FreeDesignPensAncientPlus.renderPreview(canvas, pen, w, h, colorOverride)
+            return
+        }
         if (!known(pen.id)) return
         val pts = ArrayList<StrokePoint>()
         val n = 18
