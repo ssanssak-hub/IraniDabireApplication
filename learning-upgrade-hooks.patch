@@ -46,7 +46,7 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
  
          val items = ArrayList<Item>()
          for (b in boxes) {
-@@ -118,7 +119,10 @@
+@@ -118,6 +119,9 @@
                  }
                  Cand(e, sc.coerceIn(0f, 1f))
 -            }.sortedByDescending { it.score }.take(topK)
