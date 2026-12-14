@@ -25,6 +25,15 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
              .setNeutralButton(AppLang.t("فایل یادگیری", "Learning file")) { _, _ -> showLearningFileMenu() }
              .setNegativeButton(AppLang.t("پاک کردن یادگیری", "Clear learning")) { _, _ ->
                  AlertDialog.Builder(this)
+@@ -624,7 +626,7 @@
+         lifecycleScope.launch {
+             val ok = withContext(Dispatchers.IO) {
+                 try {
+-                    val json = LearningExchange.buildJson(this@ScanBaseActivity)
++                    val json = LearningExchange.buildJson(this@ScanBaseActivity, includeProgress = true)
+                     contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+                 } catch (_: Throwable) {
+                     false
 diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
 --- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
 +++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
