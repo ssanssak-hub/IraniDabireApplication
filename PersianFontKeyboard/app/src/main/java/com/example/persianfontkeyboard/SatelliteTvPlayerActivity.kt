@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -83,6 +84,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private var inPip = false
     private var wasPlaying = true
     private var live: LiveTranslateController? = null
+    private var liveStarted = false
 
     private lateinit var playerView: PlayerView
     private lateinit var captionView: TextView
@@ -112,14 +114,23 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             val l = live
             if (p != null && l != null) {
                 try {
-                    val pos = p.currentPosition / 1000.0
-                    l.onTick(pos)
-                    val cap = l.liveCaptionAt(pos)
-                    if (cap != null && cap.isNotEmpty()) {
-                        captionView.text = cap
-                        captionView.visibility = View.VISIBLE
-                    } else {
+                    if (!liveSupported()) {
+                        // ترجمه و دوبلهٔ زنده فقط برای لینک HLS؛ برای بقیه موتور ترجمه (و اتصال دوم به استریم) راه نمی‌افتد
                         captionView.visibility = View.GONE
+                    } else {
+                        val pos = p.currentPosition / 1000.0
+                        if (!liveStarted) {
+                            l.onPlayerReady()
+                            liveStarted = true
+                        }
+                        l.onTick(pos)
+                        val cap = l.liveCaptionAt(pos)
+                        if (cap != null && cap.isNotEmpty()) {
+                            captionView.text = cap
+                            captionView.visibility = View.VISIBLE
+                        } else {
+                            captionView.visibility = View.GONE
+                        }
                     }
                 } catch (_: Throwable) {
                 }
@@ -150,7 +161,6 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         )
         initPlayer()
         startChannel(item, SatStore.lastVariant(this, item.key))
-        live?.onPlayerReady()
         handler.post(tick)
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -168,7 +178,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         wasPlaying = player?.playWhenReady ?: false
-        if (!inPip) player?.pause()
+        // بستن پنجرهٔ تصویر در تصویر هم onStop را صدا می‌زند؛ آن‌جا باید پخش (و اتصال کانال) تمام شود
+        if (inPip) finish() else player?.pause()
         super.onStop()
     }
 
@@ -198,6 +209,12 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
     private fun en() = AppLang.isEnglish
     private fun n(i: Int): String = if (en()) i.toString() else TehranTime.faDigits(i.toString())
+
+    /** ترجمه و دوبلهٔ زنده فقط روی لینک‌های HLS فعال است. */
+    private fun liveSupported(): Boolean {
+        val url = cur?.variants?.getOrNull(varIdx)?.url ?: return false
+        return MovieFormat.isHls(url)
+    }
 
     private fun goImmersive() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -482,7 +499,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun handleError(e: PlaybackException) {
         val p = player ?: return
-        val item = cur ?: return
+        if (cur == null) return
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             p.seekToDefaultPosition()
             p.prepare()
@@ -628,8 +645,6 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         add(AppLang.t("💾 صرفه‌جویی در داده (۳۶۰p، حداکثر ۷۰۰ کیلوبیت)", "💾 Data saver (360p, max 700 kbps)"), cur == -1) { setQuality(-1) }
         val vids = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
         if (vids.any { it.length > 1 } || vids.size > 1) add(AppLang.t("🎚 انتخاب دستی کیفیت از لینک پخش…", "🎚 Pick a stream quality manually…")) { showManualVideo() }
-        val item = this.cur
-        val it = cur
         val ci = this.cur
         if (ci != null && ci.variants.size > 1) add(AppLang.t("🔁 لینک دیگر این کانال (${n(ci.variants.size)})…", "🔁 Other links of this channel (${ci.variants.size})…")) { showVariants() }
         AlertDialog.Builder(this)
@@ -695,11 +710,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             .showStyled()
     }
 
-    // ------------------------------------------------------------------ ترجمه و دوبله زنده
+    // ------------------------------------------------------------------ ترجمه و دوبلهٔ زنده
 
     private fun openLiveTranslate() {
-        val url = cur?.variants?.getOrNull(varIdx)?.url ?: return
-        if (!MovieFormat.isHls(url)) {
+        if (!liveSupported()) {
             toast(AppLang.t("ترجمه و دوبلهٔ زنده فقط برای کانال‌هایی که لینکشان HLS (m3u8) است فعال است؛ از «لینک دیگر» در منوی کیفیت استفاده کنید", "Live translation and dubbing work only for HLS (m3u8) links; try another link from the Quality menu"))
             return
         }
