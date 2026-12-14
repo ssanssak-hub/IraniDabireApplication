@@ -76,6 +76,8 @@ object GlyphLearning {
     /** کاربر این نشانه را «همین حرف» دانسته (اصلاح یا تأیید). */
     fun learn(ctx: Context, script: AncientScript, entryText: String, grid: FloatArray, aspect: Float, weight: Int = 1) {
         if (grid.size != 100 || entryText.isEmpty()) return
+        // ثبت برای ماتریس اشتباه حروف در داشبورد یادگیری
+        com.example.persianfontkeyboard.dictionary.LearningLog.noteLearn(ctx, script.name, entryText)
         synchronized(lock) {
             ensureLoaded(ctx)
             learnLocked(script.name, entryText, grid, aspect, weight)
@@ -163,6 +165,8 @@ object GlyphLearning {
     /** کاربر گفته این نشانه «آن حرف» نبوده؛ اگر نمونهٔ یادگرفته‌شدهٔ خیلی شبیهی برای آن حرف داریم، کم‌اعتبارتر یا حذف می‌شود. */
     fun unlearn(ctx: Context, script: AncientScript, wrongText: String, grid: FloatArray, aspect: Float) {
         if (grid.size != 100) return
+        // ثبت برای ماتریس اشتباه حروف در داشبورد یادگیری
+        com.example.persianfontkeyboard.dictionary.LearningLog.noteUnlearn(ctx, script.name, wrongText)
         synchronized(lock) {
             ensureLoaded(ctx)
             val list = data[script.name] ?: return
@@ -195,5 +199,6 @@ object GlyphLearning {
         data.clear()
         cache.clear()
         try { file(ctx).delete() } catch (_: Throwable) {}
+        com.example.persianfontkeyboard.dictionary.LearningLog.reset(ctx)
     }
 }
