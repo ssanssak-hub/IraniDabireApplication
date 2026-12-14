@@ -16,6 +16,9 @@ import android.graphics.Color
  *
  * ۸۰ قلم «ترند» ([FreeDesignPensTrend] و [FreeDesignPensTrend2]) هم از همین‌جا (از راه [FreeDesignPensTrendDock])
  * به کاتالوگ افزوده و رسم می‌شوند.
+ *
+ * قلم‌های «سطوح تاریخی» ([FreeDesignPensAncient]: میخی، حکاکی، برجسته، گِل، موم، پاپیروس، چرم، قلم‌نی زاویه‌دار و
+ * قلم‌موی فشاری) هم به همین روش به کاتالوگ می‌آیند و رسم می‌شوند.
  */
 object FreeDesignPensNature2D {
 
@@ -50,7 +53,7 @@ object FreeDesignPensNature2D {
         DesignPen("anim_tree_blossom", AppLang.t("متحرک: شاخهٔ شکوفه", "Animated: Blossom branch"), PenKind.TREE_BLOSSOM, 0xFFF48FB1.toInt()),
         DesignPen("anim_tree_autumn", AppLang.t("متحرک: شاخهٔ پاییزی", "Animated: Autumn branch"), PenKind.TREE_AUTUMN, 0xFF6D4C41.toInt()),
         DesignPen("anim_wind_leaves", AppLang.t("متحرک: باد و برگ‌ها", "Animated: Wind and leaves"), PenKind.WIND_LEAVES, 0xFF66BB6A.toInt())
-    ) + FreeDesignPensTrendDock.catalog
+    ) + FreeDesignPensTrendDock.catalog + FreeDesignPensAncient.pens
 
     /** گام برش رنگ برای رنگین‌کمان/چندرنگی؛ مقدار مثبت یعنی قلم از این نوع است (زنجیرهٔ stampStepِ قلم‌ها). */
     fun stampStep(kind: PenKind, size: Float): Float = when (kind) {
@@ -67,6 +70,11 @@ object FreeDesignPensNature2D {
         // قلم‌های ترند (نوع حامل WIND_LEAVES) بر اساس شناسه جدا می‌شوند
         if (FreeDesignPensTrendDock.owns(pen.id)) {
             FreeDesignPensTrendDock.draw(canvas, pts, pen, color, size, alpha)
+            return
+        }
+        // قلم‌های سطوح تاریخی (نوع حامل WIND_LEAVES) هم بر اساس شناسه
+        if (FreeDesignPensAncient.owns(pen.id)) {
+            FreeDesignPensAncient.draw(canvas, pts, pen, color, size, alpha)
             return
         }
         // قلم ثابت: ساعت غیرفعال است و یک لحظهٔ ثابت نمایش داده می‌شود
