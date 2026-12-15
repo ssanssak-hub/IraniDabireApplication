@@ -280,7 +280,8 @@ class WordAdapter(
             var shown = false
             if (HandwritingSettings.autoRenderShownFor(ctx, HandwritingSettings.Place.LIST)) {
                 val sc = RenderScript.forTerm(w.term, w.script)
-                val rw = sc?.let { GlyphRenderEngine.render(ctx, w.term, it, if (it.isAncient) null else holder.term.typeface) }
+                // همیشه با فونت پیش‌فرض اپلیکیشن (typeface = null)، برای همهٔ خط‌ها
+                val rw = sc?.let { GlyphRenderEngine.render(ctx, w.term, it, null) }
                 if (rw != null) {
                     av.set(rw, false)
                     shown = true
