@@ -28,7 +28,19 @@ object SpeechSettings {
         "es" to AppLang.t("اسپانیایی (واکه‌های ساده‌تر)", "Spanish (simpler vowels)")
     )
 
-    class Plan(val text: String, val langTag: String, val farsi: Boolean)
+    /**
+     * [voice]: صدای اختصاصی گوینده با پیشوند موتور (sys:/edge:/piper:/xtts:)؛ خالی = صدای تنظیمات.
+     * [fxId]: افکت اختصاصی؛ null = پیروی از تنظیمات.
+     * [rate]: سرعت مطلق؛ ۰ = سرعت تنظیمات.
+     */
+    class Plan(
+        val text: String,
+        val langTag: String,
+        val farsi: Boolean,
+        val voice: String = "",
+        val fxId: String? = null,
+        val rate: Float = 0f
+    )
 
     /** نوع موتور: موتور گوشی (پیش‌فرض)، Microsoft Edge TTS، Piper یا XTTS (دو تای آخر از راه سرور HTTP). */
     const val BACKEND_SYSTEM = 0

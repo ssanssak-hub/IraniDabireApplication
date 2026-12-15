@@ -263,8 +263,13 @@ class AudioHelper(private val ctx: Context) {
             onResult(false, AppLang.t("برای ساخت صدا، آوانگاری یا ترجمهٔ فارسی لازم است.", "Creating audio needs a transcription or a Persian translation."))
             return
         }
-        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
-        val fx = if (applyEffect) SpeechSettings.fx(ctx) else AudioFxLibrary.none
+        val rate = (if (plan.rate > 0f) plan.rate else SpeechSettings.rate(ctx)).coerceIn(0.2f, 2.5f)
+        val planFx = plan.fxId
+        val fx = when {
+            planFx != null -> { AudioFxLibrary.attach(ctx); AudioFxLibrary.byId(planFx) }
+            applyEffect -> SpeechSettings.fx(ctx)
+            else -> AudioFxLibrary.none
+        }
         if (fx.id != "none" && fx.ff != "anull") {
             renderWithFx(plan, fx, rate, out, -1L) { ok, _, err -> onResult(ok, if (ok) null else err) }
             return
@@ -491,7 +496,8 @@ class AudioHelper(private val ctx: Context) {
 
     /** صدا/زبان را روی موتور اعمال می‌کند؛ در خطا پیام فارسی برمی‌گرداند. */
     private fun applyVoice(t: TextToSpeech, plan: SpeechSettings.Plan): String? {
-        val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
+        val voiceName = if (plan.voice.startsWith("sys:")) plan.voice.removePrefix("sys:")
+        else if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
         if (voiceName.isNotEmpty()) {
             val v = try {
                 t.voices?.firstOrNull { it.name == voiceName }

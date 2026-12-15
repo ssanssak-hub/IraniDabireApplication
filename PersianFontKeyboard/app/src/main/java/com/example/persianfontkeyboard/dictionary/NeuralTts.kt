@@ -68,7 +68,8 @@ object NeuralTts {
 
     /** صدای عصبی Edge برای یک برنامهٔ خواندن: فارسی ← صدای انتخاب‌شده، لاتین ← صدای پیش‌فرض همان زبان. */
     fun edgeVoiceFor(chosenFarsi: String, plan: SpeechSettings.Plan): String =
-        if (plan.farsi) chosenFarsi.ifBlank { EDGE_VOICES[0].first } else when (plan.langTag) {
+        if (plan.voice.startsWith("edge:")) plan.voice.removePrefix("edge:")
+        else if (plan.farsi) chosenFarsi.ifBlank { EDGE_VOICES[0].first } else when (plan.langTag) {
             "de" -> "de-DE-KatjaNeural"
             "it" -> "it-IT-ElsaNeural"
             "es" -> "es-ES-ElviraNeural"
@@ -338,7 +339,7 @@ object NeuralTts {
         val url = SpeechSettings.xttsUrl(ctx)
         if (badUrl(url)) return AppLang.t("نشانی سرور XTTS درست نیست.", "The XTTS server address isn't valid.")
         val lang = SpeechSettings.xttsLang(ctx).ifBlank { plan.langTag }
-        val speaker = SpeechSettings.xttsSpeaker(ctx)
+        val speaker = if (plan.voice.startsWith("xtts:")) plan.voice.removePrefix("xtts:") else SpeechSettings.xttsSpeaker(ctx)
         var res = httpAudio(xttsRequest(url, plan.text, speaker, lang, rate), raw)
         val bareHost = Regex("^https?://[^/]+/?$").matches(url.trim())
         // برخی سرورها مسیر را بدون «/» پایانی می‌خواهند
