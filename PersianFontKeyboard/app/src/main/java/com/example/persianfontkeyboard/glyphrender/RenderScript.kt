@@ -31,13 +31,13 @@ class RenderScript private constructor(
     }
 
     /**
-     * فونتِ درست این خط: دبیره‌های باستانی (و دبیرهٔ ایرانی) با فونت پایهٔ برنامه، لاتین و فارسی/عربی با فونت سیستم
-     * (که برای عربی/فارسی خودش جایگزین مناسب دارد). [override] اگر داده شود (فونت دیکشنری یا فونت پیش‌فرض برنامه) برنده است.
+     * فونت رندر: همیشه فونت پیش‌فرض اپلیکیشن (فونت پایه)، برای همهٔ خط‌ها (دبیره‌های باستانی، دبیرهٔ ایرانی،
+     * لاتین و فارسی/عربی)؛ تا حرف‌های نمایش‌داده‌شده، نوشته‌شده و ترتیب حروف در جدول آموزشی و فرهنگ واژگان
+     * یکسان دیده شوند. [override] اگر داده شود (مثلاً فونتِ اسکن‌شده در بخش‌های اسکن) برنده است.
      */
     fun typeface(ctx: Context, override: Typeface? = null): Typeface {
         if (override != null) return override
-        return if (ancient != null) AncientGlyphs.baseTypeface(ctx.applicationContext) ?: Typeface.DEFAULT
-        else Typeface.DEFAULT
+        return RenderFont.app(ctx)
     }
 
     override fun equals(other: Any?): Boolean = other is RenderScript && other.id == id
