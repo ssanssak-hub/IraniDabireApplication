@@ -28,7 +28,24 @@ object SpeechSettings {
         "es" to AppLang.t("اسپانیایی (واکه‌های ساده‌تر)", "Spanish (simpler vowels)")
     )
 
-    class Plan(val text: String, val langTag: String, val farsi: Boolean)
+    class Plan(
+        val text: String,
+        val langTag: String,
+        val farsi: Boolean,
+        /** صدای اختصاصی با پیشوند موتور (`edge:` / `piper:` / `xtts:` / `sys:`)؛ خالی = صدای تنظیمات. */
+        val voice: String = "",
+        /** افکت اختصاصی؛ null = افکت عمومی، `"none"` = بدون افکت. */
+        val fxId: String? = null,
+        /** سرعت خواندن؛ ۰ یا منفی = سرعتِ تنظیمات موتور گفتار. */
+        val rate: Float = 0f
+    ) {
+        /** نام صدا بعد از پیشوند موتور؛ null اگر این برنامه صدای آن موتور را عوض نکرده باشد. */
+        fun voiceArg(prefix: String): String? =
+            if (voice.startsWith(prefix)) voice.removePrefix(prefix).trim().ifBlank { null } else null
+
+        /** سرعت مؤثر: مقدار اختصاصی اگر داده شده، وگرنه سرعت تنظیمات. */
+        fun rateOr(fallback: Float): Float = if (rate > 0f) rate else fallback
+    }
 
     /** نوع موتور: موتور گوشی (پیش‌فرض)، Microsoft Edge TTS، Piper یا XTTS (دو تای آخر از راه سرور HTTP). */
     const val BACKEND_SYSTEM = 0
@@ -83,10 +100,13 @@ object SpeechSettings {
 
     /** شناسهٔ موتور و صدای فعلی برای کلید کش صدا (تا با عوض‌شدن موتور، صدای قدیمی پخش نشود). */
     fun neuralId(c: Context, plan: Plan): String = when (backend(c)) {
-        BACKEND_EDGE -> "edge:" + NeuralTts.edgeVoiceFor(edgeVoice(c), plan)
-        BACKEND_PIPER -> "piper:" + piperMode(c) + "|" + PiperLocal.cacheId(c) + "|" + piperUrl(c) + "|" + piperVoice(c)
-        BACKEND_XTTS -> "xtts:" + xttsUrl(c) + "|" + xttsSpeaker(c) + "|" + xttsLang(c)
-        else -> "sys"
+        BACKEND_EDGE -> plan.voiceArg("edge:")?.let { "edge:$it" }
+            ?: "edge:" + NeuralTts.edgeVoiceFor(edgeVoice(c), plan)
+        BACKEND_PIPER -> plan.voiceArg("piper:")?.let { "piper:" + piperMode(c) + "|" + it }
+            ?: "piper:" + piperMode(c) + "|" + PiperLocal.cacheId(c) + "|" + piperUrl(c) + "|" + piperVoice(c)
+        BACKEND_XTTS -> plan.voiceArg("xtts:")?.let { "xtts:" + xttsUrl(c) + "|" + it + "|" + xttsLang(c) }
+            ?: "xtts:" + xttsUrl(c) + "|" + xttsSpeaker(c) + "|" + xttsLang(c)
+        else -> plan.voiceArg("sys:")?.let { "sys:$it" } ?: "sys"
     }
 
     fun mode(c: Context): Int = p(c).getInt("mode", MODE_AUTO)

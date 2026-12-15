@@ -176,7 +176,7 @@ class AudioHelper(private val ctx: Context) {
         // پخش تازه، تماس‌های پایان پخش‌های قبلیِ قطع‌شده را بی‌اثر می‌کند
         dropPlaybackCallbacks()
         cancelFx()
-        val fx = SpeechSettings.fx(ctx)
+        val fx = fxFor(plan, force = true)
         if (fx.id != "none" && fx.ff != "anull") {
             speakWithFx(plan, fx, onError, slow, onDone)
             return
@@ -195,7 +195,7 @@ class AudioHelper(private val ctx: Context) {
         slow: Boolean,
         onDone: ((Boolean) -> Unit)?
     ) {
-        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
+        val rate = rateFor(plan).coerceIn(0.2f, 2.5f)
         val token = playToken
         try { tts?.stop() } catch (_: Exception) { }
         val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}")
@@ -236,7 +236,7 @@ class AudioHelper(private val ctx: Context) {
                 onDone?.invoke(false)
                 return@withTts
             }
-            val rate = (SpeechSettings.rate(ctx) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
+            val rate = (rateFor(plan) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
             t.setSpeechRate(rate)
             t.setPitch(SpeechSettings.pitch(ctx))
             val id = "word_${System.nanoTime()}"
@@ -263,8 +263,8 @@ class AudioHelper(private val ctx: Context) {
             onResult(false, AppLang.t("برای ساخت صدا، آوانگاری یا ترجمهٔ فارسی لازم است.", "Creating audio needs a transcription or a Persian translation."))
             return
         }
-        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
-        val fx = if (applyEffect) SpeechSettings.fx(ctx) else AudioFxLibrary.none
+        val rate = rateFor(plan).coerceIn(0.2f, 2.5f)
+        val fx = fxFor(plan, force = applyEffect)
         if (fx.id != "none" && fx.ff != "anull") {
             renderWithFx(plan, fx, rate, out, -1L) { ok, _, err -> onResult(ok, if (ok) null else err) }
             return
@@ -313,10 +313,10 @@ class AudioHelper(private val ctx: Context) {
         slow: Boolean,
         onDone: ((Boolean) -> Unit)?
     ) {
-        val rate = (SpeechSettings.rate(ctx) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
+        val rate = (rateFor(plan) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
         val token = playToken
         try { tts?.stop() } catch (_: Exception) { }
-        val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
+        val voiceName = systemVoiceName(plan)
         val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|$voiceName|${SpeechSettings.engine(ctx)}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}|${fx.id}|${fx.ff}")
         val cached = File(fxDir, "$key.wav")
         if (cached.exists() && cached.length() > 44) {
@@ -489,9 +489,26 @@ class AudioHelper(private val ctx: Context) {
 
     private fun shq(v: String): String = "'" + v.replace("'", "'\\''") + "'"
 
+    private fun rateFor(plan: SpeechSettings.Plan): Float = plan.rateOr(SpeechSettings.rate(ctx))
+
+    /** افکت همین برنامه؛ force یعنی وقتی fxId نیست، افکت عمومی تنظیمات (فقط برای پخش). */
+    private fun fxFor(plan: SpeechSettings.Plan, force: Boolean): AudioFx {
+        val id = plan.fxId
+        if (id != null) {
+            if (id.isBlank() || id == "none") return AudioFxLibrary.none
+            AudioFxLibrary.attach(ctx)
+            return AudioFxLibrary.byId(id)
+        }
+        return if (force) SpeechSettings.fx(ctx) else AudioFxLibrary.none
+    }
+
+    /** نام صدای موتور گوشی: صدای اختصاصی `sys:` اگر باشد، وگرنه صدای تنظیمات. */
+    private fun systemVoiceName(plan: SpeechSettings.Plan): String =
+        plan.voiceArg("sys:") ?: if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
+
     /** صدا/زبان را روی موتور اعمال می‌کند؛ در خطا پیام فارسی برمی‌گرداند. */
     private fun applyVoice(t: TextToSpeech, plan: SpeechSettings.Plan): String? {
-        val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
+        val voiceName = systemVoiceName(plan)
         if (voiceName.isNotEmpty()) {
             val v = try {
                 t.voices?.firstOrNull { it.name == voiceName }
