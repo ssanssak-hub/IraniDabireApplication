@@ -45,7 +45,7 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
          }
      }
  
-@@ -641,6 +642,7 @@
+@@ -641,8 +642,9 @@
              .setPositiveButton(AppLang.t("ثبت", "Save")) { _, _ ->
                  val newO = o.text.toString().trim()
                  val newT = t.text.toString().trim()
