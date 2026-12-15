@@ -1,13 +1,8 @@
 package com.example.persianfontkeyboard.translate
 
-import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiser
-import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserDpdfNetModelConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserGtcrnModelConfig
-import com.k2fsa.sherpa.onnx.OfflineSpeechDenoiserModelConfig
-
 /**
  * پل اتصال «جداسازی گفتار» (دوبلهٔ پیشرفته) به sherpa-onnx.
+ * با بازتاب نوشته شده (نگاه کنید به [Sh]) تا با هر نسخهٔ sherpa-onnx کامپایل شود.
  * مثل SherpaAsrBridge فقط وقتی کتابخانهٔ sherpa همراه بیلد باشد کامپایل می‌شود و برنامه آن را با Class.forName صدا می‌زند.
  */
 object SherpaDenoiseBridge {
@@ -27,25 +22,26 @@ object SherpaDenoiseBridge {
         throw IllegalStateException(last?.message ?: "could not load the separation model", last)
     }
 
-    private fun build(path: String, kind: String, threads: Int): OfflineSpeechDenoiser {
-        val m = OfflineSpeechDenoiserModelConfig(numThreads = threads.coerceIn(1, 4))
+    private fun build(path: String, kind: String, threads: Int): Any {
+        val m = Sh.make("OfflineSpeechDenoiserModelConfig", "numThreads" to threads.coerceIn(1, 4))
         if (kind == "dpdfnet") {
-            m.dpdfnet = OfflineSpeechDenoiserDpdfNetModelConfig(model = path)
+            Sh.set(m, "dpdfnet", Sh.make("OfflineSpeechDenoiserDpdfNetModelConfig", "model" to path))
         } else {
-            m.gtcrn = OfflineSpeechDenoiserGtcrnModelConfig(model = path)
+            Sh.set(m, "gtcrn", Sh.make("OfflineSpeechDenoiserGtcrnModelConfig", "model" to path))
         }
-        return OfflineSpeechDenoiser(config = OfflineSpeechDenoiserConfig(model = m))
+        val cfg = Sh.make("OfflineSpeechDenoiserConfig", "model" to m)
+        return Sh.construct("OfflineSpeechDenoiser", cfg)
     }
 
-    private class Impl(private val d: OfflineSpeechDenoiser) : SpeechDenoiser {
+    private class Impl(private val d: Any) : SpeechDenoiser {
         override fun run(samples: FloatArray, rate: Int): DenoiseOut {
-            val r = d.run(samples, rate)
-            return DenoiseOut(r.samples, r.sampleRate)
+            val r = Sh.call(d, "run", samples, rate)!!
+            return DenoiseOut(Sh.get(r, "samples") as FloatArray, (Sh.get(r, "sampleRate") as Number).toInt())
         }
 
         override fun release() {
             try {
-                d.release()
+                Sh.call(d, "release")
             } catch (_: Throwable) {
             }
         }
