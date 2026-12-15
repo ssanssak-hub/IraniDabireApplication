@@ -34,6 +34,27 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
                      contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
                  } catch (_: Throwable) {
                      false
+@@ -678,7 +680,7 @@
+             result.onSuccess { r ->
+                 toast(
+                     if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+-                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} sign-shape samples.")
++                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه، ${r.confusions} اشتباه حروف.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} sign-shape samples, ${r.confusions} letter confusions.")
+                 )
+             }.onFailure { toast(it.message ?: AppLang.t("بارگذاری انجام نشد.", "Loading failed.")) }
+         }
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt
+@@ -297,7 +297,7 @@
+             result.onSuccess { r ->
+                 toast(
+                     if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+-                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} glyph samples.")
++                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه، ${r.confusions} اشتباه حروف.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} glyph samples, ${r.confusions} letter confusions.")
+                 )
+             }.onFailure { toast(it.message ?: AppLang.t("ادغام انجام نشد.", "The merge wasn't done.")) }
+         }
 diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
 --- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
 +++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
@@ -55,6 +76,25 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
                  SmartTranslateEngine.invalidate()
                  toast(AppLang.t("یاد گرفته شد.", "Learned."))
                  shownSig = ""; pendingSig = ""; pendingCount = 0
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
+@@ -230,6 +230,7 @@
+             val oldE = item.cands.getOrNull(sel[i])?.entry
+             GlyphLearning.learn(this, script, newE.text, item.grid, item.aspect, 2)
+             if (oldE != null) GlyphLearning.unlearn(this, script, oldE.text, item.grid, item.aspect)
++            LearningLog.correction(this, feature.key, script.name)
+             sel[i] = which
+             confirmedSig = ""
+             outcome = null; outcomeKey = ""
+@@ -700,6 +701,7 @@
+         sel[i] = 0
+         GlyphLearning.learn(this, script, entry.text, item.grid, item.aspect, 2)
+         if (oldE != null && oldE.text != entry.text) GlyphLearning.unlearn(this, script, oldE.text, item.grid, item.aspect)
++        LearningLog.correction(this, feature.key, script.name)
+         confirmedSig = ""
+         outcome = null; outcomeKey = ""
+         SmartTranslateEngine.invalidate()
 diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
 --- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
 +++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
