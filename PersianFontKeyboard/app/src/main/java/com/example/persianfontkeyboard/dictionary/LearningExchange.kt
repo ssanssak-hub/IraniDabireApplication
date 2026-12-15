@@ -25,8 +25,9 @@ import com.example.persianfontkeyboard.AppLang
  * هیچ اطلاعات شخصی (نام، حساب، شناسهٔ واژه‌های دیکشنری) در فایل نیست.
  *
  * کلیدهای «confusions» و «progress» افزودنی‌اند و VERSION تغییر نکرده؛ نسخه‌های قدیمی برنامه آن‌ها را نادیده می‌گیرند.
- * نکته: آپلود عمومی از راه Worker انجام می‌شود که در این مخزن نیست؛ تا تأیید اینکه آن کلیدهای ناشناخته را رد نمی‌کند،
- * «confusions» به‌طور پیش‌فرض فقط در فایل‌های محلی نوشته می‌شود، نه در آپلود عمومی (scope).
+ * آپلود عمومی از راه Worker روی Cloudflare انجام می‌شود؛ validateContent در آن کلیدهای ناشناختهٔ سطح بالا را رد نمی‌کند،
+ * پس «confusions» در فایل عمومی هم می‌آید. اما Worker محتوای آن را اعتبارسنجی نمی‌کند؛ اعتبارسنجی هنگام
+ * ورود در خود برنامه انجام می‌شود ([LearningJson]).
  */
 object LearningExchange {
 
@@ -74,11 +75,11 @@ object LearningExchange {
      * با [scope]: فقط ترجمه‌ها و نمونه‌های شکلِ همان دامنه (برای فایل عمومی)؛ اصلاح‌های OCR چون به دامنه وابسته نیستند
      * در فایل عمومی نمی‌آیند. [lang] زبانِ برچسب‌خورده برای فایل است.
      * [includeProgress]: آمار جلسه‌های داشبورد هم در فایل بیاید (فقط برای «ذخیره یادگیری من»؛ با [scope] همیشه نادیده گرفته می‌شود).
-     * [includeConfusions]: ماتریس اشتباه حروف هم بیاید. پیش‌فرض: فقط برای فایل محلی (بدون scope)؛ آپلود عمومی تا تأیید Worker خاموش است.
+     * [includeConfusions]: ماتریس اشتباه حروف هم بیاید (پیش‌فرض روشن؛ Worker آپلود عمومی این کلید را رد نمی‌کند).
      */
     fun buildJson(
         ctx: Context, scope: String? = null, lang: String? = null,
-        includeProgress: Boolean = false, includeConfusions: Boolean = (scope == null)
+        includeProgress: Boolean = false, includeConfusions: Boolean = true
     ): String {
         val tm0 = TranslationMemory.snapshot(ctx)
         val glyphs0 = GlyphLearning.snapshot(ctx)
