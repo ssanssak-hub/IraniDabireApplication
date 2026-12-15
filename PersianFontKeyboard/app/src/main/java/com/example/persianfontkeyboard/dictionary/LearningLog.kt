@@ -23,8 +23,11 @@ object LearningLog {
     private const val MAX_IMPORT_BATCHES = 10
     private const val IMPORT_CAP = 3
 
-    /** دوربین AR هر لحظه متن می‌دهد؛ جلسه‌های یک بخش کمتر از این فاصله ثبت نمی‌شوند. */
-    private const val MIN_GAP_MS = 8_000L
+    /**
+     * «جلسه» یعنی یک رشته فعالیت: دوربین AR هر لحظه متن می‌دهد و در عکس کتیبه هر اصلاح نشانه صفحه را دوباره
+     * می‌سازد؛ پس جلسه‌های یک بخش که کمتر از این مدت از هم فاصله دارند یک جلسه حساب می‌شوند.
+     */
+    private const val MIN_GAP_MS = 90_000L
 
     private val gson = Gson()
     private val lock = Any()
