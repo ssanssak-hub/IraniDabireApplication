@@ -79,6 +79,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
         /** مسیر فایل SRT خودکار که از اعلانِ «زیرنویس آماده شد» به این صفحه داده می‌شود. */
         const val EXTRA_AUTO_SRT = "auto_srt_path"
 
+        /** مسیر یک فیلم روی گوشی (مثلاً ضبط یک شبکه) که هنگام باز شدن استودیو بارگذاری می‌شود. */
+        const val EXTRA_VIDEO_PATH = "studio_video_path"
+
         /** آیا صفحهٔ استودیو همین الان جلوی چشم کاربر است؟ (سرویس برای تصمیم دربارهٔ اعلان پایان کار می‌پرسد) */
         @Volatile var visibleNow = false
     }
@@ -156,7 +159,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
     private val pickSrt = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::importSrt) }
     private val pickAuto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) {
-            r.data?.getStringExtra(AutoSubtitleActivity.RESULT_SRT)?.let(::applyAutoSrt)
+            r.data?.getStringExtra(com.example.persianfontkeyboard.mediatext.MediaToTextActivity.RESULT_SRT)?.let(::applyAutoSrt)
         }
     }
     private val pickMusic = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -481,10 +484,16 @@ class SubtitleBurnActivity : AppCompatActivity() {
         linesCountText.setTextColor(secondaryAttr())
         val r1 = rowOf(c)
         smallButton(r1, AppLang.t("افزودن خط", "Add a line")) { showLineDialog(null) }
-        smallButton(r1, AppLang.t("استخراج خودکار", "Auto-extract")) {
+        smallButton(r1, AppLang.t("استخراج خودکار (تبدیل رسانه به متن)", "Auto-extract (Media → text)")) {
             val vp = videos.getOrNull(previewIndex)?.path
             if (vp == null) toast(AppLang.t("ابتدا یک فیلم انتخاب کن", "First choose a video"))
-            else pickAuto.launch(Intent(this, AutoSubtitleActivity::class.java).putExtra(AutoSubtitleActivity.EXTRA_VIDEO, vp))
+            else pickAuto.launch(
+                // استخراج خودکار به «تبدیل چندرسانه به متن» منتقل و ادغام شد (موتورهای STT یکپارچه + ترجمه)
+                Intent(this, com.example.persianfontkeyboard.mediatext.MediaToTextActivity::class.java)
+                    .putExtra(com.example.persianfontkeyboard.mediatext.MediaToTextActivity.EXTRA_PATH, vp)
+                    .putExtra(com.example.persianfontkeyboard.mediatext.MediaToTextActivity.EXTRA_NAME, java.io.File(vp).name)
+                    .putExtra(com.example.persianfontkeyboard.mediatext.MediaToTextActivity.EXTRA_RETURN_SRT, true)
+            )
         }
         val r2 = rowOf(c)
         smallButton(r2, AppLang.t("ورود SRT", "Import SRT")) { pickSrt.launch(arrayOf("*/*")) }
@@ -1880,6 +1889,18 @@ class SubtitleBurnActivity : AppCompatActivity() {
     /** نتیجهٔ استخراج خودکار که از اعلان آمده (صفحهٔ استخراج برای برگرداندن نتیجه باز نشده بود). */
     private fun handleAutoSrtIntent(i: Intent?) {
         if (i == null) return
+        // فیلمِ فرستاده‌شده از ضبط شبکه یا «تبدیل چندرسانه به متن»
+        i.getStringExtra(EXTRA_VIDEO_PATH)?.let { vp ->
+            i.removeExtra(EXTRA_VIDEO_PATH)
+            val f = java.io.File(vp)
+            if (f.isFile) {
+                try {
+                    loadVideos(listOf(androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)))
+                } catch (_: Exception) {
+                    toast(AppLang.t("فیلم را نتوانستم باز کنم؛ از «انتخاب فیلم» بردارید.", "Couldn't open the video; pick it with “Choose video”."))
+                }
+            }
+        }
         val path = i.getStringExtra(EXTRA_AUTO_SRT) ?: return
         i.removeExtra(EXTRA_AUTO_SRT)
         applyAutoSrt(path)

@@ -78,7 +78,8 @@ object MediaTranscriber {
                 try {
                     val lines = runEngine(ctx, e, code, pcm, maxChars, tag, fn, cancelled)
                     if (cancelled()) throw Cancelled()
-                    if (lines.isNotEmpty()) return Result(lines, tag)
+                    val clean = polish(lines)
+                    if (clean.isNotEmpty()) return Result(clean, tag)
                     lastError = AppLang.t("«$tag» گفتاری نشناخت", "“$tag” didn't recognize any speech")
                 } catch (c: Cancelled) {
                     throw c
@@ -98,6 +99,40 @@ object MediaTranscriber {
         } finally {
             pcm.delete()
         }
+    }
+
+    /**
+     * پاکسازی خروجی موتور (برای زیرنویس‌های بلند و فیلم‌های ضبط‌شده):
+     *  • حذف خط‌های خالی و تکرار پشت‌سرهم یک جملهٔ یکسان (حلقهٔ رایج Whisper در سکوت/موسیقی؛ بیش از ۲ بار)
+     *  • رفع هم‌پوشانی خط‌ها و حداقل مدت نمایش ۰٫۶ ثانیه (تا جایی که به خط بعدی نخورد)
+     */
+    internal fun polish(lines: List<SubtitleLine>): List<SubtitleLine> {
+        val out = ArrayList<SubtitleLine>(lines.size)
+        var repeat = 0
+        var prev = ""
+        for (l in lines.sortedBy { it.startSeconds }) {
+            val t = l.text.trim()
+            if (t.isEmpty() || l.endSeconds <= l.startSeconds) continue
+            val key = t.lowercase().filter { it.isLetterOrDigit() }
+            if (key.isNotEmpty() && key == prev) {
+                repeat++
+                if (repeat >= 2) continue
+            } else {
+                repeat = 0
+                prev = key
+            }
+            out.add(SubtitleLine(t, l.startSeconds, l.endSeconds))
+        }
+        for (i in out.indices) {
+            val cur = out[i]
+            val next = out.getOrNull(i + 1)
+            if (next != null && cur.endSeconds > next.startSeconds) cur.endSeconds = maxOf(cur.startSeconds + 0.2, next.startSeconds)
+            if (cur.endSeconds - cur.startSeconds < 0.6) {
+                val cap = next?.startSeconds ?: Double.MAX_VALUE
+                cur.endSeconds = minOf(cur.startSeconds + 0.6, cap).coerceAtLeast(cur.endSeconds)
+            }
+        }
+        return out
     }
 
     private fun isPersian(e: SpeechPacks.Engine, code: String): Boolean =

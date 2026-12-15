@@ -1095,10 +1095,14 @@ class LiveTranslateController(
         box.addView(button(AppLang.t("⚙ تنظیمات «موتور ترجمه»", "⚙ “Translation engine” settings")) {
             act.startActivity(Intent(act, TranslateEngineActivity::class.java))
         })
+        box.addView(button(AppLang.t("🌐 صفحهٔ کامل تنظیمات ترجمه و دوبله (پیش‌تنظیم‌ها، ضبط، موتورها)", "🌐 Full Translation and dubbing settings page (presets, recording, engines)")) {
+            dialogRef?.dismiss()
+            act.startActivity(Intent(act, TranslateDubSettingsActivity::class.java))
+        })
 
         val scroll = ScrollView(act).apply { addView(box) }
         val dlg = AlertDialog.Builder(act)
-            .setTitle(AppLang.t("🌐 ترجمهٔ زنده", "🌐 Live translation"))
+            .setTitle(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings"))
             .setView(scroll)
             .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
                 val li = spLang.selectedItemPosition

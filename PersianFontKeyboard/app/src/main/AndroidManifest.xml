@@ -906,6 +906,13 @@
                 android:resource="@xml/daily_word_widget_info" />
         </receiver>
 
+        <!-- تنظیمات ترجمه و دوبله (مشترک: پخش زنده فیلم، شبکه‌های ماهواره‌ای، تبدیل چندرسانه به متن) -->
+        <activity
+            android:name=".translate.TranslateDubSettingsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="@string/label_translate_dub_settings_activity" />
+
         <activity
             android:name=".mediatext.MediaToTextActivity"
             android:exported="false"

@@ -98,7 +98,7 @@ object SatRepo {
             f.error?.let { errors.add("${f.title}: $it") }
             for (c in f.channels) if (seen.add(c.url)) all.add(c)
         }
-        val items = SatClassifier.buildItems(all)
+        val items = SatClassifier.buildItems(SatHealth.apply(app, all))
         current = items
         index = items.associateBy { it.key }
         return Loaded(items, errors, skipped, net)
@@ -213,6 +213,7 @@ object SatRepo {
         }
         val base = xtreamBase(a)
         val ext = if (a.output == "ts") "ts" else "m3u8"
+        val epg = base + "/xmltv.php?username=" + Uri.encode(a.user) + "&password=" + Uri.encode(a.pass)
         val headers = xtreamHeaders(a)
         val out = ArrayList<SatChannel>()
         val arr = o.optJSONArray("streams") ?: return out
@@ -227,7 +228,7 @@ object SatRepo {
                 SatChannel(
                     id = SatM3u.idOf(tvg, url), name = SatM3u.cleanName(raw), rawName = raw, url = url,
                     logo = s.optString("stream_icon"), group = catNames[s.opt("category_id")?.toString().orEmpty()].orEmpty(),
-                    tvgId = tvg, height = SatM3u.heightOf(raw), headers = headers
+                    tvgId = tvg, height = SatM3u.heightOf(raw), headers = headers, epgUrl = epg
                 )
             )
         }

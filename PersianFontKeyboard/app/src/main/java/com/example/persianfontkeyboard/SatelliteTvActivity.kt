@@ -153,6 +153,14 @@ class SatelliteTvActivity : AppCompatActivity() {
             setPadding(dp(8), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(Button(this).apply {
+            text = "🌐"
+            textSize = 14f
+            minWidth = 0
+            minimumWidth = 0
+            contentDescription = AppLang.t("تنظیمات ترجمه و دوبله", "Translation and dubbing settings")
+            setOnClickListener { startActivity(Intent(this@SatelliteTvActivity, com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity::class.java)) }
+        })
+        bar.addView(Button(this).apply {
             text = "⟳"
             textSize = 14f
             minWidth = 0
@@ -422,7 +430,57 @@ class SatelliteTvActivity : AppCompatActivity() {
         }
     }
 
+    /** تست سلامت لینک‌های کانال‌های همین فهرست؛ نتیجه برای مرتب‌کردن/پنهان‌کردن مرده‌ها نگه داشته می‌شود. */
+    private fun startHealthCheck() {
+        val items = all
+        if (items.isEmpty()) { toast(AppLang.t("فهرست خالی است", "The list is empty")); return }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("🩺 بررسی سلامت لینک‌ها", "🩺 Check link health"))
+            .setMessage(
+                AppLang.t(
+                    "از هر کانال دو لینک اول با یک درخواست کوچک (چند کیلوبایت) سنجیده می‌شود؛ برای فهرست بزرگ چند دقیقه طول می‌کشد و کمی اینترنت مصرف می‌شود. لینک‌های مرده ته فهرست می‌روند (یا اگر «پنهان‌کردن مرده‌ها» را بزنید دیده نمی‌شوند). لینک‌هایی که ورود یا مجوز لازم دارند «نامشخص» می‌مانند.",
+                    "The first two links of each channel are probed with one tiny request (a few KB); a big list takes a few minutes and uses a little data. Dead links move to the bottom (or are hidden if you choose “Hide dead channels”). Links that need a login stay “unknown”."
+                )
+            )
+            .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ -> runHealthCheck(items) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    @Volatile private var healthCancel = false
+
+    private fun runHealthCheck(items: List<SatItem>) {
+        healthCancel = false
+        progress.visibility = View.VISIBLE
+        val app = applicationContext
+        Thread {
+            val r = try {
+                SatHealth.check(app, items, false, { healthCancel || isFinishing }) { d, t ->
+                    runOnUiThread {
+                        if (!isFinishing) statusText.text = AppLang.t("در حال بررسی لینک‌ها… ${n(d)} از ${n(t)}", "Checking links… ${n(d)} of ${n(t)}")
+                    }
+                }
+            } catch (_: Throwable) { null }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.visibility = View.GONE
+                if (r == null) { toast(AppLang.t("بررسی ناموفق بود", "The check failed")); return@runOnUiThread }
+                toast(
+                    AppLang.t(
+                        "تمام شد: ${n(r.ok)} سالم، ${n(r.dead)} مرده، ${n(r.unknown)} نامشخص",
+                        "Done: ${n(r.ok)} working, ${n(r.dead)} dead, ${n(r.unknown)} unknown"
+                    )
+                )
+                load(false)
+            }
+        }.start()
+    }
+
     private fun open(item: SatItem) {
+        if (SatParental.isLocked(this, item)) {
+            SatParental.unlock(this) { open(item) }
+            return
+        }
         SatSession.queue = adapter.data.map { it.key }
         startActivity(Intent(this, SatelliteTvPlayerActivity::class.java).putExtra(SatelliteTvPlayerActivity.EXTRA_KEY, item.key))
     }
@@ -502,6 +560,11 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("➕ افزودن فهرست شخصی (لینک M3U یا Xtream)", "➕ Add a personal list (M3U link or Xtream)"),
             AppLang.t("📂 وارد کردن فایل M3U از گوشی", "📂 Import an M3U file from the phone"),
             AppLang.t("🎞 کیفیت پیش‌فرض پخش", "🎞 Default playback quality"),
+            AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings"),
+            AppLang.t("🩺 بررسی سلامت لینک‌ها", "🩺 Check link health"),
+            if (SatHealth.hideDead(this)) AppLang.t("👁 نمایش دوبارهٔ کانال‌های مرده", "👁 Show dead channels again")
+            else AppLang.t("🙈 پنهان‌کردن کانال‌های مرده", "🙈 Hide dead channels"),
+            AppLang.t("🔒 قفل والدین (دسته‌های رمزدار)", "🔒 Parental lock (PIN-protected categories)"),
             AppLang.t("ℹ درباره‌ی این بخش", "ℹ About this section")
         )
         AlertDialog.Builder(this)
@@ -512,7 +575,14 @@ class SatelliteTvActivity : AppCompatActivity() {
                     2 -> showAccountEditor(null)
                     3 -> pickM3u.launch(arrayOf("*/*"))
                     4 -> showQualityDialog()
-                    5 -> showNotice(null)
+                    5 -> startActivity(Intent(this, com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity::class.java))
+                    6 -> startHealthCheck()
+                    7 -> {
+                        SatHealth.setHideDead(this, !SatHealth.hideDead(this))
+                        load(false)
+                    }
+                    8 -> SatParental.showSettings(this) { refreshList() }
+                    9 -> showNotice(null)
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

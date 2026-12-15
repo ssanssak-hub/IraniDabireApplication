@@ -36,6 +36,9 @@ import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.MovieStore
+import com.example.persianfontkeyboard.RecordFollowUp
+import com.example.persianfontkeyboard.translate.LiveTranslateSettings
+import com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity
 import com.example.persianfontkeyboard.SrtSubtitleParser
 import com.example.persianfontkeyboard.dictionary.AudioHelper
 import com.example.persianfontkeyboard.dictionary.BaseDictActivity
@@ -72,6 +75,21 @@ class MediaToTextActivity : BaseDictActivity() {
         const val EXTRA_PATH = "media_path"
         const val EXTRA_NAME = "media_name"
         const val EXTRA_TAB_SPEECH = "tab_speech"
+
+        /** از «استودیوی زیرنویس» باز شده: دکمهٔ «استفاده در استودیو» فایل SRT را با [RESULT_SRT] برمی‌گرداند. */
+        const val EXTRA_RETURN_SRT = "return_srt"
+
+        /** همان کلید «استخراج خودکار زیرنویس» پیشین؛ استودیو نتیجه را با همین کلید می‌خواند. */
+        const val RESULT_SRT = "srt_path"
+
+        /** بی‌درنگ تبدیل را شروع کن (مثلاً بعد از ضبط یک شبکه). */
+        const val EXTRA_AUTO_START = "auto_start"
+
+        /** همراه با شروع خودکار، متن را به زبان مقصد تنظیمات ترجمه و دوبله هم ترجمه کن. */
+        const val EXTRA_AUTO_TRANSLATE = "auto_translate"
+
+        /** یکی از `LiveTranslateSettings.REC_*`: بعد از پایان تبدیل، ساخت فیلم با زیرنویس / دوبله پیشنهاد شود. */
+        const val EXTRA_FOLLOW = "follow_mode"
     }
 
     override fun screenTitle(): String = AppLang.t("تبدیل چندرسانه به متن و برعکس + ترجمه", "Media ↔ text + translation")
@@ -96,6 +114,10 @@ class MediaToTextActivity : BaseDictActivity() {
 
     private var awaitingStart = false
     private var awaitSince = 0L
+
+    private var returnSrt = false
+    private var followMode = LiveTranslateSettings.REC_NONE
+    private var followPending = false
 
     private lateinit var paneA: LinearLayout
     private lateinit var paneB: LinearLayout
@@ -197,8 +219,22 @@ class MediaToTextActivity : BaseDictActivity() {
             setMedia(path, intent.getStringExtra(EXTRA_NAME) ?: File(path).name, null, null)
         }
         if (intent.getBooleanExtra(EXTRA_TAB_SPEECH, false)) showTab(true)
+        returnSrt = intent.getBooleanExtra(EXTRA_RETURN_SRT, false)
+        followMode = intent.getIntExtra(EXTRA_FOLLOW, LiveTranslateSettings.REC_NONE)
 
         restoreState()
+        if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && mediaRef != null && !MediaTextState.busy) {
+            if (intent.getBooleanExtra(EXTRA_AUTO_TRANSLATE, false)) {
+                // زبان مقصد همان زبان زیرنویس در «تنظیمات ترجمه و دوبله» است
+                targets = listOf(LiveTranslateSettings.target(this))
+                prefs.edit().putString("targets", targets.joinToString(",")).putBoolean("translate", true).apply()
+                swTranslate.isChecked = true
+                targetBtn.visibility = View.VISIBLE
+                refreshTargets()
+            }
+            followPending = followMode != LiveTranslateSettings.REC_NONE || returnSrt
+            main.post { startConvert() }
+        }
     }
 
     private fun showTab(speech: Boolean) {
@@ -246,6 +282,9 @@ class MediaToTextActivity : BaseDictActivity() {
         paneA.addView(engineInfo, lp(4))
         paneA.addView(button(AppLang.t("⚙ موتور تبدیل صدا به متن (دانلود مدل)", "⚙ Speech-to-text engine (download a model)"), filled = false) {
             startActivity(Intent(this, SttEngineActivity::class.java))
+        }, lp(2))
+        paneA.addView(button(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings"), filled = false) {
+            startActivity(Intent(this, TranslateDubSettingsActivity::class.java))
         }, lp(2))
 
         swClean = SwitchCompat(this).apply {
@@ -309,6 +348,12 @@ class MediaToTextActivity : BaseDictActivity() {
         resultCard.addView(button(AppLang.t("🌐 ترجمه به زبان‌های بیشتر", "🌐 Translate into more languages"), filled = false) { translateMore() }, lp(4))
         resultCard.addView(button(AppLang.t("📋 کپی کردن متن", "📋 Copy the text"), filled = false) { copyText() }, lp(4))
         resultCard.addView(button(AppLang.t("🔊 تبدیل این متن به صدا", "🔊 Turn this text into audio"), filled = false) { textToSpeechFromResult() }, lp(4))
+        // ادغام با «استخراج خودکار زیرنویس» پیشین: زیرنویس را به استودیو بده، یا فیلم را دوبله کن
+        resultCard.addView(button(AppLang.t("✅ استفاده در استودیوی زیرنویس (برگرداندن SRT)", "✅ Use in the subtitle studio (return the SRT)")) { sendToStudioReturn() }.also {
+            it.visibility = if (returnSrt) View.VISIBLE else View.GONE
+        }, lp(10))
+        resultCard.addView(button(AppLang.t("🎬 ساخت فیلم با این زیرنویس در استودیو", "🎬 Make a video with these subtitles in the studio"), filled = false) { openStudioWithResult() }, lp(4))
+        resultCard.addView(button(AppLang.t("🎙 دوبلهٔ این فیلم (ترجمه + موتور گفتار)", "🎙 Dub this video (translation + speech engine)"), filled = false) { dubThisMedia() }, lp(4))
         paneA.addView(resultCard, lp(12))
     }
 
@@ -605,6 +650,10 @@ class MediaToTextActivity : BaseDictActivity() {
         if (id != null && id != transcriptId) {
             progress.progress = 100
             loadResult(id)
+            if (followPending && MediaTextState.finished && !MediaTextState.busy) {
+                followPending = false
+                main.post { offerFollowUp() }
+            }
         }
         if (err != null && (id == null || !MediaTextState.finished)) {
             progress.visibility = View.GONE
@@ -717,6 +766,105 @@ class MediaToTextActivity : BaseDictActivity() {
             // بعد از پایان کار، همین متن با ترجمه‌های تازه دوباره بارگذاری می‌شود
             transcriptId = null
         }
+    }
+
+    // ═════════════════════════════ استودیو و دوبله (ادغام استخراج زیرنویس) ═════════════════════════════
+
+    /** SRT متن فعلی را (اصلی، ترجمه یا دوزبانه) در حافظهٔ موقت می‌نویسد؛ null اگر متنی نیست. */
+    private fun writeSrt(mode: TextMode): File? {
+        val lines = data?.view(if (mode == TextMode.ORIGINAL) null else viewLang).orEmpty()
+        if (lines.isEmpty()) return null
+        val text = TranscriptFormats.render(lines, OutFormat.SRT, mode, true)
+        if (text.isBlank()) return null
+        return try {
+            val dir = File(cacheDir, "media_text_srt").apply { mkdirs() }
+            val base = mediaName.substringBeforeLast('.').filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40).ifEmpty { "subtitle" }
+            File(dir, base + "_" + System.currentTimeMillis() + ".srt").also { it.writeText(text, Charsets.UTF_8) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** پرسش «کدام متن؟» (اصلی / ترجمه / دوزبانه) و سپس [done] با فایل SRT. */
+    private fun chooseSrt(done: (File) -> Unit) {
+        if (data == null || currentLines().isEmpty()) {
+            toast(AppLang.t("هنوز متنی ساخته نشده.", "No text has been made yet."))
+            return
+        }
+        val hasTr = viewLang != null && TranscriptFormats.hasTranslation(currentLines())
+        if (!hasTr) {
+            writeSrt(TextMode.ORIGINAL)?.let(done) ?: toast(AppLang.t("ساخت فایل زیرنویس ناموفق بود.", "Making the subtitle file failed."))
+            return
+        }
+        val modes = listOf(TextMode.TRANSLATED, TextMode.BOTH, TextMode.ORIGINAL)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("کدام زیرنویس؟", "Which subtitle?"))
+            .setItems(arrayOf(
+                AppLang.t("ترجمه", "Translation"),
+                AppLang.t("دوزبانه (ترجمه + متن اصلی)", "Bilingual (translation + original)"),
+                AppLang.t("متن اصلی", "Original text")
+            )) { _, i ->
+                writeSrt(modes[i])?.let(done) ?: toast(AppLang.t("ساخت فایل زیرنویس ناموفق بود.", "Making the subtitle file failed."))
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    /** حالت «از استودیو باز شده»: SRT را به همان صفحه برمی‌گرداند. */
+    private fun sendToStudioReturn() {
+        chooseSrt { f ->
+            if (callingActivity != null) {
+                setResult(RESULT_OK, Intent().putExtra(RESULT_SRT, f.absolutePath))
+                finish()
+            } else {
+                RecordFollowUp.openInStudio(this, mediaRef.orEmpty(), f.absolutePath)
+            }
+        }
+    }
+
+    private fun openStudioWithResult() {
+        val ref = mediaRef
+        if (ref == null || ref.startsWith("content://") || ref.startsWith("saf:") || !File(ref).isFile) {
+            // فایلی که از انتخابگر آمده مسیر مستقیم ندارد؛ فقط زیرنویس به استودیو می‌رود
+            chooseSrt { f -> RecordFollowUp.openInStudio(this, "", f.absolutePath) }
+            toast(AppLang.t("در استودیو خودتان فیلم را انتخاب کنید.", "Choose the video in the studio yourself."))
+            return
+        }
+        chooseSrt { f -> RecordFollowUp.openInStudio(this, ref, f.absolutePath) }
+    }
+
+    private fun dubThisMedia() {
+        val ref = mediaRef
+        if (ref == null || ref.startsWith("content://") || ref.startsWith("saf:") || !File(ref).isFile) {
+            toast(AppLang.t("برای دوبله، فیلم را از «فیلم‌های دانلودشدهٔ پخش زنده» یا یک ضبط انتخاب کنید.", "To dub, pick the video from the live-player downloads or a recording."))
+            return
+        }
+        if (mediaAudio) {
+            toast(AppLang.t("دوبله مخصوص فیلم است.", "Dubbing is for videos."))
+            return
+        }
+        RecordFollowUp.startDub(this, ref, mediaName.substringBeforeLast('.'))
+    }
+
+    /** بعد از پایان تبدیلِ خودکار (مثلاً بعد از ضبط): ساخت فیلم با زیرنویس یا دوبله را پیشنهاد می‌دهد. */
+    private fun offerFollowUp() {
+        if (isFinishing || data == null) return
+        if (returnSrt && followMode == LiveTranslateSettings.REC_NONE) return
+        val ref = mediaRef.orEmpty()
+        val canVideo = ref.isNotEmpty() && !ref.startsWith("content://") && !ref.startsWith("saf:") && File(ref).isFile && !mediaAudio
+        val items = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        items.add(AppLang.t("🎬 ساخت فیلم با زیرنویس در استودیو", "🎬 Make a video with subtitles in the studio"))
+        acts.add { openStudioWithResult() }
+        if (canVideo && (followMode == LiveTranslateSettings.REC_DUB || followMode == LiveTranslateSettings.REC_BOTH)) {
+            items.add(AppLang.t("🎙 دوبله با ترجمهٔ زنده", "🎙 Dub with live translation"))
+            acts.add { dubThisMedia() }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("زیرنویس آماده شد ✓", "Subtitles are ready ✓"))
+            .setItems(items.toTypedArray()) { _, i -> acts[i]() }
+            .setNegativeButton(AppLang.t("بعداً", "Later"), null)
+            .showStyled()
     }
 
     // ═════════════════════════════ پخش موسیقی (همزمان با تبدیل) ═════════════════════════════

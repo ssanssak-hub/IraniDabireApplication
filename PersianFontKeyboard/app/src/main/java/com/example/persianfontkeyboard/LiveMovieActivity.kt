@@ -268,6 +268,7 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
         buildOptionsCard()
         buildActionsCard()
         buildSatelliteCard()
+        buildTranslateDubCard()
         buildDownloadsCard()
     }
 
@@ -410,6 +411,21 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
         )
         bigButton(c, AppLang.t("📡 تماشای آنلاین شبکه‌های ماهواره‌ای", "📡 Watch satellite channels online")) {
             startActivity(Intent(this, SatelliteTvActivity::class.java))
+        }
+    }
+
+    /** «تنظیمات ترجمه و دوبله» (پیش‌تر «ترجمهٔ زنده»): زیر «تماشای آنلاین شبکه‌های ماهواره‌ای». برای همهٔ بخش‌ها مشترک است. */
+    private fun buildTranslateDubCard() {
+        val c = card(AppLang.t("تنظیمات ترجمه و دوبله", "Translation and dubbing settings"))
+        label(
+            c,
+            AppLang.t(
+                "زبان و ظاهر زیرنویس زنده، دوبله، موتورهای گفتار و ترجمه، و کارهای بعد از ضبط؛ مشترک برای پخش زنده فیلم، شبکه‌های ماهواره‌ای و تبدیل چندرسانه به متن. داخل پلیر هم از منوی «🌐 تنظیمات ترجمه و دوبله» در دسترس است.",
+                "Live subtitle language and look, dubbing, speech and translation engines, and what happens after a recording; shared by the live movie player, satellite channels and media-to-text. Also available in the player from the “🌐 Translation and dubbing settings” menu."
+            ), 12f, secondary = true
+        )
+        bigButton(c, AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity::class.java))
         }
     }
 

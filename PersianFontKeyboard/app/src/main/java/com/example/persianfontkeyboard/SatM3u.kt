@@ -25,6 +25,8 @@ data class SatChannel(
     val geoBlocked: Boolean = false,
     val not247: Boolean = false,
     val headers: Map<String, String> = emptyMap(),
+    /** آدرس راهنمای برنامه‌ها (XMLTV) این کانال؛ از سرخط پلی‌لیست یا اشتراک Xtream. خالی = ندارد */
+    val epgUrl: String = "",
     /** شناسهٔ منبع (پلی‌لیست آماده یا اشتراک کاربر) که این کانال از آن آمده */
     val sourceId: String = "",
     /** حدس مبدأ بر پایهٔ منبع (مثلاً پلی‌لیست «فارسی‌زبان» ← ایرانی)؛ فقط وقتی خود کانال نشانهٔ روشنی ندارد */
@@ -138,7 +140,7 @@ object SatM3u {
                 )
             )
         }
-        return SatParseResult(out, skipped, epg)
+        return SatParseResult(if (epg.isNotBlank()) out.map { it.copy(epgUrl = epg) } else out, skipped, epg)
     }
 
     private class Pending {

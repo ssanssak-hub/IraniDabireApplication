@@ -149,6 +149,62 @@ object LiveTranslateSettings {
     fun advMinLeadSec(c: Context): Int = p(c).getInt("adv_min_lead", 120).coerceIn(0, 600)
     fun setAdvMinLeadSec(c: Context, v: Int) = p(c).edit().putInt("adv_min_lead", v.coerceIn(0, 600)).apply()
 
+    // ─────────── ضبط شبکه‌های ماهواره‌ای و کار بعد از ضبط ───────────
+
+    /** بعد از پایان ضبط چه شود: [REC_NONE] فقط ذخیره، [REC_SUBTITLE] ساخت زیرنویس، [REC_DUB] دوبله، [REC_BOTH] هر دو. */
+    const val REC_NONE = 0
+    const val REC_SUBTITLE = 1
+    const val REC_DUB = 2
+    const val REC_BOTH = 3
+
+    fun recordAfter(c: Context): Int = p(c).getInt("record_after", REC_NONE).coerceIn(REC_NONE, REC_BOTH)
+    fun setRecordAfter(c: Context, v: Int) = p(c).edit().putInt("record_after", v.coerceIn(REC_NONE, REC_BOTH)).apply()
+
+    /** هنگام ساخت زیرنویسِ فیلم ضبط‌شده، آن را به زبان مقصد هم ترجمه کن. */
+    fun recordTranslate(c: Context): Boolean = p(c).getBoolean("record_translate", true)
+    fun setRecordTranslate(c: Context, v: Boolean) = p(c).edit().putBoolean("record_translate", v).apply()
+
+    /** ضبط به‌صورت خودکار بعد از این مدت (دقیقه) تمام شود؛ ۰ = تا توقف دستی. */
+    fun recordLimitMin(c: Context): Int = p(c).getInt("record_limit_min", 0).coerceIn(0, 720)
+    fun setRecordLimitMin(c: Context, v: Int) = p(c).edit().putInt("record_limit_min", v.coerceIn(0, 720)).apply()
+
+    // ─────────── پیش‌تنظیم‌های آماده ───────────
+
+    const val PRESET_OFF = "off"
+    const val PRESET_SUBTITLE = "subtitle"
+    const val PRESET_DUB = "dub"
+    const val PRESET_LEARN = "learn"
+
+    /**
+     * یک چیدمان آمادهٔ تنظیمات را یک‌جا اعمال می‌کند (مورد‌های پیشرفتهٔ دیگر دست‌نخورده می‌مانند):
+     *  • [PRESET_OFF] ترجمه و دوبله خاموش
+     *  • [PRESET_SUBTITLE] شنیدن صدا و زیرنویس ترجمه‌شده، بدون دوبله
+     *  • [PRESET_DUB] زیرنویس ترجمه‌شده + دوبلهٔ صوتی با صدای اصلی کم‌صدا
+     *  • [PRESET_LEARN] یادگیری زبان: زیرنویس دوزبانه (اصلی + ترجمه)، بدون دوبله
+     */
+    fun applyPreset(c: Context, id: String) {
+        when (id) {
+            PRESET_OFF -> {
+                setFileEnabled(c, false); setAudioEnabled(c, false); setDubEnabled(c, false); setAdvDub(c, false)
+            }
+            PRESET_SUBTITLE -> {
+                setFileEnabled(c, true); setAudioEnabled(c, true); setDubEnabled(c, false); setAdvDub(c, false)
+                setAnyLanguage(c, false); setStrictLanguage(c, true); setDisplay(c, CaptionMix.SHOW_TRANSLATED)
+            }
+            PRESET_DUB -> {
+                setFileEnabled(c, true); setAudioEnabled(c, true); setDubEnabled(c, true)
+                setAnyLanguage(c, false); setStrictLanguage(c, true); setDisplay(c, CaptionMix.SHOW_TRANSLATED)
+                setOriginalAudio(c, LookAheadMath.ORIG_DUCK); setDubFit(c, true); setAheadEnabled(c, true)
+            }
+            PRESET_LEARN -> {
+                setFileEnabled(c, true); setAudioEnabled(c, true); setDubEnabled(c, false); setAdvDub(c, false)
+                setAnyLanguage(c, false); setStrictLanguage(c, false); setDisplay(c, CaptionMix.SHOW_BILINGUAL)
+            }
+        }
+        // پیش‌تنظیم‌ها وقتی معنی دارند که ترجمهٔ همین بخش در «موتور ترجمه» روشن باشد
+        if (id != PRESET_OFF) TranslateSettings.setPlaceEnabled(c, PLACE, true)
+    }
+
     // ─────────── سرویس تشخیص گفتار سازگار با OpenAI ───────────
 
     fun httpAsrUrl(c: Context): String = p(c).getString("http_asr_url", "") ?: ""

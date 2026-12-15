@@ -1267,7 +1267,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private fun showSubtitleMenu() {
         val items = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
-        items.add(AppLang.t("🌐 ترجمهٔ زنده (زیرنویس و صدای فیلم)", "🌐 Live translation (subtitle and movie audio)")); actions.add { live.showDialog() }
+        items.add(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings")); actions.add { live.showDialog() }
         items.add(AppLang.t("📱 دریافت زیرنویس از گوشی", "📱 Get subtitle from the phone")); actions.add { pickSubtitle.launch(arrayOf("*/*")) }
         items.add(AppLang.t("🔗 دریافت زیرنویس از لینک مستقیم", "🔗 Get subtitle from a direct link")); actions.add { askSubtitleUrl() }
         if (subLines.isNotEmpty()) {
@@ -1540,7 +1540,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         add(AppLang.t("🔊 زبان / مسیر صدا", "🔊 Audio language / track")) { showAudioDialog() }
         add(AppLang.t("🎙 صدای دوبله / صدای افزوده", "🎙 Dub / extra audio")) { dubUi.show() }
         add(AppLang.t("💬 زیرنویس", "💬 Subtitles")) { showSubtitleMenu() }
-        add(AppLang.t("🌐 ترجمهٔ زنده (زیرنویس و صدا)", "🌐 Live translation (subtitle and audio)")) { live.showDialog() }
+        add(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings")) { live.showDialog() }
         add(AppLang.t("📐 اندازهٔ تصویر (${resizeName()})", "📐 Picture size (${resizeName()})")) { cycleResize() }
         add(if (loopOn) AppLang.t("🔁 تکرار فیلم: روشن", "🔁 Repeat movie: on") else AppLang.t("🔁 تکرار فیلم: خاموش", "🔁 Repeat movie: off")) { toggleLoop() }
         add(AppLang.t("⧉ حالت مینی‌پلیر", "⧉ Mini player")) { enterMini(silent = false) }

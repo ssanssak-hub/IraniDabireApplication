@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -55,6 +56,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.persianfontkeyboard.translate.LiveTranslateController
+import com.example.persianfontkeyboard.translate.LiveTranslateSettings
 import java.util.Locale
 
 /**
@@ -83,6 +85,14 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private var authProblem = false
     private var inPip = false
     private var wasPlaying = true
+
+    /** پخش فقط صدا: تصویر خاموش می‌شود (مصرف اینترنت و باتری کمتر) و با رفتن به پس‌زمینه پخش قطع نمی‌شود. */
+    private var audioOnly = false
+
+    /** راهنمای برنامهٔ کانال فعلی (اگر منبع EPG داشته باشد). */
+    private var epgList: List<SatEpg.Prog> = emptyList()
+    private var epgNote: String = ""
+    private var epgKey: String = ""
     private var live: LiveTranslateController? = null
     private var liveStarted = false
 
@@ -98,9 +108,22 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private lateinit var infoView: TextView
     private lateinit var starView: TextView
     private lateinit var playPause: Button
+    private lateinit var recBtn: Button
     private var controlsVisible = true
     private var resizeIdx = 0
     private val resizeModes = intArrayOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL)
+
+    /** نتیجهٔ ضبط: دکمه تازه می‌شود و بعد از پایان، «ساخت زیرنویس / دوبله» پیشنهاد می‌شود. */
+    private val recListener = object : SatRecorder.Listener {
+        override fun onRecorderChanged(state: SatRecorder.State, file: java.io.File?, error: String?) {
+            updateRecButton()
+            if (error != null) toast(error)
+            if (state == SatRecorder.State.IDLE && file != null && !isFinishing) {
+                toast(AppLang.t("ضبط ذخیره شد", "Recording saved"))
+                RecordFollowUp.showDialog(this@SatelliteTvPlayerActivity, file)
+            }
+        }
+    }
 
     private val hideControls = Runnable { setControls(false) }
     private val sleepRunnable = Runnable {
@@ -161,7 +184,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         )
         initPlayer()
         startChannel(item, SatStore.lastVariant(this, item.key))
+        SatRecorder.addListener(recListener)
+        updateRecButton()
         handler.post(tick)
+        handler.post(recTick)
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (cm.isActiveNetworkMetered && SatStore.maxHeight(this) == 0) {
@@ -179,7 +205,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     override fun onStop() {
         wasPlaying = player?.playWhenReady ?: false
         // بستن پنجرهٔ تصویر در تصویر هم onStop را صدا می‌زند؛ آن‌جا باید پخش (و اتصال کانال) تمام شود
-        if (inPip) finish() else player?.pause()
+        if (inPip) finish() else if (!audioOnly) player?.pause()
         super.onStop()
     }
 
@@ -195,6 +221,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        SatRecorder.removeListener(recListener)
         handler.removeCallbacksAndMessages(null)
         try { live?.release() } catch (_: Throwable) {}
         live = null
@@ -325,7 +352,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         row.addView(tb(AppLang.t("⚙ کیفیت", "⚙ Quality")) { showQualityDialog() })
         row.addView(tb(AppLang.t("🔊 صدا", "🔊 Audio")) { showTrackDialog(C.TRACK_TYPE_AUDIO) })
         row.addView(tb(AppLang.t("💬 زیرنویس", "💬 Subtitles")) { showTrackDialog(C.TRACK_TYPE_TEXT) })
-        row.addView(tb(AppLang.t("🌐 ترجمه و دوبله زنده", "🌐 Live translate & dub")) { openLiveTranslate() })
+        recBtn = tb("") { toggleRecord() }
+        row.addView(recBtn)
+        row.addView(tb(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation & dubbing settings")) { openLiveTranslate() })
         row.addView(tb(AppLang.t("⋯ بیشتر", "⋯ More")) { showMore() })
         bottomBar = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -391,7 +420,89 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             parts.add(s)
         }
         if (it.variants.size > 1) parts.add(AppLang.t("لینک ${n(varIdx + 1)} از ${n(it.variants.size)}", "link ${n(varIdx + 1)} of ${n(it.variants.size)}"))
-        infoView.text = parts.joinToString(" • ")
+        if (audioOnly) parts.add(AppLang.t("🎧 فقط صدا", "🎧 audio only"))
+        val base = parts.joinToString(" • ")
+        infoView.text = if (epgNote.isNotBlank() && epgKey == it.key) base + "\n" + epgNote else base
+    }
+
+    // ------------------------------------------------------------------ راهنمای برنامه (EPG)
+
+    private fun epgChannel(item: SatItem): SatChannel? =
+        item.variants.getOrNull(varIdx)?.takeIf { it.epgUrl.isNotBlank() && it.tvgId.isNotBlank() }
+            ?: item.variants.firstOrNull { it.epgUrl.isNotBlank() && it.tvgId.isNotBlank() }
+
+    private fun fmtProg(p: SatEpg.Prog): String {
+        val t = SatEpg.hhmm(p.start) + "–" + SatEpg.hhmm(p.stop)
+        return (if (en()) t else TehranTime.faDigits(t)) + "  " + p.title
+    }
+
+    /** «الان / بعدی» را در پس‌زمینه می‌گیرد و زیر نام کانال نشان می‌دهد. بدون EPG چیزی نشان داده نمی‌شود. */
+    private fun loadEpg(item: SatItem) {
+        epgNote = ""
+        epgList = emptyList()
+        epgKey = item.key
+        val ch = epgChannel(item) ?: return
+        val app = applicationContext
+        Thread {
+            val list = try { SatEpg.programmes(app, ch.epgUrl, ch.tvgId) } catch (_: Throwable) { emptyList() }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || cur?.key != item.key) return@runOnUiThread
+                epgList = list
+                refreshEpgNote()
+            }
+        }.start()
+    }
+
+    private fun refreshEpgNote() {
+        val it = cur ?: return
+        val (now, next) = SatEpg.nowNext(epgList)
+        epgNote = listOfNotNull(
+            now?.let { AppLang.t("الان: ", "Now: ") + fmtProg(it) },
+            next?.let { AppLang.t("بعدی: ", "Next: ") + fmtProg(it) }
+        ).joinToString("\n")
+        epgKey = it.key
+        updateInfo()
+    }
+
+    private fun showGuide() {
+        val it = cur ?: return
+        if (epgChannel(it) == null) {
+            toast(AppLang.t("این کانال راهنمای برنامه (EPG) ندارد؛ فهرست‌هایی که آدرس EPG دارند (مثل اشتراک Xtream یا M3U با url-tvg) پشتیبانی می‌شوند.", "This channel has no program guide (EPG); lists that provide an EPG url (Xtream, or M3U with url-tvg) are supported."))
+            return
+        }
+        if (epgList.isEmpty()) {
+            toast(AppLang.t("راهنما هنوز دریافت نشده یا برنامه‌ای برای این کانال نیست.", "The guide isn't loaded yet or has no programmes for this channel."))
+            return
+        }
+        val now = System.currentTimeMillis()
+        val shown = epgList.filter { p -> p.stop > now }
+        val labels = shown.map { p -> (if (p.start <= now) "▶ " else "") + fmtProg(p) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("📅 راهنمای برنامه: ", "📅 Guide: ") + it.name)
+            .setItems(labels) { _, i ->
+                val p = shown[i]
+                AlertDialog.Builder(this)
+                    .setTitle(p.title)
+                    .setMessage(fmtProg(p) + (if (p.desc.isNotBlank()) "\n\n" + p.desc else ""))
+                    .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                    .showStyled()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ------------------------------------------------------------------ فقط صدا
+
+    private fun toggleAudioOnly() {
+        val p = player ?: return
+        audioOnly = !audioOnly
+        val b = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, audioOnly)
+        p.trackSelectionParameters = b.build()
+        toast(
+            if (audioOnly) AppLang.t("فقط صدا روشن شد: تصویر دریافت نمی‌شود (اینترنت کمتر). پخش با رفتن به پس‌زمینه ادامه می‌یابد.", "Audio only on: no video is downloaded (less data). Playback continues in the background.")
+            else AppLang.t("تصویر دوباره روشن شد", "Video is back on")
+        )
+        updateInfo()
     }
 
     // ------------------------------------------------------------------ پخش
@@ -409,7 +520,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_BUFFERING -> loading.visibility = View.VISIBLE
-                    Player.STATE_READY -> { loading.visibility = View.GONE; hideError(); retries = 0 }
+                    Player.STATE_READY -> {
+                        loading.visibility = View.GONE; hideError(); retries = 0
+                        cur?.variants?.getOrNull(varIdx)?.url?.let { u -> SatHealth.mark(applicationContext, u, SatHealth.OK) }
+                    }
                     else -> {}
                 }
             }
@@ -453,6 +567,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         SatStore.setLastVariant(this, item.key, varIdx)
         live?.onSourceChanged()
         prepareCurrent()
+        loadEpg(item)
     }
 
     private fun buildSource(ch: SatChannel, headers: Map<String, String>, mime: String?): MediaSource {
@@ -578,6 +693,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         while (tries < q.size) {
             j = (j + dir + q.size) % q.size
             val next = SatRepo.find(q[j])
+            // کانال‌های قفل‌شدهٔ والدین هنگام زپینگ رد می‌شوند (بدون رمز باز نمی‌شوند)
+            if (next != null && SatParental.isLocked(this, next)) { tries++; continue }
             if (next != null) {
                 startChannel(next, SatStore.lastVariant(this, next.key))
                 return
@@ -710,6 +827,58 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             .showStyled()
     }
 
+    // ------------------------------------------------------------------ ضبط
+
+    /** هر ثانیه زمان و حجم ضبط را در دکمه تازه می‌کند (فقط وقتی ضبط در جریان است). */
+    private val recTick = object : Runnable {
+        override fun run() {
+            if (SatRecorder.state != SatRecorder.State.IDLE) updateRecButton()
+            // «الان / بعدی» هر نیم‌دقیقه با ساعت تازه می‌شود
+            if (epgList.isNotEmpty() && (System.currentTimeMillis() / 1000) % 30L == 0L) refreshEpgNote()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun updateRecButton() {
+        if (!::recBtn.isInitialized) return
+        val sec = SatRecorder.elapsedSec()
+        recBtn.text = when (SatRecorder.state) {
+            SatRecorder.State.IDLE -> AppLang.t("⏺ ضبط", "⏺ Record")
+            SatRecorder.State.FINISHING -> AppLang.t("⏳ در حال ذخیره…", "⏳ Saving…")
+            SatRecorder.State.RECORDING -> "⏹ " + AppLang.t("توقف ضبط", "Stop") + " " + clock(sec) +
+                " · " + MovieFormat.bytes(SatRecorder.currentSize, AppLang.isPersian)
+        }
+        recBtn.isEnabled = SatRecorder.state != SatRecorder.State.FINISHING
+    }
+
+    private fun clock(sec: Long): String {
+        val h = sec / 3600
+        val m = (sec % 3600) / 60
+        val s = sec % 60
+        val t = if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
+        return if (en()) t else TehranTime.faDigits(t)
+    }
+
+    private fun toggleRecord() {
+        scheduleHide()
+        when (SatRecorder.state) {
+            SatRecorder.State.RECORDING -> SatRecorder.stop()
+            SatRecorder.State.FINISHING -> {}
+            SatRecorder.State.IDLE -> {
+                val item = cur ?: return
+                val ch = item.variants.getOrNull(varIdx) ?: return
+                val headers = SatRepo.headersFor(this, item, ch)
+                val err = SatRecorder.start(this, item.name, ch.url, headers, LiveTranslateSettings.recordLimitMin(this))
+                if (err != null) toast(err)
+                else toast(AppLang.t(
+                    "ضبط شروع شد؛ با بستن این صفحه هم ادامه می‌یابد. برای پایان، «توقف ضبط» را بزنید.",
+                    "Recording started; it continues even if you close this screen. Tap Stop to finish."
+                ))
+                updateRecButton()
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ ترجمه و دوبلهٔ زنده
 
     private fun openLiveTranslate() {
@@ -728,7 +897,11 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("🌙 تایمر خواب", "🌙 Sleep timer"),
             AppLang.t("⧉ تصویر در تصویر (PiP)", "⧉ Picture-in-picture"),
             AppLang.t("🔐 نام کاربری و رمز این کانال", "🔐 Username and password for this channel"),
-            AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link")
+            AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link"),
+            AppLang.t("⚙ صفحهٔ کامل تنظیمات ترجمه و دوبله", "⚙ Full Translation and dubbing settings"),
+            AppLang.t("🎞 ضبط‌های من (زیرنویس / دوبله)", "🎞 My recordings (subtitles / dubbing)"),
+            AppLang.t("📅 راهنمای برنامه (الان و بعدی)", "📅 Program guide (now and next)"),
+            if (audioOnly) AppLang.t("🖼 برگرداندن تصویر", "🖼 Turn video back on") else AppLang.t("🎧 فقط صدا (کم‌مصرف)", "🎧 Audio only (low data)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -745,8 +918,26 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", u))
                         toast(AppLang.t("لینک کپی شد", "Link copied"))
                     }
+                    5 -> startActivity(Intent(this, com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity::class.java))
+                    6 -> showMyRecordings()
+                    7 -> showGuide()
+                    8 -> toggleAudioOnly()
                 }
             }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** فیلم‌های ضبط‌شده (پیشوند rec_) برای ساخت زیرنویس یا دوبله. */
+    private fun showMyRecordings() {
+        val list = try { MovieStore.list(this).filter { it.name.startsWith("rec_") } } catch (_: Exception) { emptyList() }
+        if (list.isEmpty()) {
+            toast(AppLang.t("هنوز چیزی ضبط نکرده‌اید", "You haven't recorded anything yet"))
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ضبط‌های من", "My recordings"))
+            .setItems(list.map { it.nameWithoutExtension }.toTypedArray()) { _, i -> RecordFollowUp.showDialog(this, list[i]) }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .showStyled()
     }
