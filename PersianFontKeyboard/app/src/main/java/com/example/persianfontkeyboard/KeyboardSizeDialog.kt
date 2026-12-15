@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 /**
  * پنجرهٔ «ابعاد کیبورد اپلیکیشن»: اندازه‌های آماده (فشرده / متعادل / بزرگ)، عرض، ارتفاع، اندازهٔ کلید،
  * جای کیبورد (چپ/وسط/راست)، چیدمان خودکار، نوار کنترل، جمع‌شدن خودکار نوار و قفل ابعاد.
+ * همچنین گزینهٔ «نمایش متن ویرایشگر اصلی با فونت گوشی».
  *
  * پنجره بالای صفحه و بدون تیره‌کردن پس‌زمینه باز می‌شود تا کاربر هنگام حرکت دادن اسلایدرها،
  * تغییر کیبورد را زنده ببیند. وقتی قفل روشن است، همهٔ کنترل‌های تغییر ابعاد غیرفعال می‌شوند.
@@ -208,6 +209,21 @@ object KeyboardSizeDialog {
             resync()
         }
 
+        // ---- فونت متن ویرایشگر اصلی ----
+        val phoneFontSwitch = addSwitch(
+            AppLang.t("نمایش متن ویرایشگر اصلی با فونت گوشی", "Show main editor text in the phone's font")
+        ) {
+            s.phoneFontInEditor = it
+            MainEditorFont.refresh(activity)
+        }
+        val phoneFontHint = TextView(activity)
+        phoneFontHint.textSize = 11.5f
+        phoneFontHint.text = AppLang.t(
+            "خاموش: متن با فونت انتخاب‌شدهٔ اپلیکیشن نمایش داده می‌شود. روشن: متن کادر اصلی با فونت پیش‌فرض گوشی نمایش داده می‌شود (خروجی‌ها و کیبورد اپلیکیشن بدون تغییر می‌مانند).",
+            "Off: the text uses the app's selected font. On: the main text box uses the phone's default font (exports and the app keyboard are unchanged)."
+        )
+        col.addView(phoneFontHint)
+
         val tip = TextView(activity)
         tip.textSize = 11.5f
         tip.setPadding(0, dp(10), 0, 0)
@@ -242,6 +258,7 @@ object KeyboardSizeDialog {
             autoSwitch.isChecked = s.autoFit
             barSwitch.isChecked = s.showBar
             collapseSwitch.isChecked = s.autoCollapse
+            phoneFontSwitch.isChecked = s.phoneFontInEditor
             syncing = false
             updateEnabled()
         }
