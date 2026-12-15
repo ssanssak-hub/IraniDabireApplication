@@ -19,7 +19,7 @@ import android.graphics.Color
  *
  * قلم‌های «سطوح تاریخی» ([FreeDesignPensAncient]: میخی، حکاکی، برجسته، گِل، موم، پاپیروس، چرم، قلم‌نی زاویه‌دار و
  * قلم‌موی فشاری) و افزوده‌هایشان ([FreeDesignPensAncientPlus]: قلم نی هوشمند و نسخه‌های سه‌بعدی ثابت و متحرک) هم به همین
- * روش به کاتالوگ می‌آیند و رسم می‌شوند.
+ * روش به کاتالوگ می‌آیند و رسم می‌شوند. قلم‌های «اوستایی هوشمند» ([FreeDesignPensAvestan]، هر حرف یک قلم، شکلشان از فونت برنامه) همچنین.
  */
 object FreeDesignPensNature2D {
 
@@ -54,7 +54,7 @@ object FreeDesignPensNature2D {
         DesignPen("anim_tree_blossom", AppLang.t("متحرک: شاخهٔ شکوفه", "Animated: Blossom branch"), PenKind.TREE_BLOSSOM, 0xFFF48FB1.toInt()),
         DesignPen("anim_tree_autumn", AppLang.t("متحرک: شاخهٔ پاییزی", "Animated: Autumn branch"), PenKind.TREE_AUTUMN, 0xFF6D4C41.toInt()),
         DesignPen("anim_wind_leaves", AppLang.t("متحرک: باد و برگ‌ها", "Animated: Wind and leaves"), PenKind.WIND_LEAVES, 0xFF66BB6A.toInt())
-    ) + FreeDesignPensTrendDock.catalog + FreeDesignPensAncient.pens + FreeDesignPensAncientPlus.pens
+    ) + FreeDesignPensTrendDock.catalog + FreeDesignPensAncient.pens + FreeDesignPensAncientPlus.pens + FreeDesignPensAvestan.pens
 
     /** گام برش رنگ برای رنگین‌کمان/چندرنگی؛ مقدار مثبت یعنی قلم از این نوع است (زنجیرهٔ stampStepِ قلم‌ها). */
     fun stampStep(kind: PenKind, size: Float): Float = when (kind) {
@@ -76,6 +76,11 @@ object FreeDesignPensNature2D {
         // افزوده‌های سطوح تاریخی: قلم نی هوشمند و نسخه‌های سه‌بعدی (ثابت و متحرک)
         if (FreeDesignPensAncientPlus.owns(pen.id)) {
             FreeDesignPensAncientPlus.draw(canvas, pts, pen, color, size, alpha)
+            return
+        }
+        // قلم‌های اوستایی هوشمند (شکل حرف از فونت برنامه)
+        if (FreeDesignPensAvestan.owns(pen.id)) {
+            FreeDesignPensAvestan.draw(canvas, pts, pen, color, size, alpha)
             return
         }
         // قلم‌های سطوح تاریخی (نوع حامل WIND_LEAVES) هم بر اساس شناسه

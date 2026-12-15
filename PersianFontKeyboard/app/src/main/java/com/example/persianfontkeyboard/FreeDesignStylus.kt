@@ -1,14 +1,24 @@
 package com.example.persianfontkeyboard
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.example.persianfontkeyboard.stylus.AirAction
+import com.example.persianfontkeyboard.stylus.AirGesture
 import com.example.persianfontkeyboard.stylus.ButtonAction
 import com.example.persianfontkeyboard.stylus.FingerMode
+import com.example.persianfontkeyboard.stylus.StylusAirActions
 import com.example.persianfontkeyboard.stylus.StylusConfig
 import com.example.persianfontkeyboard.stylus.StylusMath
 import com.example.persianfontkeyboard.stylus.StylusPrefs
@@ -28,8 +38,13 @@ import kotlin.math.abs
  *    همراه ضربه ذخیره می‌شود.
  *  - جهت و شیب هر نقطه در یک حافظهٔ کوتاه‌مدت نگه داشته می‌شود ([tiltAt] و [orientationAt]) تا قلم‌هایی مثل
  *    «قلم نی هوشمند» زاویهٔ نوک را از قلم بگیرند.
- *  - ته قلم (Eraser) و دکمهٔ کنار قلم: پاک‌کن، برگرداندن، قطره‌چکان رنگ.
+ *  - شکل‌های هندسی (خط، مستطیل، بیضی، پیکان، شکل‌های آماده): ضخامت شکل با فشار قلم در حین کشیدن تغییر می‌کند.
+ *  - ته قلم (Eraser) و دکمهٔ کنار قلم: پاک‌کن (در ابزار قلم)، برگرداندن (در همهٔ ابزارها، از جمله متن و شکل)،
+ *    قطره‌چکان رنگ (در ابزار قلم).
  *  - ردّ کف دست (Palm rejection) و (اختیاری) رفتار انگشت؛ حالت بدون تأخیر.
+ *  - نشانگر شناور (Hover): حلقه‌ای که قبل از لمس نشان می‌دهد قلم کجا می‌نشیند.
+ *  - حرکات هوایی S-Pen (کلیک و تکان دادن قلم): برگرداندن، انجام دوباره، بزرگ/کوچک کردن قلم؛ طبق همان
+ *    تنظیمات «سامانه قلم نوری» (نیاز به فایل SDK سامسونگ در app/libs دارد؛ بدون آن هیچ اتفاقی نمی‌افتد).
  *
  * تا وقتی قلم نوری روی صفحه دیده نشود هیچ رویدادی دست‌کاری نمی‌شود؛ پس طراحی با انگشت دقیقاً مثل قبل است.
  * نصب: [attach] از FreeDesignBrushAssets.init در شروع Activity فراخوانی می‌شود.
@@ -126,7 +141,95 @@ object FreeDesignStylus {
         val bridge = Bridge(act, view)
         view.setOnTouchListener(bridge)
         view.setOnHoverListener(bridge)
+        AirHost(act, view).begin()
         attachedTo = WeakReference(view)
+    }
+
+    /** حلقهٔ نشانگر شناور؛ روی ViewOverlay بوم رسم می‌شود پس نیازی به تغییر چیدمان نیست. */
+    private class HoverRing : Drawable() {
+        var x = 0f
+        var y = 0f
+        var radius = 14f
+        var visible = false
+        private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+            color = 0xCC000000.toInt()
+        }
+        private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = 0xEEFFFFFF.toInt()
+        }
+        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xCC000000.toInt()
+        }
+
+        override fun draw(canvas: Canvas) {
+            if (!visible) return
+            canvas.drawCircle(x, y, radius, dark)
+            canvas.drawCircle(x, y, radius, light)
+            canvas.drawCircle(x, y, 2f, dot)
+        }
+
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    /** حرکات هوایی S-Pen سامسونگ: شروع در ادامهٔ Activity و توقف با توقف آن. */
+    private class AirHost(
+        private val act: Activity,
+        private val canvas: FreeDesignCanvasView
+    ) : Application.ActivityLifecycleCallbacks {
+
+        private val air = StylusAirActions(act) { g -> perform(g) }
+
+        fun begin() {
+            act.application.registerActivityLifecycleCallbacks(this)
+        }
+
+        private fun perform(g: AirGesture) {
+            val s = StylusPrefs.load(act)
+            if (!s.airActions || !isEnabled(act)) return
+            val action = when (g) {
+                AirGesture.CLICK -> s.airClick
+                AirGesture.LEFT -> s.airSwipeLeft
+                AirGesture.RIGHT -> s.airSwipeRight
+                AirGesture.UP -> s.airSwipeUp
+                AirGesture.DOWN -> s.airSwipeDown
+            }
+            when (action) {
+                AirAction.UNDO -> canvas.undo()
+                AirAction.REDO -> canvas.redo()
+                AirAction.SIZE_UP -> canvas.penSize = (canvas.penSize * 1.2f).coerceIn(1f, 120f)
+                AirAction.SIZE_DOWN -> canvas.penSize = (canvas.penSize / 1.2f).coerceIn(1f, 120f)
+                AirAction.NEXT_COLOR, AirAction.NONE -> Unit
+            }
+        }
+
+        override fun onActivityResumed(a: Activity) {
+            if (a === act && StylusPrefs.load(act).airActions && isEnabled(act)) air.start()
+        }
+
+        override fun onActivityPaused(a: Activity) {
+            if (a === act) air.stop()
+        }
+
+        override fun onActivityDestroyed(a: Activity) {
+            if (a === act) {
+                air.stop()
+                act.application.unregisterActivityLifecycleCallbacks(this)
+            }
+        }
+
+        override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityStarted(a: Activity) {}
+        override fun onActivityStopped(a: Activity) {}
+        override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) {}
     }
 
     private class Bridge(
@@ -144,6 +247,16 @@ object FreeDesignStylus {
         private var swallow = false
         private var savedPen: DesignPen? = null
 
+        // ضخامت شکل (خط/مستطیل/بیضی/پیکان/شکل آماده) با فشار قلم
+        private var shapeBase = -1f
+        private var shapeAvg = -1f
+
+        private val ring = HoverRing()
+
+        init {
+            canvas.overlay.add(ring)
+        }
+
         private fun refresh() {
             settings = StylusPrefs.load(ctx)
             enabled = isEnabled(ctx)
@@ -155,13 +268,45 @@ object FreeDesignStylus {
             return tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER
         }
 
-        override fun onHover(v: View, e: MotionEvent): Boolean {
-            for (i in 0 until e.pointerCount) {
-                if (isStylus(e, i)) {
-                    stylusSeen = true
-                    lastStylusMs = SystemClock.uptimeMillis()
-                }
+        private fun firstStylus(e: MotionEvent): Int {
+            for (i in 0 until e.pointerCount) if (isStylus(e, i)) return i
+            return -1
+        }
+
+        private fun isShapeTool(): Boolean {
+            val t = canvas.tool
+            return t == FreeDesignCanvasView.Tool.LINE || t == FreeDesignCanvasView.Tool.RECTANGLE ||
+                t == FreeDesignCanvasView.Tool.OVAL || t == FreeDesignCanvasView.Tool.ARROW ||
+                t == FreeDesignCanvasView.Tool.SHAPE
+        }
+
+        private fun showRing(x: Float, y: Float) {
+            ring.x = x
+            ring.y = y
+            ring.radius = (canvas.penSize / 2f).coerceIn(6f, 60f)
+            ring.visible = true
+            ring.setBounds(0, 0, canvas.width, canvas.height)
+            ring.invalidateSelf()
+        }
+
+        private fun hideRing() {
+            if (ring.visible) {
+                ring.visible = false
+                ring.invalidateSelf()
             }
+        }
+
+        override fun onHover(v: View, e: MotionEvent): Boolean {
+            val si = firstStylus(e)
+            if (si < 0) return false
+            stylusSeen = true
+            lastStylusMs = SystemClock.uptimeMillis()
+            if (e.actionMasked == MotionEvent.ACTION_HOVER_ENTER) refresh()
+            if (!enabled || !settings.hoverCursor) {
+                hideRing()
+                return false
+            }
+            if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) hideRing() else showRing(e.getX(si), e.getY(si))
             return false
         }
 
@@ -179,19 +324,24 @@ object FreeDesignStylus {
 
         /** false = این ضربه کاملاً مصرف شد (مثلاً دکمهٔ برگرداندن) و به بوم نمی‌رسد. */
         private fun startStylus(v: View, e: MotionEvent): Boolean {
+            hideRing()
             if (settings.lowLatency && Build.VERSION.SDK_INT >= 21) v.requestUnbufferedDispatch(e)
-            if (canvas.tool != FreeDesignCanvasView.Tool.DRAW) return true
+            val drawTool = canvas.tool == FreeDesignCanvasView.Tool.DRAW
+            if (isShapeTool()) {
+                shapeBase = canvas.penSize
+                shapeAvg = -1f
+            }
             val idx = e.actionIndex
             val eraserEnd = e.getToolType(idx) == MotionEvent.TOOL_TYPE_ERASER && settings.eraserEndEnabled
             val button = (e.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY)) != 0
-            if (eraserEnd) {
+            if (eraserEnd && drawTool) {
                 beginErase(v)
                 return true
             }
             if (button) {
                 when (settings.buttonAction) {
-                    ButtonAction.ERASER -> beginErase(v)
-                    ButtonAction.PICK_COLOR -> {
+                    ButtonAction.ERASER -> if (drawTool) beginErase(v)
+                    ButtonAction.PICK_COLOR -> if (drawTool) {
                         canvas.tool = FreeDesignCanvasView.Tool.EYEDROPPER
                         haptic(v)
                     }
@@ -212,6 +362,12 @@ object FreeDesignStylus {
             if (sp != null) {
                 savedPen = null
                 v.post { canvas.pen = sp }
+            }
+            if (shapeBase > 0f) {
+                val b = shapeBase
+                shapeBase = -1f
+                shapeAvg = -1f
+                v.post { canvas.penSize = b }
             }
         }
 
@@ -267,6 +423,16 @@ object FreeDesignStylus {
                 if (!startStylus(v, e)) {
                     swallow = true
                     return true
+                }
+            }
+
+            // ضخامت شکل با فشار قلم (در حین کشیدن، پیش‌نمایش هم تغییر می‌کند و با رهاکردن همان ثبت می‌شود)
+            if (hasStylus && shapeBase > 0f && (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE)) {
+                val si = firstStylus(e)
+                if (si >= 0) {
+                    val p = mapPressure(e.getPressure(si), e.getAxisValue(MotionEvent.AXIS_TILT, si), settings.cfg)
+                    shapeAvg = if (shapeAvg < 0f) p else shapeAvg * 0.85f + p * 0.15f
+                    canvas.penSize = shapeBase * (0.4f + 1.2f * shapeAvg)
                 }
             }
 
