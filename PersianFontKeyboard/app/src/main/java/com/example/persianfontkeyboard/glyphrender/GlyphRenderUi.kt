@@ -119,7 +119,7 @@ object GlyphRenderUi {
         setStroke(dp(c, 1), ThemeManager.themeColor(c, R.attr.appSecondaryText))
     }
 
-    private fun small(c: Context, text: String, bold: Boolean = false, secondary: Boolean = true) = TextView(c).apply {
+    private fun small(c: Context, text: CharSequence, bold: Boolean = false, secondary: Boolean = true) = TextView(c).apply {
         this.text = text
         textSize = 11.5f
         if (bold) setTypeface(typeface, Typeface.BOLD)
@@ -178,7 +178,10 @@ object GlyphRenderUi {
         big.set(w, false)
         col.addView(big, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 160)))
         val lat = latinOf(g.text, script)
-        col.addView(small(ctx, AppLang.t("حرف: ", "Letter: ") + g.text + (if (lat.isNotBlank() && lat != g.text) "   ·   $lat" else ""), secondary = false))
+        // حرف و معادلش با فونت پیش‌فرض اپلیکیشن؛ فقط برچسب توضیحی با فونت عادی
+        val letterLine = android.text.SpannableStringBuilder(AppLang.t("حرف: ", "Letter: ")).append(RenderFont.style(ctx, g.text))
+        if (lat.isNotBlank() && lat != g.text) letterLine.append("   ·   ").append(RenderFont.style(ctx, lat))
+        col.addView(small(ctx, letterLine, secondary = false))
         if (iso == null) col.addView(small(ctx, AppLang.t("شکل جداافتاده ساخته نشد.", "The isolated shape couldn't be built.")))
         col.addView(android.widget.Button(ctx).apply {
             text = AppLang.t("▶ ترتیب کشیدن (تقریبی)", "▶ Stroke order (approximate)")
@@ -380,9 +383,14 @@ object GlyphRenderUi {
         ctx.startActivity(i)
     }
 
+    /** ناظر متنِ پنل پیشین هر کادر؛ هنگام ساخت دوبارهٔ پنل برداشته می‌شود تا ناظر تکراری نماند. */
+    private val panelWatchers = java.util.WeakHashMap<android.widget.EditText, android.text.TextWatcher>()
+
+    private fun detach(v: View) { (v.parent as? ViewGroup)?.removeView(v) }
+
     /**
      * پنل «رندر خودکار» برای بالای جدول آموزشی: نوشتن متن و دیدن شکل حروفش در خطِ انتخابی.
-     * [onScript] خط جاری را برمی‌گرداند.
+     * کادر متن با فونت پیش‌فرض اپلیکیشن نوشته می‌شود و کیبورد اپلیکیشن و کیبورد گوشی به آن وصل است.
      */
     fun tablePanel(act: AppCompatActivity, initialScript: RenderScript, initialText: String): View {
         var script = initialScript
@@ -392,14 +400,24 @@ object GlyphRenderUi {
             setPadding(dp(act, 10), dp(act, 8), dp(act, 10), dp(act, 8))
         }
         col.addView(small(act, AppLang.t("🔬 رندر خودکار حروف: متنی بنویسید تا شکل حرف‌هایش ساخته شود", "🔬 Auto letter render: type text to build its letter shapes"), bold = true, secondary = false))
-        val box = android.widget.EditText(act).apply {
-            setText(initialText)
+        // کادر پایدار: با عوض‌شدن دبیره دوباره ساخته نمی‌شود، پس کیبوردها همچنان به آن وصل می‌مانند
+        val box = RenderFont.renderBox(act)
+        detach(box)
+        box.apply {
+            if (text.isNullOrEmpty()) setText(initialText)
             setSingleLine(true)
             textSize = 15f
+            typeface = RenderFont.app(act)
             setTextColor(ThemeManager.themeColor(act, R.attr.appText))
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         }
         col.addView(box, LinearLayout.LayoutParams(-1, -2))
+        // انتخاب کیبورد اپلیکیشن / کیبورد گوشی
+        val keyboards = RenderFont.keyboards(act, box)
+        keyboards?.selector()?.let { sel ->
+            detach(sel)
+            col.addView(sel, LinearLayout.LayoutParams(-1, -2))
+        }
         val btn = android.widget.Button(act).apply { isAllCaps = false; textSize = 12f }
         col.addView(btn, LinearLayout.LayoutParams(-1, -2))
         val view = AutoRenderView(act)
@@ -435,17 +453,22 @@ object GlyphRenderUi {
             val w = GlyphRenderEngine.render(act, box.text.toString(), script)
             view.set(w, true)
             view.onLetterClick = { g -> showLetterDialog(act, script, g) }
+            // کیبورد اپلیکیشن روی گروهِ خطِ انتخاب‌شده باز شود
+            keyboards?.preferScript(script.title)
         }
         btn.setOnClickListener {
             val all = RenderScript.all()
             AlertDialog.Builder(act).setTitle(AppLang.t("خط رندر", "Render script"))
                 .setItems(all.map { it.title }.toTypedArray()) { _, i -> script = all[i]; refresh() }.show()
         }
-        box.addTextChangedListener(object : android.text.TextWatcher {
+        panelWatchers.remove(box)?.let { box.removeTextChangedListener(it) }
+        val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) { refresh() }
-        })
+        }
+        panelWatchers[box] = watcher
+        box.addTextChangedListener(watcher)
         refresh()
         return col
     }
@@ -461,7 +484,8 @@ object GlyphRenderUi {
             v.setOnClickListener { g.glyphs.firstOrNull()?.let { gl -> showLetterDialog(act, script, gl) } }
             cell.addView(v, LinearLayout.LayoutParams(dp(act, 56), dp(act, 56)))
             val lat = latinOf(l, script)
-            cell.addView(small(act, if (lat.isNotBlank()) lat else l).apply { gravity = android.view.Gravity.CENTER })
+            // زیرنویس هر حرف با فونت پیش‌فرض اپلیکیشن
+            cell.addView(small(act, RenderFont.style(act, if (lat.isNotBlank()) lat else l)).apply { gravity = android.view.Gravity.CENTER })
             flow.addView(cell)
         }
         AlertDialog.Builder(act).setTitle(AppLang.t("شکل رندرشدهٔ حروف — ", "Rendered letters — ") + script.title)
