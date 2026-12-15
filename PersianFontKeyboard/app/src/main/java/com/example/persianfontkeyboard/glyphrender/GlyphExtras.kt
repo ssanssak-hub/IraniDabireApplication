@@ -560,12 +560,14 @@ object GlyphPractice {
         val v = StrokeAnimView(act)
         col.addView(v, LinearLayout.LayoutParams(-1, dp(act, 220)))
         v.set(r)
+        // نکته: پارامتر تابع هم «text» نام دارد؛ داخل apply باید this.text نوشته شود
+        // وگرنه کاتلین به پارامتر (val) انتساب می‌دهد و بیلد خطای VAL_REASSIGNMENT می‌دهد.
         col.addView(TextView(act).apply {
             textSize = 11.5f
             setTextColor(ThemeManager.themeColor(act, R.attr.appSecondaryText))
-            text = AppLang.t("ترتیب و جهت کشیدن از روی اسکلت شکل حدس زده می‌شود و ترتیب رسمی خوشنویسی نیست.", "The order and direction are guessed from the shape's skeleton; it isn't an official calligraphic order.")
+            this.text = AppLang.t("ترتیب و جهت کشیدن از روی اسکلت شکل حدس زده می‌شود و ترتیب رسمی خوشنویسی نیست.", "The order and direction are guessed from the shape's skeleton; it isn't an official calligraphic order.")
         })
-        col.addView(Button(act).apply { text = AppLang.t("↻ دوباره پخش", "↻ Replay"); isAllCaps = false; setOnClickListener { v.play() } })
+        col.addView(Button(act).apply { this.text = AppLang.t("↻ دوباره پخش", "↻ Replay"); isAllCaps = false; setOnClickListener { v.play() } })
         AlertDialog.Builder(act).setTitle(AppLang.t("ترتیب کشیدن — ", "Stroke order — ") + text).setView(col)
             .setPositiveButton(AppLang.t("بستن", "Close"), null).show()
     }
