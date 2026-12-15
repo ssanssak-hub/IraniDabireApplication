@@ -19,7 +19,7 @@ jobs:
     env:
       # ─────────────────────────────────────────────────────────
       # لیست پوشه‌های اول (هر خط یک نام). اگه اولین پوشه‌ی داخل زیپ
-      # یکی از این‌ها بود، اون پوشه حذف می‌شه و بقیه‌ی محتوا با همون
+      # یکی از این‌ها بود، اون پوشه حذف می‌شه و محتوای داخلش با همون
       # ساختار کنار فایل زیپ آنزیپ می‌شه. اگه نبود، عادی آنزیپ می‌شه.
       # ─────────────────────────────────────────────────────────
       STRIP_FOLDERS: |
@@ -27,6 +27,15 @@ jobs:
         Persian-font-keyboard-main
         IraniDabireApplication-main
         IraniDabireApplication--main
+
+      # ─────────────────────────────────────────────────────────
+      # پوشه‌هایی که اگه داخل زیپ بودن (در هر عمقی) کامل حذف می‌شن:
+      # خود پوشه و همه‌ی فایل‌های داخلش. هر خط یک نام.
+      # .github شامل workflows و scripts هم هست.
+      # ─────────────────────────────────────────────────────────
+      SKIP_FOLDERS: |
+        .github
+        __MACOSX
     steps:
       - uses: actions/checkout@v6
 
@@ -36,10 +45,13 @@ jobs:
           set -uo pipefail
           export LC_ALL=C.UTF-8
 
-          # لیست پوشه‌ها را پاکسازی کن (حذف خط خالی و فاصله‌های اضافه)
-          mapfile -t STRIP_LIST < <(printf '%s\n' "$STRIP_FOLDERS" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sed '/^$/d')
+          clean_list() {
+            printf '%s\n' "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sed '/^$/d'
+          }
+          mapfile -t STRIP_LIST < <(clean_list "$STRIP_FOLDERS")
+          mapfile -t SKIP_LIST  < <(clean_list "$SKIP_FOLDERS")
 
-          in_list() {
+          in_strip_list() {
             local name="${1,,}" item
             for item in "${STRIP_LIST[@]}"; do
               [[ "${item,,}" == "$name" ]] && return 0
@@ -47,44 +59,36 @@ jobs:
             return 1
           }
 
-          # الگوهای حذف هنگام استخراج:
-          # __MACOSX و کل پوشه‌ی .github (شامل workflows و scripts) در ریشه یا داخل زیرپوشه‌ها
-          EXCLUDE_PATTERNS=(
-            '__MACOSX/*'
-            '.github'
-            '.github/*'
-            '*/.github'
-            '*/.github/*'
-          )
-
-          # فایل‌های زیپ (با پشتیبانی از فاصله و حروف فارسی در نام)
           while IFS= read -r -d '' file; do
             dir="$(dirname "$file")"
             echo "━━ Processing: $file"
 
-            # اولین پوشه‌ی سطح اول داخل زیپ (بدون __MACOSX و فایل‌های بدون پوشه)
-            first_dir="$(unzip -Z1 "$file" | grep -v '^__MACOSX/' | grep '/' | head -n1 | cut -d/ -f1)"
-            # اگر اولین ورودی واقعی خودش فایل سطح اول بود، پوشه‌ی اول وجود ندارد
-            first_entry="$(unzip -Z1 "$file" | grep -v '^__MACOSX/' | head -n1)"
-            first_top="${first_entry%%/*}"
-
-            if [[ -n "$first_dir" && "$first_top" == "$first_dir" ]] && in_list "$first_dir"; then
-              echo "   '$first_dir' is in the list → stripping it"
-              tmp="$(mktemp -d)"
-              unzip -q -o "$file" -x "${EXCLUDE_PATTERNS[@]}" -d "$tmp" || { echo "   unzip failed, skipping"; rm -rf "$tmp"; continue; }
-
-              # محتوای پوشه‌ی اول را مستقیم در کنار زیپ بریز (ساختار داخلی حفظ می‌شود)
-              if [[ -d "$tmp/$first_dir" ]]; then
-                cp -a "$tmp/$first_dir/." "$dir/"
-              fi
-              # اگر چیز دیگری هم در سطح اول زیپ بود، همان‌طور که هست آنزیپ شود
-              find "$tmp" -mindepth 1 -maxdepth 1 ! -name "$first_dir" -exec cp -a {} "$dir/" \;
+            tmp="$(mktemp -d)"
+            if ! unzip -q -o "$file" -d "$tmp"; then
+              echo "   unzip failed, skipping"
               rm -rf "$tmp"
-            else
-              echo "   not in list → normal extract"
-              unzip -q -o "$file" -x "${EXCLUDE_PATTERNS[@]}" -d "$dir" || { echo "   unzip failed, skipping"; continue; }
+              continue
             fi
 
+            # حذف پوشه‌های ممنوعه (و همه‌ی فایل‌های داخلشون) در هر عمقی
+            for name in "${SKIP_LIST[@]}"; do
+              find "$tmp" -type d -name "$name" -prune -exec rm -rf {} + 2>/dev/null
+              find "$tmp" -type f -name "$name" -delete 2>/dev/null
+              echo "   filtered out: $name"
+            done
+
+            # هر آیتم سطح اول: اگه پوشه‌ی داخل لیست strip بود محتواش بریزه بیرون، وگرنه همون‌طور که هست
+            while IFS= read -r -d '' item; do
+              base="$(basename "$item")"
+              if [[ -d "$item" ]] && in_strip_list "$base"; then
+                echo "   '$base' is in the list → stripping it"
+                cp -a "$item/." "$dir/"
+              else
+                cp -a "$item" "$dir/"
+              fi
+            done < <(find "$tmp" -mindepth 1 -maxdepth 1 -print0)
+
+            rm -rf "$tmp"
             # فقط بعد از استخراج موفق، زیپ حذف شود
             rm -f -- "$file"
           done < <(find . -path ./.git -prune -o -type f -iname '*.zip' -print0)
