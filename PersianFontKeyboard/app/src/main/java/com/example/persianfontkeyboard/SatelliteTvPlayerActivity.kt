@@ -96,6 +96,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private var live: LiveTranslateController? = null
     private var liveStarted = false
 
+    /** پخش روی Chromecast؛ null اگر Google Play در دسترس نیست. */
+    private var cast: SatCast? = null
+
     private lateinit var playerView: PlayerView
     private lateinit var captionView: TextView
     private lateinit var loading: ProgressBar
@@ -183,6 +186,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             { toast(it) }
         )
         initPlayer()
+        setupCast()
         startChannel(item, SatStore.lastVariant(this, item.key))
         SatRecorder.addListener(recListener)
         updateRecButton()
@@ -199,7 +203,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (wasPlaying) player?.play()
+        if (wasPlaying && cast?.casting != true) player?.play()
     }
 
     override fun onStop() {
@@ -225,6 +229,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         try { live?.release() } catch (_: Throwable) {}
         live = null
+        try { cast?.release() } catch (_: Throwable) {}
+        cast = null
         player?.release()
         player = null
         super.onDestroy()
@@ -354,6 +360,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         row.addView(tb(AppLang.t("💬 زیرنویس", "💬 Subtitles")) { showTrackDialog(C.TRACK_TYPE_TEXT) })
         recBtn = tb("") { toggleRecord() }
         row.addView(recBtn)
+        row.addView(tb(AppLang.t("✂ کلیپ", "✂ Clip")) { clipNow() })
         row.addView(tb(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation & dubbing settings")) { openLiveTranslate() })
         row.addView(tb(AppLang.t("⋯ بیشتر", "⋯ More")) { showMore() })
         bottomBar = HorizontalScrollView(this).apply {
@@ -568,6 +575,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         live?.onSourceChanged()
         prepareCurrent()
         loadEpg(item)
+        cast?.channelChanged()
     }
 
     private fun buildSource(ch: SatChannel, headers: Map<String, String>, mime: String?): MediaSource {
@@ -580,6 +588,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
         val mb = MediaItem.Builder().setUri(ch.url)
         if (mime != null) mb.setMimeType(mime)
+        // ترجمه/دوبلهٔ زنده: پلیر عمداً عقب‌تر از لبهٔ زنده پخش می‌کند تا صدای خوانده‌شده با FFmpeg جدا جلوتر باشد
+        live?.liveEdgeLiveConfiguration()?.let { mb.setLiveConfiguration(it) }
         return DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).createMediaSource(mb.build())
     }
 
@@ -589,11 +599,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         val ch = item.variants[varIdx]
         val headers = SatRepo.headersFor(this, item, ch)
         live?.requestHeaders = headers
+        live?.liveEdgeUrl = if (liveSupported()) ch.url else null
         hideError()
         loading.visibility = View.VISIBLE
         p.setMediaSource(buildSource(ch, headers, formats.getOrNull(attempt)))
         p.prepare()
-        p.playWhenReady = true
+        // وقتی روی تلویزیون پخش می‌شود، گوشی ساکت می‌ماند
+        p.playWhenReady = cast?.casting != true
         updateTitle()
     }
 
@@ -857,6 +869,35 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         val s = sec % 60
         val t = if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
         return if (en()) t else TehranTime.faDigits(t)
+    }
+
+    /** کلیپ لحظه‌ای: آخرین N ثانیه یا N ثانیهٔ بعد، بدون دوباره‌رمزگذاری. */
+    private fun clipNow() {
+        scheduleHide()
+        val item = cur ?: return
+        val ch = item.variants.getOrNull(varIdx) ?: return
+        val headers = SatRepo.headersFor(this, item, ch)
+        SatClip.showDialog(this, item.name, ch.url, headers, 6.0, { f ->
+            toast(AppLang.t("کلیپ ذخیره شد", "Clip saved"))
+            if (!isFinishing) RecordFollowUp.showDialog(this, f)
+        }, { toast(it) })
+    }
+
+    /** دکمهٔ Chromecast در نوار بالا. */
+    private fun setupCast() {
+        val c = SatCast(this, { player }, {
+            val it0 = cur
+            val ch = it0?.variants?.getOrNull(varIdx)
+            if (it0 == null || ch == null) null else Triple(ch.url, it0.name, it0.logo)
+        }) { on ->
+            if (on) toast(AppLang.t(
+                "روی تلویزیون پخش می‌شود. اگر کانال هدر ویژه یا رمز می‌خواهد، گیرنده نمی‌تواند آن را باز کند. ترجمه و دوبلهٔ زنده فقط روی گوشی کار می‌کند.",
+                "Now casting. Channels that need special headers or a password may not open on the receiver. Live translation and dubbing work on the phone only."
+            ))
+        }
+        cast = c
+        val b = c.button() ?: return
+        topBar.addView(b, topBar.childCount - 1, LinearLayout.LayoutParams(dp(40), dp(40)))
     }
 
     private fun toggleRecord() {

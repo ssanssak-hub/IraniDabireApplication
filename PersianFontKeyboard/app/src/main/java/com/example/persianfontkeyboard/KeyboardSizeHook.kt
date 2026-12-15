@@ -13,7 +13,6 @@ import java.util.WeakHashMap
  * مثل بقیهٔ هوک‌های برنامه (PhysicalInputHook، OnboardingTour) یک‌بار از [StudioApp] نصب می‌شود و
  * هر وقت [MainActivity] شروع شود، [KeyboardSizeController] را به پنل کیبوردش وصل می‌کند. با چرخش صفحه،
  * Activity دوباره ساخته می‌شود و کنترلر روی layout عمودی یا افقی تازه وصل می‌شود.
- * گزینهٔ «فونت گوشی در ویرایشگر اصلی» ([MainEditorFont]) هم از همین‌جا وصل می‌شود.
  */
 object KeyboardSizeHook {
 
@@ -24,7 +23,6 @@ object KeyboardSizeHook {
 
             override fun onActivityStarted(activity: Activity) {
                 if (activity !is MainActivity) return
-                MainEditorFont.attach(activity)
                 val existing = controllers[activity]
                 if (existing != null) {
                     existing.refresh()
@@ -38,7 +36,6 @@ object KeyboardSizeHook {
             }
 
             override fun onActivityDestroyed(activity: Activity) {
-                if (activity is MainActivity) MainEditorFont.detach(activity)
                 // مقدار نقشه به Activity اشاره می‌کند؛ باید برداشته شود تا نشتی حافظه نشود
                 controllers.remove(activity)?.detach()
             }

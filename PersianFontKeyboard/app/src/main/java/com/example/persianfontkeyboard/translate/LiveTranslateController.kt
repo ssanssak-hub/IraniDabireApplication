@@ -26,6 +26,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -102,6 +103,12 @@ class LiveTranslateController(
      */
     @Volatile var requestHeaders: Map<String, String>? = null
 
+    /**
+     * نشانی کانال زندهٔ HLS فعلی. پلیر کانال‌ها پیش از پخش مقدار می‌دهد (و برای غیر HLS null می‌گذارد).
+     * با این نشانی، «تأخیر عمدی + FFmpeg جدا» ([LiveEdgeSession]) می‌تواند صدا را از لبهٔ زنده بخواند.
+     */
+    @Volatile var liveEdgeUrl: String? = null
+
     // ── پردازش جلوتر از پخش ──
     private val dubLatency = LatencyTracker()
     private var feeder: LookAheadAudioFeeder? = null
@@ -116,6 +123,20 @@ class LiveTranslateController(
     private var lastTickPos = -1.0
     private var lastPreferredLang: String? = null
     @Volatile private var playheadForFeeder = 0.0
+
+    // ── تأخیر عمدی + FFmpeg جدا (کانال‌های زندهٔ HLS) ──
+    private val edge = LiveEdgeSession(app, player, engineSink()).also { s ->
+        s.onRunning = { onEdgeRunning() }
+        s.onFailed = { why -> onEdgeFailed(why) }
+    }
+
+    /** موتور هنوز ساخته نشده ممکن است؛ این پل همیشه به موتور فعلی می‌رسد. */
+    private fun engineSink(): LookAheadAudioFeeder.Sink = object : LookAheadAudioFeeder.Sink {
+        override fun aheadReset() { engine?.aheadReset() }
+        override fun aheadFlush(epoch: Int, baseSec: Double) { engine?.aheadFlush(epoch, baseSec) }
+        override fun aheadPcm(epoch: Int, startSample: Long, pcm: ShortArray) { engine?.aheadPcm(epoch, startSample, pcm) }
+        override fun queuedSeconds(): Double = engine?.queuedSeconds() ?: 0.0
+    }
 
     // ── ذخیرهٔ تدریجی و محدودیت شبکه/باتری ──
     private val partialPlan = PartialCachePlan()
@@ -144,6 +165,12 @@ class LiveTranslateController(
     private fun dubCap() = if (advOn()) 200 else 40
     private fun aheadWanted() = placeOn() && LiveTranslateSettings.aheadEnabled(app) && (audioOn() || fileOn() || dubOn())
 
+    /** کانال زندهٔ HLS با تأخیر عمدی و FFmpeg جدا پردازش شود؟ */
+    private fun edgeWanted() = audioOn() && LiveTranslateSettings.liveEdgeEnabled(app) && !liveEdgeUrl.isNullOrBlank()
+
+    /** بافر اولیه (نگه‌داشتن پلیر تا آماده‌شدن زیرنویس/دوبله) لازم است؟ */
+    private fun holdWanted() = aheadWanted() || edge.active
+
     private fun mediaUri(): Uri? = try {
         player()?.currentMediaItem?.localConfiguration?.uri
     } catch (_: Throwable) {
@@ -159,6 +186,46 @@ class LiveTranslateController(
         var base = LookAheadMath.leadSeconds(sum, dubOn(), maxLead)
         if (advOn()) base = max(base, LiveTranslateSettings.advMinLeadSec(app).toDouble())
         return if (powerRestricted) min(base, 12.0) else base
+    }
+
+    /** p95 تأخیر کل پردازش (تشخیص + ترجمه + ساخت صدای دوبله)؛ null تا وقتی اندازه‌ای نیست. */
+    private fun combinedP95(): Double? {
+        val a = engine?.latency?.p95()
+        val d = if (dubOn()) dubLatency.p95() else null
+        return if (a == null && d == null) null else (a ?: 0.0) + (d ?: 0.0)
+    }
+
+    /**
+     * تنظیم تأخیر عمدی برای ساختن MediaItem کانال زنده (پیش از `prepare`)؛ null یعنی «FFmpeg جدا» لازم نیست
+     * و پلیر مثل همیشه نزدیک لبهٔ زنده پخش کند.
+     */
+    fun liveEdgeLiveConfiguration(): MediaItem.LiveConfiguration? {
+        if (!edgeWanted()) return null
+        return LiveEdgeSession.liveConfiguration(edge.configuredDelaySec(dubOn(), combinedP95()))
+    }
+
+    /** نخستین بار که صدای FFmpeg جدا جاری شد: پلیر تا آماده‌شدن چند ثانیه زیرنویس/دوبله نگه داشته می‌شود. */
+    private fun onEdgeRunning() {
+        beginHold(seek = false)
+    }
+
+    /** «FFmpeg جدا» کار نکرد (بدون FFmpeg، لینک نامناسب، قطع شدن…): به روش هم‌زمان با پخش برمی‌گردیم. */
+    private fun onEdgeFailed(why: String) {
+        endHold(true)
+        edge.goLive()
+        val e = engine
+        val cfg = e?.configured
+        if (e != null && cfg != null && audioOn()) {
+            e.clearTrack()
+            if (e.start(tap, cfg, false) == null) {
+                toast(
+                    AppLang.t(
+                        "خواندن جدای صدا ممکن نشد ($why)؛ با روش هم‌زمان با پخش ادامه می‌دهیم (زیرنویس چند ثانیه دیرتر می‌رسد).",
+                        "Separate audio reading isn't possible ($why); continuing in sync with playback (subtitles arrive a few seconds late)."
+                    )
+                )
+            }
+        }
     }
 
     /** هر ۱۵ ثانیه یک‌بار وضعیت شبکه و باتری را می‌سنجد. */
@@ -212,10 +279,14 @@ class LiveTranslateController(
         partialPlan.reset()
         dubber?.reset()
         adv.stop()
+        edge.stop(false, tap)
     }
 
     /** از ضرباهنگ ۲۰۰ میلی‌ثانیه‌ای پلیر. */
-    fun onTick(posSec: Double) {
+    fun onTick(playerPosSec: Double) {
+        if (edge.state != LiveEdgeSession.State.IDLE) edge.tick(dubOn(), combinedP95())
+        // در حالت «FFmpeg جدا» محور زمان، ساعت مشترکِ برچسب‌های FFmpeg است نه موقعیت پلیر
+        val posSec = if (edge.active) edge.position() else playerPosSec
         val t = posSec - subtitleDelaySec()
         translator.setPlayPosition(t)
         engine?.playheadSec = posSec
@@ -248,7 +319,8 @@ class LiveTranslateController(
     }
 
     /** زیرنویسِ ساخته‌شده از صدای فیلم در لحظهٔ [posSec]، یا نشانهٔ «در حال آماده‌سازی»، یا null. */
-    fun liveCaptionAt(posSec: Double): CharSequence? {
+    fun liveCaptionAt(playerPosSec: Double): CharSequence? {
+        val posSec = if (edge.active) edge.position() else playerPosSec
         val e = engine
         if (e != null && audioOn()) {
             val src = e.sourceLang.takeIf { it.isNotBlank() && it != TranslateLangs.AUTO }
@@ -274,6 +346,7 @@ class LiveTranslateController(
 
     fun release() {
         try {
+            edge.stop(false, tap)
             tap.listener = null
             feeder?.stop()
             engine?.stop()
@@ -510,11 +583,19 @@ class LiveTranslateController(
         lastSavedCovered = 0.0
         partialPlan.reset()
         val uri = mediaUri()
-        val ahead = LiveTranslateSettings.aheadEnabled(app) && uri != null && canDecodeAhead(uri)
-        val err = e.start(if (ahead) null else tap, cfg, ahead)
+        val edgeMode = edgeWanted() && uri != null
+        val ahead = !edgeMode && LiveTranslateSettings.aheadEnabled(app) && uri != null && canDecodeAhead(uri)
+        val err = e.start(if (ahead || edgeMode) null else tap, cfg, ahead || edgeMode)
         if (err != null) {
             if (!silent) toast(err)
             return false
+        }
+        if (edgeMode) {
+            // کانال زندهٔ HLS: پلیر عقب‌تر از لبهٔ زنده پخش می‌شود و یک FFmpeg جدا صدا را از لبهٔ زنده می‌خواند
+            aheadActive = false
+            e.resetProgress(0.0)
+            edge.arm(liveEdgeUrl ?: "", requestHeaders, tap)
+            return true
         }
         if (ahead) {
             val pos = (player()?.currentPosition ?: 0L) / 1000.0
@@ -548,6 +629,7 @@ class LiveTranslateController(
     }
 
     private fun stopAudio() {
+        edge.stop(!edgeWanted(), tap)
         tap.listener = null
         feeder?.stop()
         engine?.stop()
@@ -642,11 +724,13 @@ class LiveTranslateController(
     // ─────────── بافر اولیه پیش از پخش ───────────
 
     private fun beginHold(seek: Boolean) {
-        if (!aheadWanted()) return
+        if (!holdWanted()) return
         val p = player() ?: return
-        val full = LookAheadMath.prerollSeconds(dubOn(), LiveTranslateSettings.prerollMode(app))
-        holdTarget = if (seek) max(10.0, full / 3.0) else full
-        holdStartPos = p.currentPosition / 1000.0
+        val edgeMode = edge.active
+        val full = if (edgeMode) edgePreroll() else LookAheadMath.prerollSeconds(dubOn(), LiveTranslateSettings.prerollMode(app))
+        holdTarget = if (seek && !edgeMode) max(10.0, full / 3.0) else full
+        // در حالت FFmpeg جدا، «موقعیت» همان ساعت مشترک است نه موقعیت پلیر
+        holdStartPos = if (edgeMode) edge.position() else p.currentPosition / 1000.0
         holdSinceWall = System.currentTimeMillis()
         if (!holding) {
             holdResume = if (seek) p.playWhenReady else true
@@ -659,6 +743,13 @@ class LiveTranslateController(
             )
         }
         p.playWhenReady = false
+    }
+
+    /** چند ثانیه زیرنویس/دوبله پیش از شروعِ پخش آماده شود: زیرنویس ۱۰ تا ۱۵ ثانیه، دوبله حدود ۳۰ ثانیه (حداکثر نصفِ تأخیرِ پلیر). */
+    private fun edgePreroll(): Double {
+        val delay = edge.currentDelaySec() ?: 30.0
+        val want = if (dubOn()) 30.0 else 12.0
+        return min(want, max(6.0, delay * 0.5))
     }
 
     private fun endHold(resume: Boolean) {
@@ -675,7 +766,7 @@ class LiveTranslateController(
             holding = false
             return
         }
-        if (!aheadWanted()) {
+        if (!holdWanted()) {
             endHold(true)
             return
         }
@@ -686,7 +777,7 @@ class LiveTranslateController(
         }
         val waited = (System.currentTimeMillis() - holdSinceWall) / 1000.0
         val veryLong = LiveTranslateSettings.prerollMode(app) == LookAheadMath.PREROLL_VERY_LONG
-        val maxWait = if (veryLong) (if (dubOn()) 300.0 else 90.0) else if (dubOn()) 90.0 else 45.0
+        val maxWait = if (edge.active) 40.0 else if (veryLong) (if (dubOn()) 300.0 else 90.0) else if (dubOn()) 90.0 else 45.0
         val e = engine
         val engineFailed = e != null && audioOn() && !cachedFull && e.lastError != null && !e.running
         if (readiness(holdStartPos, holdTarget) >= 1.0 || waited >= maxWait || engineFailed) endHold(true)
@@ -702,7 +793,7 @@ class LiveTranslateController(
     private fun readiness(startPos: Double, target: Double): Double {
         var r = 1.0
         val e = engine
-        if (e != null && audioOn() && !cachedFull && aheadActive) {
+        if (e != null && audioOn() && !cachedFull && (aheadActive || edge.active)) {
             val f = feeder
             val done = f != null && f.finished && e.queuedSeconds() <= 0.01
             if (!done) {
@@ -826,9 +917,10 @@ class LiveTranslateController(
                     if (powerRestricted) {
                         parts.add(AppLang.t("به‌دلیل شبکه/باتری، فاصلهٔ پیش‌پردازش کم شده است.", "Look-ahead distance is reduced because of network/battery."))
                     }
-                } else if (LiveTranslateSettings.aheadEnabled(app)) {
+                } else if (LiveTranslateSettings.aheadEnabled(app) && !edgeWanted()) {
                     parts.add(AppLang.t("پیش‌پردازش برای این منبع ممکن نیست؛ هم‌زمان با پخش.", "Look-ahead isn't possible for this source; running in sync with playback."))
                 }
+                edge.statusText().takeIf { it.isNotBlank() }?.let { parts.add(it) }
             }
         }
         dubber?.takeIf { dubOn() }?.let {
@@ -1007,6 +1099,21 @@ class LiveTranslateController(
         box.addView(swWifi)
         val swBattery = switch(AppLang.t("با باتری کم (۱۵٪ و کم‌تر) فاصلهٔ پیش‌پردازش را کم کن", "Shorten look-ahead on low battery (15% or less)"), LiveTranslateSettings.aheadBatteryPause(app))
         box.addView(swBattery)
+        // ── کانال زنده: تأخیر عمدی و هم‌ترازی (فقط وقتی کانال HLS زنده است) ──
+        var swEdge: SwitchCompat? = null
+        var spEdgeDelay: Spinner? = null
+        var spEdgeSync: Spinner? = null
+        if (!liveEdgeUrl.isNullOrBlank()) {
+            box.addView(label(AppLang.t("📡 کانال زنده: تأخیر عمدی + FFmpeg جدا", "📡 Live channel: deliberate delay + separate FFmpeg"), bold = true))
+            swEdge = switch(AppLang.t("پلیر را عقب‌تر ببر و صدا را با FFmpeg جدا بخوان", "Delay the player and read the audio with a separate FFmpeg"), LiveTranslateSettings.liveEdgeEnabled(app))
+            box.addView(swEdge)
+            box.addView(label(AppLang.t("تأخیر پلیر از پخش زنده", "Player delay behind live"), bold = true, top = 8))
+            spEdgeDelay = spinner(LiveEdgeUi.delayLabels(), LiveEdgeUi.delayIndex(LiveTranslateSettings.liveEdgeDelaySec(app)))
+            box.addView(spEdgeDelay)
+            box.addView(label(AppLang.t("جابه‌جایی دستی زیرنویس/دوبله", "Manual subtitle/dubbing shift"), bold = true, top = 8))
+            spEdgeSync = spinner(LiveEdgeUi.syncLabels(), LiveEdgeUi.syncIndex(LiveTranslateSettings.liveEdgeSyncMs(app)))
+            box.addView(spEdgeSync)
+        }
         val swHall = switch(AppLang.t("حذف متن‌های ساختگی Whisper در سکوت یا موسیقی", "Drop Whisper's made-up text during silence or music"), LiveTranslateSettings.hallucinationFilter(app))
         box.addView(swHall)
         val cacheSizes = listOf(100, 300, 1000, 3000)
@@ -1125,6 +1232,9 @@ class LiveTranslateController(
                 LiveTranslateSettings.setAheadWifiOnly(app, swWifi.isChecked)
                 LiveTranslateSettings.setAheadBatteryPause(app, swBattery.isChecked)
                 LiveTranslateSettings.setHallucinationFilter(app, swHall.isChecked)
+                swEdge?.let { LiveTranslateSettings.setLiveEdgeEnabled(app, it.isChecked) }
+                spEdgeDelay?.let { LiveTranslateSettings.setLiveEdgeDelaySec(app, LiveEdgeUi.delayValues()[it.selectedItemPosition.coerceIn(0, LiveEdgeUi.delayValues().size - 1)]) }
+                spEdgeSync?.let { LiveTranslateSettings.setLiveEdgeSyncMs(app, LiveEdgeUi.syncChoicesMs[it.selectedItemPosition.coerceIn(0, LiveEdgeUi.syncChoicesMs.size - 1)]) }
                 LiveTranslateSettings.setCacheMaxMb(app, cacheSizes[spCache.selectedItemPosition.coerceIn(0, cacheSizes.size - 1)])
                 LiveTranslateSettings.setFileFrom(app, sources[spFrom.selectedItemPosition.coerceIn(0, sources.size - 1)])
                 LiveTranslateSettings.setSpeechLang(app, speechLangs[spSpeech.selectedItemPosition.coerceIn(0, speechLangs.size - 1)])
@@ -1261,7 +1371,7 @@ class LiveTranslateController(
             toast(AppLang.t("دوبله فقط با یک زبان مقصد مشخص کار می‌کند؛ برای «هر زبانی» غیرفعال است.", "Dubbing needs a specific target language; it's inactive for “any language”."))
         }
         if (!dubOn()) dubber?.stop()
-        if (!aheadWanted()) endHold(true)
+        if (!holdWanted()) endHold(true)
     }
 
     // ─────────── ذخیره، استفاده و اشتراک زیرنویس ───────────

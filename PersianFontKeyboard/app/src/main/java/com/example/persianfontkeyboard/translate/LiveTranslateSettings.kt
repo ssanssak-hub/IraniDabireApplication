@@ -119,6 +119,28 @@ object LiveTranslateSettings {
     fun aheadBatteryPause(c: Context): Boolean = p(c).getBoolean("ahead_battery", true)
     fun setAheadBatteryPause(c: Context, v: Boolean) = p(c).edit().putBoolean("ahead_battery", v).apply()
 
+    // ── کانال‌های زندهٔ HLS: تأخیر عمدیِ پلیر + FFmpeg جدا ──
+
+    /** پلیر عمداً عقب‌تر از لبهٔ زنده پخش کند و صدا را یک FFmpeg جدا از لبهٔ زنده بخواند. */
+    fun liveEdgeEnabled(c: Context): Boolean = p(c).getBoolean("live_edge", true)
+    fun setLiveEdgeEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("live_edge", v).apply()
+
+    /** تأخیر پلیر از لبهٔ زنده به ثانیه؛ ۰ یعنی خودکار ([LiveEdgeDelay]). */
+    fun liveEdgeDelaySec(c: Context): Int = p(c).getInt("live_edge_delay", LiveEdgeDelay.AUTO).coerceIn(0, 120)
+    fun setLiveEdgeDelaySec(c: Context, v: Int) = p(c).edit().putInt("live_edge_delay", v.coerceIn(0, 120)).apply()
+
+    /** کیفیت دریافت صدای FFmpeg جدا ([LiveEdgeQuality]). */
+    fun liveEdgeQuality(c: Context): Int = p(c).getInt("live_edge_quality", LiveEdgeQuality.AUTO).coerceIn(0, LiveEdgeQuality.MAX_MODE)
+    fun setLiveEdgeQuality(c: Context, v: Int) = p(c).edit().putInt("live_edge_quality", v.coerceIn(0, LiveEdgeQuality.MAX_MODE)).apply()
+
+    /** هم‌ترازکردنِ خودکار زمانِ زیرنویس با مقایسهٔ صدای پلیر و صدای FFmpeg. */
+    fun liveEdgeAutoSync(c: Context): Boolean = p(c).getBoolean("live_edge_autosync", true)
+    fun setLiveEdgeAutoSync(c: Context, v: Boolean) = p(c).edit().putBoolean("live_edge_autosync", v).apply()
+
+    /** جابه‌جایی دستی زیرنویس/دوبله (میلی‌ثانیه)؛ مثبت = دیرتر، منفی = زودتر. */
+    fun liveEdgeSyncMs(c: Context): Int = p(c).getInt("live_edge_sync_ms", 0).coerceIn(-15_000, 15_000)
+    fun setLiveEdgeSyncMs(c: Context, v: Int) = p(c).edit().putInt("live_edge_sync_ms", v.coerceIn(-15_000, 15_000)).apply()
+
     /** سقف حجم کش پیش‌پردازش به مگابایت. */
     fun cacheMaxMb(c: Context): Int = p(c).getInt("cache_max_mb", 300).coerceIn(20, 5000)
     fun setCacheMaxMb(c: Context, v: Int) = p(c).edit().putInt("cache_max_mb", v.coerceIn(20, 5000)).apply()

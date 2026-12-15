@@ -105,6 +105,10 @@
 
         <!-- هدست‌های Meta Quest: برنامه از همهٔ مدل‌ها پشتیبانی می‌کند -->
         <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
+        <!-- Chromecast: گیرندهٔ پیش‌فرض (پخش لینک عمومی) -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.example.persianfontkeyboard.SatCastOptionsProvider" />
 
         <!-- keyboard|keyboardHidden|navigation: وصل و قطع شدن کیبورد/ماوس فیزیکی صفحه را از نو نمی‌سازد و متن نوشته‌شده نمی‌پرد -->
         <activity

@@ -239,7 +239,7 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
         // ── پردازش جلوتر ──
         val ahead = section(
             AppLang.t("⏩ پردازش جلوتر از پخش", "⏩ Look-ahead processing"),
-            AppLang.t("بافر و پردازش جلوتر روی فیلم‌های ذخیره‌شده، لینک‌های مستقیم و «ضبط‌های شبکه‌ها» کار می‌کند. کانال‌های زندهٔ HLS را موتور نمی‌تواند جلوتر بخواند و هم‌زمان با پخش پردازش می‌شوند؛ برای دوبلهٔ بی‌تأخیرِ یک برنامه، آن را ضبط کنید و از «ضبط‌های من» دوبله کنید.", "Buffering and look-ahead work on saved movies, direct links and recordings of channels. Live HLS channels can't be read ahead and are processed in sync with playback; to dub a programme without delay, record it and dub it from My recordings.")
+            AppLang.t("بافر و پردازش جلوتر روی فیلم‌های ذخیره‌شده، لینک‌های مستقیم و «ضبط‌های شبکه‌ها» کار می‌کند. کانال‌های زندهٔ HLS با «تأخیر عمدی + FFmpeg جدا» (بخش پایین‌تر) پردازش می‌شوند.", "Buffering and look-ahead work on saved movies, direct links and recordings of channels. Live HLS channels use the deliberate delay + separate FFmpeg (section below).")
         )
         switchRow(ahead, AppLang.t("صدا را پیش از پخش پردازش کن (بافر پویا)", "Process the audio ahead of playback (dynamic buffer)"),
             LiveTranslateSettings.aheadEnabled(c)) { LiveTranslateSettings.setAheadEnabled(c, it) }
@@ -261,6 +261,29 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
             cacheSizes.map { if (it >= 1000) "${it / 1000} GB" else "$it MB" },
             cacheSizes.indexOfFirst { it >= LiveTranslateSettings.cacheMaxMb(c) }.let { if (it < 0) cacheSizes.size - 1 else it }) {
             LiveTranslateSettings.setCacheMaxMb(c, cacheSizes[it.coerceIn(0, cacheSizes.size - 1)])
+        }
+
+        // ── کانال‌های زندهٔ HLS: تأخیر عمدی + FFmpeg جدا ──
+        val edgeSec = section(
+            AppLang.t("📡 ترجمه و دوبلهٔ کانال‌های زنده (تأخیر عمدی)", "📡 Live channel translation and dubbing (deliberate delay)"),
+            AppLang.t(
+                "پلیر چند ثانیه عقب‌تر از لبهٔ زنده پخش می‌کند و یک FFmpeg جدا صدای لبهٔ زنده را می‌خواند؛ این فاصله زمانِ تشخیص گفتار، ترجمه و ساخت دوبله را می‌دهد. تأخیر حداکثر برابر پنجرهٔ زندهٔ کانال است (خیلی از کانال‌ها ۲۰ تا ۶۰ ثانیه). برای زیرنویس ۱۰ تا ۱۵ ثانیه کافی است و برای دوبلهٔ روان ۳۰ تا ۹۰ ثانیه بهتر است. FFmpeg جدا یک اتصال دوم به کانال می‌گیرد؛ کیفیتش را پایین بگذارید تا مصرف اینترنت کم شود.",
+                "The player plays a few seconds behind the live edge while a separate FFmpeg reads the live edge; that gap gives speech recognition, translation and dubbing time. The delay is at most the channel's live window (many channels have only 20–60 s). 10–15 s is enough for subtitles; 30–90 s is better for smooth dubbing. The separate FFmpeg opens a second connection to the channel; lower its quality to save data."
+            )
+        )
+        switchRow(edgeSec, AppLang.t("پلیر را عقب‌تر ببر و صدا را با FFmpeg جدا بخوان", "Delay the player and read the audio with a separate FFmpeg"),
+            LiveTranslateSettings.liveEdgeEnabled(c)) { LiveTranslateSettings.setLiveEdgeEnabled(c, it) }
+        choice(edgeSec, AppLang.t("تأخیر پلیر از پخش زنده", "Player delay behind live"),
+            LiveEdgeUi.delayLabels(), LiveEdgeUi.delayIndex(LiveTranslateSettings.liveEdgeDelaySec(c))) {
+            LiveTranslateSettings.setLiveEdgeDelaySec(c, LiveEdgeUi.delayValues()[it.coerceIn(0, LiveEdgeUi.delayValues().size - 1)])
+        }
+        choice(edgeSec, AppLang.t("کیفیت دریافت صدای FFmpeg جدا", "Quality of the separate FFmpeg download"),
+            LiveEdgeUi.qualityLabels(), LiveTranslateSettings.liveEdgeQuality(c)) { LiveTranslateSettings.setLiveEdgeQuality(c, it) }
+        switchRow(edgeSec, AppLang.t("هم‌ترازی خودکار زمان زیرنویس (مقایسهٔ صدای پلیر با صدای FFmpeg)", "Automatic subtitle timing (compares the player's audio with FFmpeg's)"),
+            LiveTranslateSettings.liveEdgeAutoSync(c)) { LiveTranslateSettings.setLiveEdgeAutoSync(c, it) }
+        choice(edgeSec, AppLang.t("جابه‌جایی دستی زیرنویس/دوبله", "Manual subtitle/dubbing shift"),
+            LiveEdgeUi.syncLabels(), LiveEdgeUi.syncIndex(LiveTranslateSettings.liveEdgeSyncMs(c))) {
+            LiveTranslateSettings.setLiveEdgeSyncMs(c, LiveEdgeUi.syncChoicesMs[it.coerceIn(0, LiveEdgeUi.syncChoicesMs.size - 1)])
         }
 
         // ── ضبط شبکه‌ها ──

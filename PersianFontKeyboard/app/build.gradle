@@ -236,6 +236,10 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
     implementation 'androidx.media3:media3-exoplayer-dash:1.11.1'
     implementation 'androidx.media3:media3-ui:1.11.1'
+    // پخش روی Chromecast (تماشای آنلاین شبکه‌های ماهواره‌ای)
+    implementation 'androidx.media3:media3-cast:1.11.1'
+    implementation 'androidx.mediarouter:mediarouter:1.7.0'
+    implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'
 
     // این کتابخانه به‌صورت transitive درست resolve نمی‌شد و باعث کرش
     // NoClassDefFoundError روی FFmpegKitConfig می‌شد؛ باید صریح اضافه شود.

@@ -308,8 +308,7 @@ object NeuralTts {
     private fun piperServer(ctx: Context, plan: SpeechSettings.Plan, rate: Float, raw: File): String? {
         val url = SpeechSettings.piperUrl(ctx)
         if (badUrl(url)) return AppLang.t("نشانی سرور Piper درست نیست.", "The Piper server address isn't valid.")
-        val voice = plan.voiceArg("piper:") ?: SpeechSettings.piperVoice(ctx)
-        return httpAudio(piperRequest(url, plan.text, voice, rate), raw).error
+        return httpAudio(piperRequest(url, plan.text, SpeechSettings.piperVoice(ctx), rate), raw).error
     }
 
     /** نام نخستین صدای مرجع روی سرور XTTS (xtts-api-server: /speakers_list یا /speakers)؛ null = پیدا نشد. */
@@ -339,7 +338,7 @@ object NeuralTts {
         val url = SpeechSettings.xttsUrl(ctx)
         if (badUrl(url)) return AppLang.t("نشانی سرور XTTS درست نیست.", "The XTTS server address isn't valid.")
         val lang = SpeechSettings.xttsLang(ctx).ifBlank { plan.langTag }
-        val speaker = plan.voiceArg("xtts:") ?: SpeechSettings.xttsSpeaker(ctx)
+        val speaker = SpeechSettings.xttsSpeaker(ctx)
         var res = httpAudio(xttsRequest(url, plan.text, speaker, lang, rate), raw)
         val bareHost = Regex("^https?://[^/]+/?$").matches(url.trim())
         // برخی سرورها مسیر را بدون «/» پایانی می‌خواهند
@@ -417,11 +416,7 @@ object NeuralTts {
         try {
             val err = when (SpeechSettings.backend(ctx)) {
                 SpeechSettings.BACKEND_EDGE ->
-                    edgeSynth(
-                        plan,
-                        plan.voiceArg("edge:") ?: edgeVoiceFor(SpeechSettings.edgeVoice(ctx), plan),
-                        rate, pitch, raw
-                    )
+                    edgeSynth(plan, edgeVoiceFor(SpeechSettings.edgeVoice(ctx), plan), rate, pitch, raw)
                 SpeechSettings.BACKEND_PIPER -> piperSynth(ctx, plan, rate, raw)
                 SpeechSettings.BACKEND_XTTS -> xttsServer(ctx, plan, rate, raw)
                 else -> AppLang.t("موتور عصبی انتخاب نشده است.", "No neural engine is selected.")

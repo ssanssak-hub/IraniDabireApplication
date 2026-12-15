@@ -174,18 +174,10 @@ object FreeDesignColorDialog {
             val custom = FreeDesignColors.customColors(activity)
             box.addView(
                 swatchGrid(custom, selected, {
-                    // TextColorManager.showPicker رنگ متن «کل برنامه» را هم ذخیره می‌کند؛
-                    // اینجا فقط رنگ همین طراحی می‌خواهیم، پس مقدار قبلی بعد از انتخاب برمی‌گردد.
-                    val appPrefs = activity.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                    val hadAppColor = appPrefs.contains("text_color")
-                    val oldAppColor = appPrefs.getInt("text_color", 0)
                     TextColorManager.showPicker(
                         activity,
                         selected ?: Color.WHITE
                     ) { c: Int ->
-                        val e = appPrefs.edit()
-                        if (hadAppColor) e.putInt("text_color", oldAppColor) else e.remove("text_color")
-                        e.apply()
                         FreeDesignColors.addCustomColor(activity, c)
                         apply(PenColorStyle.solid(c))
                     }
@@ -248,26 +240,26 @@ object FreeDesignColorDialog {
             return box
         }
 
-        fun randomPage(): View {
-            val box = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(18), dp(16), dp(18))
-            }
-            box.addView(TextView(activity).apply {
-                text = if (mode == Mode.LETTER) AppLang.t("هر نویسه یک رنگ تصادفی و متفاوت می‌گیرد.", "Each character gets a different random color.")
-                else AppLang.t("با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند.", "With every pen movement the color changes automatically.")
-                textSize = 15f
-                setTextColor(themed(R.attr.appText))
-            })
-            box.addView(Button(activity).apply {
-                text = AppLang.t("استفاده از رنگ تصادفی", "Use random color")
-                isAllCaps = false
-                setOnClickListener { apply(PenColorStyle.random()) }
-            })
-            return box
+            fun randomPage(): View {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
         }
+        box.addView(TextView(activity).apply {
+            text = if (mode == Mode.LETTER) AppLang.t("هر نویسه یک رنگ تصادفی و متفاوت می‌گیرد.", "Each character gets a different random color.")
+            else AppLang.t("با هر حرکت قلم، رنگ به‌صورت خودکار تغییر می‌کند.", "With every pen movement the color changes automatically.")
+            textSize = 15f
+            setTextColor(themed(R.attr.appText))
+        })
+        box.addView(Button(activity).apply {
+            text = AppLang.t("استفاده از رنگ تصادفی", "Use random color")
+            isAllCaps = false
+            setOnClickListener { apply(PenColorStyle.random()) }
+        })
+        return box
+    }
 
-        fun palettePage(): View {
+    fun palettePage(): View {
             val box = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(2))
@@ -311,34 +303,21 @@ object FreeDesignColorDialog {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(4), dp(10), dp(4), dp(4))
             }
-            // رنگ پیش‌فرض متن مستقل: همان رنگ متن برنامه (رنگی که بوم هنگام ساخت متن تازه با آن شروع می‌شود)
-            val textDefault = TextColorManager.getColor(activity)
             box.addView(TextView(activity).apply {
                 text = if (mode == Mode.PEN)
                     AppLang.t("هر قلم رنگ‌بندی ویژهٔ خودش را دارد. با این گزینه، قلم با همان رنگ‌های اصلی‌اش می‌کشد؛ ", "Each pen has its own special coloring. With this option the pen draws with its original colors; ") +
                         AppLang.t("با عوض‌کردن قلم هم رنگ‌بندی عوض می‌شود.", "changing the pen changes the coloring too.")
                 else
-                    AppLang.t("متن با رنگ پیش‌فرض متن برنامه نوشته می‌شود؛ هر رنگ، رنگین‌کمان یا چندرنگی که قبلاً روی این متن گذاشته‌اید برداشته می‌شود.", "The text goes back to the app's default text color; any color, rainbow or multicolor set on it before is removed.")
+                    AppLang.t("متن با رنگ حروف پیش‌فرض بوم (همان رنگی که متن تازه با آن ساخته می‌شود) نوشته می‌شود.", "The text uses the canvas's default letter color (the color new texts are created with).")
                 textSize = 13f
                 setTextColor(themed(R.attr.appText))
                 setPadding(0, 0, 0, dp(10))
             })
-            if (mode != Mode.PEN) {
-                box.addView(View(activity).apply {
-                    background = circle(textDefault, false)
-                }, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(10)
-                })
-            }
             box.addView(Button(activity).apply {
                 text = if (mode == Mode.PEN) AppLang.t("رنگ‌بندی پیش‌فرض قلم", "The pen's default coloring")
                 else AppLang.t("رنگ پیش‌فرض", "Default color")
                 isAllCaps = false
-                setOnClickListener {
-                    // متن مستقل: همیشه یک رنگ ساده و مشخص (نه null و نه رنگ‌بندی چندرنگ بوم)
-                    if (mode != Mode.PEN) apply(PenColorStyle.solid(textDefault)) else apply(null)
-                }
+                setOnClickListener { apply(null) }
             })
             return box
         }

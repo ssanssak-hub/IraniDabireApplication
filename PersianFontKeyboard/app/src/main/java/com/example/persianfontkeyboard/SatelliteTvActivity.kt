@@ -68,6 +68,60 @@ class SatelliteTvActivity : AppCompatActivity() {
         if (uri != null) importLocal(uri)
     }
 
+    /** تکه‌های QR فهرست شخصی که تا الان اسکن شده. */
+    private var qrAssembler = SatShare.Assembler()
+
+    private val scanQr = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r ->
+        val text = r?.contents ?: return@registerForActivityResult
+        handleScanned(text)
+    }
+
+    private fun startQrScan() {
+        scanQr.launch(com.journeyapps.barcodescanner.ScanOptions().apply {
+            setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+            setPrompt(AppLang.t("QR فهرست شخصی را داخل کادر بگیرید", "Place the personal-list QR inside the frame"))
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        })
+    }
+
+    private fun handleScanned(text: String) {
+        val t = text.trim()
+        when {
+            SatShare.isChunk(t) -> {
+                if (!qrAssembler.add(t)) { toast(AppLang.t("این QR معتبر نیست", "This QR isn't valid")); return }
+                if (!qrAssembler.complete) {
+                    toast(AppLang.t("${n(qrAssembler.have)} از ${n(qrAssembler.need)} QR اسکن شد؛ بعدی را اسکن کنید", "${qrAssembler.have} of ${qrAssembler.need} QRs scanned; scan the next one"))
+                    startQrScan()
+                    return
+                }
+                val entries = try { qrAssembler.entries() } catch (_: Exception) { emptyList() }
+                qrAssembler = SatShare.Assembler()
+                val cnt = SatShareUi.saveEntries(this, AppLang.t("فهرست شخصی (QR)", "Personal list (QR)"), entries)
+                if (cnt == 0) toast(AppLang.t("کانالی در QR نبود", "No channel in the QR"))
+                else { toast(AppLang.t("${n(cnt)} کانال اضافه شد", "$cnt channels added")); load(false) }
+            }
+            t.startsWith("http://", true) || t.startsWith("https://", true) -> {
+                // QR یک لینک M3U
+                val acc = SatAccount(SatAccount.newId(), AppLang.t("فهرست شخصی (لینک QR)", "Personal list (QR link)"), "m3u", t)
+                AlertDialog.Builder(this)
+                    .setTitle(AppLang.t("افزودن این فهرست؟", "Add this list?"))
+                    .setMessage(t)
+                    .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ -> SatStore.saveAccount(this, acc); load(false) }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                    .showStyled()
+            }
+            else -> toast(AppLang.t("این QR فهرست کانال نیست", "This QR isn't a channel list"))
+        }
+    }
+
+    private fun shareFavoritesQr() {
+        val favs = SatStore.favorites(this)
+        val list = favs.mapNotNull { SatRepo.find(it) }.map { it.best }
+        if (list.isEmpty()) { toast(AppLang.t("هنوز کانالی را علاقه‌مندی نکرده‌ای؛ روی ☆ بزنید", "No favorites yet; tap ☆")); return }
+        SatShareUi.showQr(this, AppLang.t("QR فهرست شخصی (علاقه‌مندی‌ها)", "Personal list QR (favorites)"), list)
+    }
+
     // ------------------------------------------------------------------ چرخهٔ حیات
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -565,7 +619,9 @@ class SatelliteTvActivity : AppCompatActivity() {
             if (SatHealth.hideDead(this)) AppLang.t("👁 نمایش دوبارهٔ کانال‌های مرده", "👁 Show dead channels again")
             else AppLang.t("🙈 پنهان‌کردن کانال‌های مرده", "🙈 Hide dead channels"),
             AppLang.t("🔒 قفل والدین (دسته‌های رمزدار)", "🔒 Parental lock (PIN-protected categories)"),
-            AppLang.t("ℹ درباره‌ی این بخش", "ℹ About this section")
+            AppLang.t("ℹ درباره‌ی این بخش", "ℹ About this section"),
+            AppLang.t("📤 اشتراک فهرست علاقه‌مندی‌ها با QR", "📤 Share my favorites list with QR"),
+            AppLang.t("📷 افزودن فهرست شخصی با اسکن QR", "📷 Add a personal list by scanning a QR")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -583,6 +639,8 @@ class SatelliteTvActivity : AppCompatActivity() {
                     }
                     8 -> SatParental.showSettings(this) { refreshList() }
                     9 -> showNotice(null)
+                    10 -> shareFavoritesQr()
+                    11 -> startQrScan()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
