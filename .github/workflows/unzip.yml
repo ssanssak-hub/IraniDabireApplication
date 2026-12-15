@@ -47,6 +47,16 @@ jobs:
             return 1
           }
 
+          # الگوهای حذف هنگام استخراج:
+          # __MACOSX و کل پوشه‌ی .github (شامل workflows و scripts) در ریشه یا داخل زیرپوشه‌ها
+          EXCLUDE_PATTERNS=(
+            '__MACOSX/*'
+            '.github'
+            '.github/*'
+            '*/.github'
+            '*/.github/*'
+          )
+
           # فایل‌های زیپ (با پشتیبانی از فاصله و حروف فارسی در نام)
           while IFS= read -r -d '' file; do
             dir="$(dirname "$file")"
@@ -61,16 +71,18 @@ jobs:
             if [[ -n "$first_dir" && "$first_top" == "$first_dir" ]] && in_list "$first_dir"; then
               echo "   '$first_dir' is in the list → stripping it"
               tmp="$(mktemp -d)"
-              unzip -q -o "$file" -x '__MACOSX/*' -d "$tmp" || { echo "   unzip failed, skipping"; rm -rf "$tmp"; continue; }
+              unzip -q -o "$file" -x "${EXCLUDE_PATTERNS[@]}" -d "$tmp" || { echo "   unzip failed, skipping"; rm -rf "$tmp"; continue; }
 
               # محتوای پوشه‌ی اول را مستقیم در کنار زیپ بریز (ساختار داخلی حفظ می‌شود)
-              cp -a "$tmp/$first_dir/." "$dir/"
+              if [[ -d "$tmp/$first_dir" ]]; then
+                cp -a "$tmp/$first_dir/." "$dir/"
+              fi
               # اگر چیز دیگری هم در سطح اول زیپ بود، همان‌طور که هست آنزیپ شود
               find "$tmp" -mindepth 1 -maxdepth 1 ! -name "$first_dir" -exec cp -a {} "$dir/" \;
               rm -rf "$tmp"
             else
               echo "   not in list → normal extract"
-              unzip -q -o "$file" -x '__MACOSX/*' -d "$dir" || { echo "   unzip failed, skipping"; continue; }
+              unzip -q -o "$file" -x "${EXCLUDE_PATTERNS[@]}" -d "$dir" || { echo "   unzip failed, skipping"; continue; }
             fi
 
             # فقط بعد از استخراج موفق، زیپ حذف شود
