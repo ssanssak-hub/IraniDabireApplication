@@ -1,0 +1,118 @@
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ScanBaseActivity.kt
+@@ -296,5 +296,6 @@
+             } else {
+                 TranslationMemory.correct(this, scriptKey, res.original, t)
++                LearningLog.correction(this, feature.key, scriptKey)
+                 SmartTranslateEngine.invalidate()
+                 toast(AppLang.t("یاد گرفته شد؛ دفعهٔ بعد همین ترجمه می‌آید.", "Learned; next time this translation appears."))
+                 onCorrected()
+@@ -380,6 +381,7 @@
+         }
+         val q = ScanStats.quality(scores)
+         val coverage = ScanStats.coverageLine(gloss)
++        if (!inDialog) LearningLog.session(this, feature.key, script?.name ?: "TEXT", text, r.letters, q?.average?.toFloat() ?: -1f, q?.low ?: 0)
+ 
+         c.addView(
+             statRow(
+@@ -560,7 +562,7 @@
+         AlertDialog.Builder(this)
+             .setTitle(AppLang.t("یادگیری موتور", "Engine learning"))
+             .setMessage(TranslationMemory.summary(this))
+-            .setPositiveButton(AppLang.t("بستن", "Close"), null)
++            .setPositiveButton(AppLang.t("📊 داشبورد", "📊 Dashboard")) { _, _ -> LearningDashboard.show(this) }
+             .setNeutralButton(AppLang.t("فایل یادگیری", "Learning file")) { _, _ -> showLearningFileMenu() }
+             .setNegativeButton(AppLang.t("پاک کردن یادگیری", "Clear learning")) { _, _ ->
+                 AlertDialog.Builder(this)
+@@ -624,7 +626,7 @@
+         lifecycleScope.launch {
+             val ok = withContext(Dispatchers.IO) {
+                 try {
+-                    val json = LearningExchange.buildJson(this@ScanBaseActivity)
++                    val json = LearningExchange.buildJson(this@ScanBaseActivity, includeProgress = true)
+                     contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } != null
+                 } catch (_: Throwable) {
+                     false
+@@ -678,7 +680,7 @@
+             result.onSuccess { r ->
+                 toast(
+                     if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+-                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} sign-shape samples.")
++                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه، ${r.confusions} اشتباه حروف.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} sign-shape samples, ${r.confusions} letter confusions.")
+                 )
+             }.onFailure { toast(it.message ?: AppLang.t("بارگذاری انجام نشد.", "Loading failed.")) }
+         }
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/LearningBrowseActivity.kt
+@@ -297,7 +297,7 @@
+             result.onSuccess { r ->
+                 toast(
+                     if (r.total == 0) AppLang.t("چیز تازه‌ای در این فایل نبود.", "There was nothing new in this file.")
+-                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} glyph samples.")
++                    else AppLang.t("اضافه شد: ${r.translations} ترجمه، ${r.ocrFixes} اصلاح متن، ${r.glyphs} نمونه شکل نشانه، ${r.confusions} اشتباه حروف.", "Added: ${r.translations} translations, ${r.ocrFixes} text corrections, ${r.glyphs} glyph samples, ${r.confusions} letter confusions.")
+                 )
+             }.onFailure { toast(it.message ?: AppLang.t("ادغام انجام نشد.", "The merge wasn't done.")) }
+         }
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/ArTranslateActivity.kt
+@@ -610,6 +610,7 @@
+         } else {
+             statsView.visibility = View.VISIBLE
+             statsView.text = "📊 " + ScanStats.summaryLine(st) + AppLang.t("   (لمس برای جزئیات)", "   (tap for details)")
++            LearningLog.session(this, feature.key, target.script?.name ?: "TEXT", currentOriginal(), st.letters, -1f, 0)
+         }
+     }
+ 
+@@ -641,8 +642,9 @@
+             .setPositiveButton(AppLang.t("ثبت", "Save")) { _, _ ->
+                 val newO = o.text.toString().trim()
+                 val newT = t.text.toString().trim()
+                 if (newO.isNotEmpty() && newO != l.original) TranslationMemory.learnOcrFix(this, l.original, newO)
+                 if (newO.isNotEmpty() && newT.isNotEmpty()) TranslationMemory.correct(this, scriptKey(), newO, newT)
++                LearningLog.correction(this, feature.key, scriptKey())
+                 SmartTranslateEngine.invalidate()
+                 toast(AppLang.t("یاد گرفته شد.", "Learned."))
+                 shownSig = ""; pendingSig = ""; pendingCount = 0
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/dictionary/InscriptionSearchActivity.kt
+@@ -230,6 +230,7 @@
+             val oldE = item.cands.getOrNull(sel[i])?.entry
+             GlyphLearning.learn(this, script, newE.text, item.grid, item.aspect, 2)
+             if (oldE != null) GlyphLearning.unlearn(this, script, oldE.text, item.grid, item.aspect)
++            LearningLog.correction(this, feature.key, script.name)
+             sel[i] = which
+             confirmedSig = ""
+             outcome = null; outcomeKey = ""
+@@ -700,6 +701,7 @@
+         sel[i] = 0
+         GlyphLearning.learn(this, script, entry.text, item.grid, item.aspect, 2)
+         if (oldE != null && oldE.text != entry.text) GlyphLearning.unlearn(this, script, oldE.text, item.grid, item.aspect)
++        LearningLog.correction(this, feature.key, script.name)
+         confirmedSig = ""
+         outcome = null; outcomeKey = ""
+         SmartTranslateEngine.invalidate()
+diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
+--- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
++++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
+@@ -98,5 +98,6 @@
+         val index = indexFor(script, typeface)
+         val learned = GlyphLearning.samplesFor(ctx, script)
++        val boosts = com.example.persianfontkeyboard.dictionary.LearningRerank.boosts(ctx, script.name)
+ 
+         val items = ArrayList<Item>()
+         for (b in boxes) {
+@@ -118,6 +119,9 @@
+                 }
+                 Cand(e, sc.coerceIn(0f, 1f))
+-            }.sortedByDescending { it.score }.take(topK)
++            }.let { scored ->
++                val adj = com.example.persianfontkeyboard.dictionary.LearningRerank.rerank(scored.map { it.entry.text }, scored.map { it.score }, boosts)
++                scored.mapIndexed { i, c -> if (adj[i] == c.score) c else Cand(c.entry, adj[i]) }
++            }.sortedByDescending { it.score }.take(topK)
+             items.add(
+                 Item(
+                     maskBitmap(mask, bw, bh), b.line, b.gapBefore, cands,

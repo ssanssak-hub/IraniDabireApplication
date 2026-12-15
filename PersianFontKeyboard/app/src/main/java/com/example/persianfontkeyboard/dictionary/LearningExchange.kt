@@ -19,7 +19,14 @@ import com.example.persianfontkeyboard.AppLang
  *  • ترجمه‌ها و اصلاح‌های دستی ([TranslationMemory])
  *  • اصلاح‌های متن تشخیص‌داده‌شده (OCR)
  *  • نمونه‌های شکل نشانه‌های کتیبه ([GlyphLearning])
+ *  • ماتریس اشتباه حروف «خوانده شد X ولی Y بود» (فقط شمارشِ جفت حرف‌ها؛ به شخص وصل نیست)
+ *  • «progress»: جلسه‌های داشبورد یادگیری. فقط وقتی نوشته می‌شود که خود کاربر «ذخیره در فایل» را زده؛
+ *    با «فرستادن به دیگران» و آپلود عمومی همراه نمی‌رود. فقط وقتی دفترچهٔ این دستگاه خالی است بازیابی می‌شود.
  * هیچ اطلاعات شخصی (نام، حساب، شناسهٔ واژه‌های دیکشنری) در فایل نیست.
+ *
+ * کلیدهای «confusions» و «progress» افزودنی‌اند و VERSION تغییر نکرده؛ نسخه‌های قدیمی برنامه آن‌ها را نادیده می‌گیرند.
+ * نکته: آپلود عمومی از راه Worker انجام می‌شود که در این مخزن نیست؛ تا تأیید اینکه آن کلیدهای ناشناخته را رد نمی‌کند،
+ * «confusions» به‌طور پیش‌فرض فقط در فایل‌های محلی نوشته می‌شود، نه در آپلود عمومی (scope).
  */
 object LearningExchange {
 
@@ -34,8 +41,11 @@ object LearningExchange {
     private const val MAX_GLYPHS_PER_SCRIPT = 2000
     private const val MAX_TEXT = 300
 
-    class ImportResult(val translations: Int, val ocrFixes: Int, val glyphs: Int, val batchId: String = "") {
-        val total: Int get() = translations + ocrFixes + glyphs
+    class ImportResult(
+        val translations: Int, val ocrFixes: Int, val glyphs: Int, val batchId: String = "",
+        val confusions: Int = 0, val progress: Int = 0
+    ) {
+        val total: Int get() = translations + ocrFixes + glyphs + confusions + progress
     }
 
     fun suggestedFileName(): String =
@@ -63,8 +73,13 @@ object LearningExchange {
      * همهٔ یادگیری فعلی را به متن JSON درمی‌آورد.
      * با [scope]: فقط ترجمه‌ها و نمونه‌های شکلِ همان دامنه (برای فایل عمومی)؛ اصلاح‌های OCR چون به دامنه وابسته نیستند
      * در فایل عمومی نمی‌آیند. [lang] زبانِ برچسب‌خورده برای فایل است.
+     * [includeProgress]: آمار جلسه‌های داشبورد هم در فایل بیاید (فقط برای «ذخیره یادگیری من»؛ با [scope] همیشه نادیده گرفته می‌شود).
+     * [includeConfusions]: ماتریس اشتباه حروف هم بیاید. پیش‌فرض: فقط برای فایل محلی (بدون scope)؛ آپلود عمومی تا تأیید Worker خاموش است.
      */
-    fun buildJson(ctx: Context, scope: String? = null, lang: String? = null): String {
+    fun buildJson(
+        ctx: Context, scope: String? = null, lang: String? = null,
+        includeProgress: Boolean = false, includeConfusions: Boolean = (scope == null)
+    ): String {
         val tm0 = TranslationMemory.snapshot(ctx)
         val glyphs0 = GlyphLearning.snapshot(ctx)
         val tm = if (scope == null) tm0 else TranslationMemory.Snapshot(
@@ -113,12 +128,20 @@ object LearningExchange {
             g.add(script, arr)
         }
         root.add("glyphs", g)
+
+        // ماتریس اشتباه حروف: فقط اشتباه‌های خودتان (نه واردشده‌ها)، با [scope] فقط همان دبیره
+        if (includeConfusions) {
+            val confs = LearningCore.parseConf(LearningLog.ownConfusions(ctx)).filter { scope == null || it.script == scope }
+            root.add("confusions", LearningJson.confusionsToJson(confs))
+        }
+
+        if (includeProgress && scope == null) root.add("progress", LearningJson.progressToJson(LearningLog.events(ctx)))
         return GsonBuilder().create().toJson(root)
     }
 
     /**
      * محتوای یک فایل یادگیری را با یادگیری فعلی ادغام می‌کند و مبدأ آن را ([label]) برای بازگردانی ثبت می‌کند.
-     * با [expectScope] (فایل عمومی): فایل باید دقیقاً مال همان خط باشد، وگرنه کامل رد می‌شود؛ اصلاح‌های OCR هم نادیده گرفته می‌شود.
+     * با [expectScope] (فایل عمومی): فایل باید دقیقاً مال همان خط باشد، وگرنه کامل رد می‌شود؛ اصلاح‌های OCR و پیشرفت هم نادیده گرفته می‌شود.
      * اگر فایل معتبر نباشد IllegalArgumentException با پیام فارسی می‌دهد.
      */
     fun importJson(ctx: Context, json: String, label: String = AppLang.t("فایل محلی", "Local file"), expectScope: String? = null): ImportResult {
@@ -139,7 +162,7 @@ object LearningExchange {
 
         if (expectScope != null) {
             val sc = try { root.get("scope").asString } catch (_: Throwable) { "" }
-            if (sc != expectScope) throw IllegalArgumentException(AppLang.t("خطِ داخل فایل با خطِ ثبت‌شده نمی‌خواند؛ فایل رد شد.", "The script inside the file doesn't match the recorded script; the file was rejected."))
+            if (sc != expectScope) throw IllegalArgumentException(AppLang.t("خطِ داخل فایل با خطِ ثبت‌شده نمی‌خواهد؛ فایل رد شد.", "The script inside the file doesn't match the recorded script; the file was rejected."))
         }
 
         fun str(o: JsonObject, k: String): String = try {
@@ -215,10 +238,19 @@ object LearningExchange {
             throw IllegalArgumentException(AppLang.t("فایل نمونهٔ شکلِ خط دیگری دارد؛ رد شد.", "The sign-shape sample file belongs to another script; rejected."))
         }
 
+        // ماتریس اشتباه حروف (از فایل عمومی فقط مال همان خط) و پیشرفت (فقط از فایل محلی)
+        val validScripts = com.example.persianfontkeyboard.AncientScript.values().map { it.name }.toSet()
+        var confs = LearningJson.confusionsFromJson(root.get("confusions"), validScripts)
+        if (expectScope != null) confs = confs.filter { it.script == expectScope }
+        val progress = if (expectScope == null) LearningJson.progressFromJson(root.get("progress")) else emptyList()
+
         val g = GlyphLearning.mergeTagged(ctx, glyphs, batchId)
-        val (t, f) = TranslationMemory.mergeBatch(ctx, batchId, label, entries, fixes, g)
+        val c = LearningLog.mergeConfusions(ctx, confs, batchId)
+        // اشتباه‌های حروف در شمارندهٔ «نمونه‌های شکل»ِ سابقهٔ ادغام هم می‌آیند تا ادغامِ فقط-اشتباه هم ثبت و قابل بازگردانی باشد
+        val (t, f) = TranslationMemory.mergeBatch(ctx, batchId, label, entries, fixes, g + c)
+        val p = LearningLog.restoreProgressIfEmpty(ctx, progress)
         SmartTranslateEngine.invalidate()
-        return ImportResult(t, f, g, batchId)
+        return ImportResult(t, f, g, batchId, c, p)
     }
 
     class BatchView(val id: String, val label: String, val at: Long, val translations: Int, val ocrFixes: Int, val glyphs: Int)
@@ -227,11 +259,12 @@ object LearningExchange {
     fun batches(ctx: Context): List<BatchView> =
         TranslationMemory.batches(ctx).map { BatchView(it.id, it.label, it.at, it.translations, it.ocrFixes, it.glyphs) }
 
-    /** یک ادغام را کامل برمی‌گرداند (ترجمه‌ها، اصلاح‌های OCR و نمونه‌های شکل). */
+    /** یک ادغام را کامل برمی‌گرداند (ترجمه‌ها، اصلاح‌های OCR، نمونه‌های شکل و اشتباه‌های حروف). */
     fun rollback(ctx: Context, batchId: String): ImportResult {
         val (t, f) = TranslationMemory.rollbackBatch(ctx, batchId)
         val g = GlyphLearning.removeBatch(ctx, batchId)
+        val c = LearningLog.removeConfusionBatch(ctx, batchId)
         SmartTranslateEngine.invalidate()
-        return ImportResult(t, f, g, batchId)
+        return ImportResult(t, f, g, batchId, c, 0)
     }
 }
