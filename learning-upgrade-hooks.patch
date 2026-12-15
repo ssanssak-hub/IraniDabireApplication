@@ -45,6 +45,16 @@ diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboa
          }
      }
  
+@@ -641,6 +642,7 @@
+             .setPositiveButton(AppLang.t("ثبت", "Save")) { _, _ ->
+                 val newO = o.text.toString().trim()
+                 val newT = t.text.toString().trim()
+                 if (newO.isNotEmpty() && newO != l.original) TranslationMemory.learnOcrFix(this, l.original, newO)
+                 if (newO.isNotEmpty() && newT.isNotEmpty()) TranslationMemory.correct(this, scriptKey(), newO, newT)
++                LearningLog.correction(this, feature.key, scriptKey())
+                 SmartTranslateEngine.invalidate()
+                 toast(AppLang.t("یاد گرفته شد.", "Learned."))
+                 shownSig = ""; pendingSig = ""; pendingCount = 0
 diff --git a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
 --- a/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
 +++ b/PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/InscriptionReader.kt
