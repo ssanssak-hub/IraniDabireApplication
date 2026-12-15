@@ -25,6 +25,8 @@ import com.example.persianfontkeyboard.AppLang
  * هیچ اطلاعات شخصی (نام، حساب، شناسهٔ واژه‌های دیکشنری) در فایل نیست.
  *
  * کلیدهای «confusions» و «progress» افزودنی‌اند و VERSION تغییر نکرده؛ نسخه‌های قدیمی برنامه آن‌ها را نادیده می‌گیرند.
+ * نکته: آپلود عمومی از راه Worker انجام می‌شود که در این مخزن نیست؛ تا تأیید اینکه آن کلیدهای ناشناخته را رد نمی‌کند،
+ * «confusions» به‌طور پیش‌فرض فقط در فایل‌های محلی نوشته می‌شود، نه در آپلود عمومی (scope).
  */
 object LearningExchange {
 
@@ -72,8 +74,12 @@ object LearningExchange {
      * با [scope]: فقط ترجمه‌ها و نمونه‌های شکلِ همان دامنه (برای فایل عمومی)؛ اصلاح‌های OCR چون به دامنه وابسته نیستند
      * در فایل عمومی نمی‌آیند. [lang] زبانِ برچسب‌خورده برای فایل است.
      * [includeProgress]: آمار جلسه‌های داشبورد هم در فایل بیاید (فقط برای «ذخیره یادگیری من»؛ با [scope] همیشه نادیده گرفته می‌شود).
+     * [includeConfusions]: ماتریس اشتباه حروف هم بیاید. پیش‌فرض: فقط برای فایل محلی (بدون scope)؛ آپلود عمومی تا تأیید Worker خاموش است.
      */
-    fun buildJson(ctx: Context, scope: String? = null, lang: String? = null, includeProgress: Boolean = false): String {
+    fun buildJson(
+        ctx: Context, scope: String? = null, lang: String? = null,
+        includeProgress: Boolean = false, includeConfusions: Boolean = (scope == null)
+    ): String {
         val tm0 = TranslationMemory.snapshot(ctx)
         val glyphs0 = GlyphLearning.snapshot(ctx)
         val tm = if (scope == null) tm0 else TranslationMemory.Snapshot(
@@ -124,8 +130,10 @@ object LearningExchange {
         root.add("glyphs", g)
 
         // ماتریس اشتباه حروف: فقط اشتباه‌های خودتان (نه واردشده‌ها)، با [scope] فقط همان دبیره
-        val confs = LearningCore.parseConf(LearningLog.ownConfusions(ctx)).filter { scope == null || it.script == scope }
-        root.add("confusions", LearningJson.confusionsToJson(confs))
+        if (includeConfusions) {
+            val confs = LearningCore.parseConf(LearningLog.ownConfusions(ctx)).filter { scope == null || it.script == scope }
+            root.add("confusions", LearningJson.confusionsToJson(confs))
+        }
 
         if (includeProgress && scope == null) root.add("progress", LearningJson.progressToJson(LearningLog.events(ctx)))
         return GsonBuilder().create().toJson(root)
@@ -237,8 +245,9 @@ object LearningExchange {
         val progress = if (expectScope == null) LearningJson.progressFromJson(root.get("progress")) else emptyList()
 
         val g = GlyphLearning.mergeTagged(ctx, glyphs, batchId)
-        val (t, f) = TranslationMemory.mergeBatch(ctx, batchId, label, entries, fixes, g)
         val c = LearningLog.mergeConfusions(ctx, confs, batchId)
+        // اشتباه‌های حروف در شمارندهٔ «نمونه‌های شکل»ِ سابقهٔ ادغام هم می‌آیند تا ادغامِ فقط-اشتباه هم ثبت و قابل بازگردانی باشد
+        val (t, f) = TranslationMemory.mergeBatch(ctx, batchId, label, entries, fixes, g + c)
         val p = LearningLog.restoreProgressIfEmpty(ctx, progress)
         SmartTranslateEngine.invalidate()
         return ImportResult(t, f, g, batchId, c, p)
