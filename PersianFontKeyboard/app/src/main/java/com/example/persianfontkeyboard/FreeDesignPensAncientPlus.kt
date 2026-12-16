@@ -181,8 +181,8 @@ object FreeDesignPensAncientPlus {
         val hh = FloatArray(n)
         val fallback = (-45.0 * PI / 180.0).toFloat()
         for (i in 0 until n) {
-            val o = FreeDesignStylus.orientationAt(pts[i].t)
-            val tilt = FreeDesignStylus.tiltAt(pts[i].t)
+            val o = if (!pts[i].orient.isNaN()) pts[i].orient else FreeDesignStylus.orientationAt(pts[i].t)
+            val tilt = if (pts[i].tilt >= 0f) pts[i].tilt else FreeDesignStylus.tiltAt(pts[i].t)
             val phi = if (o.isNaN()) fallback else o + (PI / 2.0).toFloat()
             ux[i] = cos(phi)
             uy[i] = sin(phi)

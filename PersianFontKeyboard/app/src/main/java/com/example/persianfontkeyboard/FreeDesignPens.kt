@@ -1331,7 +1331,11 @@ data class StrokePoint(
     val x: Float,
     val y: Float,
     val t: Long,
-    val pressure: Float = 1f
+    val pressure: Float = 1f,
+    /** شیب قلم نوری (۰ تا π/2)؛ -۱ یعنی داده‌ای نیست (انگشت). */
+    val tilt: Float = -1f,
+    /** جهت قلم نوری روی صفحه (رادیان)؛ NaN یعنی داده‌ای نیست. */
+    val orient: Float = Float.NaN
 )
 
 data class DesignStroke(

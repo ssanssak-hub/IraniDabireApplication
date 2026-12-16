@@ -251,6 +251,18 @@ object FreeDesignProject {
                 p.put(pt.t - s.startTime)
             }
             o.put("p", p)
+            // ★ فشار و شیب قلم هم ذخیره می‌شود (قبلاً فشار ذخیره نمی‌شد و بعد از بازکردن طرح همه ۱ بود)
+            if (s.points.any { it.pressure != 1f || it.tilt >= 0f }) {
+                val pa = JSONArray()
+                val ta = JSONArray()
+                for (pt in s.points) {
+                    pa.put((pt.pressure * 100f).roundToInt() / 100.0)
+                    ta.put(if (pt.tilt < 0f) -1.0 else (pt.tilt * 100f).roundToInt() / 100.0)
+                    ta.put(if (pt.orient.isNaN()) 9.0 else (pt.orient * 100f).roundToInt() / 100.0)
+                }
+                o.put("pr", pa)
+                o.put("tl", ta)
+            }
             arr.put(o)
         }
         root.put("strokes", arr)
@@ -593,6 +605,17 @@ object FreeDesignProject {
                             )
                         )
                         k += 3
+                    }
+                    val pra = o.optJSONArray("pr")
+                    if (pra != null && pra.length() == pts.size) {
+                        val tla = o.optJSONArray("tl")
+                        val hasTl = tla != null && tla.length() == pts.size * 2
+                        for (q in pts.indices) {
+                            val p0 = pts[q]
+                            val tl0 = if (hasTl) tla!!.optDouble(q * 2, -1.0).toFloat() else -1f
+                            val or0 = if (hasTl) tla!!.optDouble(q * 2 + 1, 9.0).toFloat() else 9f
+                            pts[q] = StrokePoint(p0.x, p0.y, p0.t, pra.optDouble(q, 1.0).toFloat(), tl0, if (or0 > 5f) Float.NaN else or0)
+                        }
                     }
                     if (pts.isEmpty()) continue
                     val sc = o.optInt("sc", o.optInt("c", Color.WHITE))

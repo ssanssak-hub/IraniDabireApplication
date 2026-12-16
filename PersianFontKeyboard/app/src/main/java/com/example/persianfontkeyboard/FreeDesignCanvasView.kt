@@ -613,7 +613,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
             val segLen = hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()).toFloat()
             while (ci < sorted.size && sorted[ci].first == i) {
                 val u = sorted[ci].second
-                val q = StrokePoint(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.t + ((b.t - a.t) * u).toLong(), a.pressure)
+                val q = StrokePoint(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.t + ((b.t - a.t) * u).toLong(), a.pressure, a.tilt, a.orient)
                 cur.add(q)
                 makePiece(s, cur, pieceStart)?.let { out.add(it) }
                 pieceStart = dist + segLen * u
@@ -1783,7 +1783,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val sm = kotlin.math.sqrt(sx * sy)
         fun scaleList(list: List<DesignStroke>) {
             for (s in list) {
-                val moved = s.points.map { StrokePoint(it.x * sx, it.y * sy, it.t, it.pressure) }
+                val moved = s.points.map { StrokePoint(it.x * sx, it.y * sy, it.t, it.pressure, it.tilt, it.orient) }
                 s.points.clear()
                 s.points.addAll(moved)
             }
@@ -2980,7 +2980,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         val list = ArrayList<DesignStroke>()
         for ((i, f) in factors.withIndex()) {
             list.add(DesignStroke(
-                points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.getPressure(index))),
+                points = mutableListOf(StrokePoint(mapX(x, f.first), mapY(y, f.second), now, event.getPressure(index), FreeDesignStylusExtras.tiltOf(event, index), FreeDesignStylusExtras.orientOf(event, index))),
                 // دانهٔ هر انگشت جدا است تا ضربه‌های همزمان یک‌شکل نشوند
                 penId = pen.id, color = style.firstColor(), size = penSize, alpha = penAlpha,
                 seed = now.toInt() + i * 7919 + pid * 104729, startTime = now, group = gid,
@@ -3004,7 +3004,7 @@ class FreeDesignCanvasView @JvmOverloads constructor(
         for (s in list) {
             if (s.points.size == 1) {
                 val p0 = s.points[0]
-                s.points.add(StrokePoint(p0.x + 0.4f, p0.y, p0.t + 16, p0.pressure))
+                s.points.add(StrokePoint(p0.x + 0.4f, p0.y, p0.t + 16, p0.pressure, p0.tilt, p0.orient))
             }
             strokes.add(s)
             cacheCanvas?.let { drawStroke(it, s, null) }
@@ -3408,10 +3408,10 @@ class FreeDesignCanvasView @JvmOverloads constructor(
                             val hx = snapPoint(event.getHistoricalX(pi, h), guides.x)
                             val hy = snapPoint(event.getHistoricalY(pi, h), guides.y)
                             val ht = event.getHistoricalEventTime(h)
-                            for ((i, f) in factors.withIndex()) list[i].points.add(StrokePoint(mapX(hx, f.first), mapY(hy, f.second), ht, pr))
+                            for ((i, f) in factors.withIndex()) list[i].points.add(StrokePoint(mapX(hx, f.first), mapY(hy, f.second), ht, event.getHistoricalPressure(pi, h), FreeDesignStylusExtras.tiltOfH(event, pi, h), FreeDesignStylusExtras.orientOfH(event, pi, h)))
                         }
                         val x = snapPoint(event.getX(pi), guides.x); val y = snapPoint(event.getY(pi), guides.y)
-                        for ((i, f) in factors.withIndex()) list[i].points.add(StrokePoint(mapX(x, f.first), mapY(y, f.second), event.eventTime, pr))
+                        for ((i, f) in factors.withIndex()) list[i].points.add(StrokePoint(mapX(x, f.first), mapY(y, f.second), event.eventTime, pr, FreeDesignStylusExtras.tiltOf(event, pi), FreeDesignStylusExtras.orientOf(event, pi)))
                     }
                     invalidate()
                 }
