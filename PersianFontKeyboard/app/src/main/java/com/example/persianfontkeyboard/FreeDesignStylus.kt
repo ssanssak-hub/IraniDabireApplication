@@ -207,7 +207,8 @@ object FreeDesignStylus {
                 AirAction.REDO -> canvas.redo()
                 AirAction.SIZE_UP -> canvas.penSize = (canvas.penSize * 1.2f).coerceIn(1f, 120f)
                 AirAction.SIZE_DOWN -> canvas.penSize = (canvas.penSize / 1.2f).coerceIn(1f, 120f)
-                AirAction.NEXT_COLOR, AirAction.NONE -> Unit
+                AirAction.NEXT_COLOR -> FreeDesignStylusExtras.nextColor(canvas)
+                AirAction.NONE -> Unit
             }
         }
 
@@ -357,6 +358,7 @@ object FreeDesignStylus {
         }
 
         private fun finishGesture(v: View) {
+            FreeDesignStylusExtras.maybeSnap(v, canvas, settings, savedPen == null)
             stylusDown = false
             val sp = savedPen
             if (sp != null) {
@@ -416,6 +418,7 @@ object FreeDesignStylus {
                 stylusSeen = true
                 lastStylusMs = now
                 recordTilt(e)
+                FreeDesignStylusExtras.trackHold(e, now)
             }
 
             if ((act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) && isStylus(e, e.actionIndex)) {

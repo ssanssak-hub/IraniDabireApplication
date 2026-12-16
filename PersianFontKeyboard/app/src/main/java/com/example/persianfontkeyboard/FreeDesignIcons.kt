@@ -26,7 +26,7 @@ import kotlin.random.Random
 object FreeDesignIcons {
 
     enum class Icon {
-        AVESTAN_PEN, UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
+        AVESTAN_PEN, STYLUS, UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
         SYM_OFF, SYM_H, SYM_V, SYM_QUAD,
         COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER, PEN,
         ANIMATED_PEN,   // ★ آیکون دکمهٔ قلم‌های متحرک
@@ -186,6 +186,14 @@ object FreeDesignIcons {
                         poly(c, solid(0.9f), true, 15f, 3.5f, 20f, 8.5f, 15f, 13.5f)
                         c.restore()
                     }
+                }
+                Icon.STYLUS -> {
+                    // ★ قلم نوری: بدنهٔ قلم، نوک و یک نقطهٔ فشار
+                    val p = line(1.9f)
+                    c.drawLine(6f, 18f, 17f, 7f, p)
+                    c.drawLine(17f, 7f, 20f, 4f, p)
+                    poly(c, solid(0.9f), true, 4.5f, 20f, 5.4f, 16.4f, 7.8f, 18.8f)
+                    c.drawCircle(19f, 19f, 1.7f, solid(0.75f))
                 }
                 Icon.UNDO -> drawUndo(c)
                 Icon.REDO -> {

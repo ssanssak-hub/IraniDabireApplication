@@ -2850,6 +2850,13 @@ class FreeDesignActivity : AppCompatActivity() {
             active = penStripFilter == PenStripFilter.AVESTAN
         ) { togglePenStrip(PenStripFilter.AVESTAN) }
 
+        // ★ تنظیمات قلم نوری در طراحی آزاد
+        iconBtn(
+            FreeDesignIcons.Icon.STYLUS,
+            AppLang.t("قلم نوری", "Stylus"),
+            active = false
+        ) { FreeDesignStylusExtras.showSettings(this@FreeDesignActivity) }
+
         eraserBtn = iconBtn(
             FreeDesignIcons.Icon.ERASER, AppLang.t("پاک‌کن", "Eraser"),
             active = canvas.pen.kind == PenKind.ERASER
