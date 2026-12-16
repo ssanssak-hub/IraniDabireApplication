@@ -20,6 +20,7 @@ import kotlin.math.ceil
  *  • [Mode.NEXT]: N ثانیهٔ بعد از همین لحظه.
  *
  * فایل در پوشهٔ ضبط‌ها ([MovieStore]) ذخیره می‌شود تا مثل ضبط‌ها در استودیو و پخش زنده دیده شود.
+ * اگر FFmpegِ برنامه https نداشته باشد، نشانی از پراکسی محلی می‌گذرد ([FfmpegHttpsBridge]).
  */
 object SatClip {
     enum class Mode { LAST, NEXT }
@@ -30,10 +31,17 @@ object SatClip {
     @Volatile var running = false
         private set
     @Volatile private var sessionId = -1L
+    @Volatile private var bridge: FfmpegHttpsBridge.Handle? = null
 
     fun cancel() {
         val id = sessionId
         if (id >= 0) try { FFmpegKit.cancel(id) } catch (_: Throwable) { }
+    }
+
+    private fun closeBridge() {
+        val b = bridge
+        bridge = null
+        b?.close()
     }
 
     /** شروع؛ [done] روی نخ اصلی صدا زده می‌شود: (فایل، خطا). */
@@ -54,6 +62,9 @@ object SatClip {
             if (k.isBlank() || value.isEmpty() || k.any { it.isWhitespace() || it == ':' }) continue
             extra.append(k.trim()).append(": ").append(value).append("\r\n")
         }
+        // اگر FFmpeg https ندارد، از پراکسی محلی می‌گذرد (هدرها را پراکسی روی درخواست بالادستی می‌گذارد)
+        val h = FfmpegHttpsBridge.open(url, headers)
+        bridge = h
         val a = ArrayList<String>()
         a += listOf("-hide_banner", "-nostdin", "-y", "-user_agent", ua)
         if (extra.isNotEmpty()) a += listOf("-headers", extra.toString())
@@ -63,7 +74,7 @@ object SatClip {
             val k = ceil(seconds / segSec.coerceAtLeast(1.0)).toInt().coerceIn(1, 200)
             a += listOf("-live_start_index", (-k).toString())
         }
-        a += listOf("-i", url, "-t", seconds.toString(), "-map", "0:v:0?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", ts.absolutePath)
+        a += listOf("-i", h.url, "-t", seconds.toString(), "-map", "0:v:0?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", ts.absolutePath)
         running = true
         val session = try {
             FFmpegKit.executeWithArgumentsAsync(a.toTypedArray(), { s ->
@@ -89,6 +100,7 @@ object SatClip {
             }, { }, { })
         } catch (t: Throwable) {
             running = false
+            closeBridge()
             done(null, t.message ?: t.javaClass.simpleName)
             return
         }
@@ -96,6 +108,7 @@ object SatClip {
     }
 
     private fun finish(f: File?, err: String?, done: (File?, String?) -> Unit) {
+        closeBridge()
         running = false
         sessionId = -1L
         main.post { done(f, err) }
