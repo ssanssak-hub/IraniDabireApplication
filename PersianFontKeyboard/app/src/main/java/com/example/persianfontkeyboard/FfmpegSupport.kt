@@ -35,6 +35,7 @@ object FfmpegSupport {
     val lock = Any()
 
     @Volatile private var cached: Caps? = null
+    @Volatile private var httpsCached: Boolean? = null
 
     /** نتیجهٔ موفق کش می‌شود؛ شکست کش نمی‌شود تا با رفع مشکل (مثلاً آزاد شدن حافظه) دوباره امتحان شود. */
     fun caps(): Caps {
@@ -44,6 +45,29 @@ object FfmpegSupport {
             val c = probe()
             if (c.ok) cached = c
             return c
+        }
+    }
+
+    /**
+     * آیا FFmpegِ داخل برنامه پروتکل `https` (یعنی TLS) دارد؟
+     * اگر نداشته باشد، خواندن نشانی‌های https با خطای «https protocol not found» شکست می‌خورد؛ در آن حالت
+     * (مثلاً در خواندن صدای کانال زنده) باید از پراکسی محلی (LocalHlsProxy) استفاده کرد.
+     * این تابع FFmpeg را اجرا می‌کند؛ از نخ اصلی صدا نزنید. اگر بررسی نشد، «ندارد» فرض می‌شود (پراکسی همیشه امن است).
+     */
+    fun supportsHttps(): Boolean {
+        httpsCached?.let { return it }
+        return try {
+            val s = FFmpegKit.execute("-hide_banner -protocols")
+            val out = s.allLogsAsString.orEmpty()
+            if (out.contains("http", true)) {
+                val has = Regex("\\bhttps\\b").containsMatchIn(out)
+                httpsCached = has
+                has
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 

@@ -10,6 +10,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.SatFailLog
+import com.example.persianfontkeyboard.SatLangCheck
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -25,6 +27,9 @@ import kotlin.math.max
  * [EnvelopeAligner] پوشهٔ انرژیِ صدای پلیر (از [LiveAudioTap]) و صدای FFmpeg را مقایسه و خطا را اصلاح می‌کند؛
  * کاربر هم می‌تواند دستی جابه‌جا کند.
  *
+ * علت هر شکست در [SatFailLog] ثبت می‌شود (نشان ⚠ کنار نام کانال)، و اگر مدل گفتار با زبان گفتار نخواند
+ * ([SatLangCheck]) در متن وضعیت هشدار می‌آید.
+ *
  * همهٔ تابع‌های عمومیِ این کلاس باید از نخ اصلی صدا زده شوند (به پلیر دست می‌زنند)، جز [tapListener] که روی نخ صدا کار می‌کند.
  */
 @OptIn(UnstableApi::class)
@@ -38,7 +43,12 @@ class LiveEdgeSession(
     companion object {
         private const val RATE = 16_000
         private const val FRAME = 800
+        /** مهلت آماده‌شدن پلیر وقتی در حال بارگذاری نیست (مثلاً بی‌حرکت یا بدون پخش). */
         private const val WAIT_TIMEOUT_MS = 25_000L
+        /** مهلت بیشتر وقتی پلیر در حال بارگذاری (BUFFERING) است؛ روی اینترنت کند یا فیلترشده ۲۵ ثانیه کم بود. */
+        private const val WAIT_BUFFERING_MS = 90_000L
+        /** اگر پلیر خطای قطعی داد، بعد از این مدت (برای فرصت بازیابی خودکار) شکست اعلام می‌شود. */
+        private const val WAIT_ERROR_MS = 8_000L
         private const val PAUSE_RELEASE_MS = 45_000L
         private const val FIRST_SOLVE_AFTER_MS = 20_000L
         private const val SOLVE_EVERY_LOCKED_MS = 60_000L
@@ -63,6 +73,10 @@ class LiveEdgeSession(
     @Volatile var failure: String? = null
         private set
 
+    /** هشدار ناسازگاری مدل گفتار و زبان ([SatLangCheck])؛ null = مشکلی دیده نشد. */
+    @Volatile var langHint: String? = null
+        private set
+
     /** مقدارِ ساعت مشترک؛ تا [arm] نشده معنایی ندارد. */
     @Volatile var clock = LiveEdgeClock(System.currentTimeMillis() - 600_000L)
         private set
@@ -84,6 +98,7 @@ class LiveEdgeSession(
     private var lastRestarts = 0
     private var pausedSince = 0L
     private var lastFixed = -1
+    private var failCleared = false
     @Volatile private var solving = false
     @Volatile private var locked = false
     @Volatile private var lastCorr = 0.0
@@ -138,6 +153,8 @@ class LiveEdgeSession(
         lastRestarts = 0
         lastFixed = -1
         failure = null
+        failCleared = false
+        langHint = try { SatLangCheck.hint(app) } catch (_: Throwable) { null }
         windowSecCached = null
         waitingSince = System.currentTimeMillis()
         state = State.WAITING
@@ -191,15 +208,26 @@ class LiveEdgeSession(
                 }
             }
             State.WAITING -> {
-                val ready = try {
-                    p.playbackState == Player.STATE_READY && p.isCurrentMediaItemLive && off != C.TIME_UNSET
-                } catch (_: Throwable) {
-                    false
-                }
+                val ps = try { p.playbackState } catch (_: Throwable) { Player.STATE_IDLE }
+                val live = try { p.isCurrentMediaItemLive } catch (_: Throwable) { false }
+                val ready = ps == Player.STATE_READY && live && off != C.TIME_UNSET
                 if (ready) {
                     begin(p, dubbing, p95LatencySec)
-                } else if (now - waitingSince > WAIT_TIMEOUT_MS) {
-                    fail(AppLang.t("پلیر کانال زنده آماده نشد.", "The live channel player wasn't ready."))
+                } else {
+                    val waited = now - waitingSince
+                    val perr = try { p.playerError } catch (_: Throwable) { null }
+                    if (perr != null && waited > WAIT_ERROR_MS) {
+                        fail(
+                            AppLang.t(
+                                "پلیر کانال زنده خطا داد (${perr.errorCodeName}). لینک کانال یا اینترنت را بررسی کنید.",
+                                "The live channel player reported an error (${perr.errorCodeName}). Check the channel link or your connection."
+                            )
+                        )
+                    } else {
+                        // در حال بارگذاری (اینترنت کند/فیلترشده): مهلت بلندتر
+                        val limit = if (ps == Player.STATE_BUFFERING) WAIT_BUFFERING_MS else WAIT_TIMEOUT_MS
+                        if (waited > limit) fail(waitFailReason(ps, live, off))
+                    }
                 }
             }
             State.RUNNING -> {
@@ -211,6 +239,11 @@ class LiveEdgeSession(
                 if (!r.active && r.error != null) {
                     fail(r.error ?: "")
                     return
+                }
+                // با اولین صدای دریافتی، شکست قبلیِ ثبت‌شده برای این لینک پاک می‌شود
+                if (r.streaming && !failCleared) {
+                    failCleared = true
+                    try { SatFailLog.clear(app, url) } catch (_: Throwable) { }
                 }
                 if (r.restarts != lastRestarts) {
                     // دورهٔ تازه با تخمین تازه: هم‌ترازی از نو
@@ -237,6 +270,31 @@ class LiveEdgeSession(
             }
             else -> {}
         }
+    }
+
+    /** علتِ دقیقِ «پلیر آماده نشد» برای نمایش به کاربر (به‌جای پیام کلی). */
+    private fun waitFailReason(ps: Int, live: Boolean, off: Long): String = when {
+        ps == Player.STATE_BUFFERING -> AppLang.t(
+            "پلیر کانال زنده تا ۹۰ ثانیه بارگذاری شد ولی شروع نشد (اینترنت کند، لینک محدود یا فیلتر).",
+            "The live channel player kept buffering for 90 s and never started (slow connection, restricted link or filtering)."
+        )
+        ps == Player.STATE_IDLE -> AppLang.t(
+            "پلیر کانال زنده شروع به پخش نکرد؛ لینک کانال را عوض کنید یا دوباره امتحان کنید.",
+            "The live channel player never started; try another link for this channel or retry."
+        )
+        ps == Player.STATE_ENDED -> AppLang.t(
+            "پخش کانال پایان یافت (فهرست HLS پایان‌یافته است).",
+            "The channel playback ended (the HLS playlist has ended)."
+        )
+        !live -> AppLang.t(
+            "این پخش «زنده» شناخته نشد (فهرست HLS زنده نیست)؛ ترجمهٔ لبهٔ زنده فقط روی کانال‌های زنده کار می‌کند.",
+            "This stream isn't recognised as live (the HLS playlist isn't live); live-edge translation only works on live channels."
+        )
+        off == C.TIME_UNSET -> AppLang.t(
+            "پلیر تأخیر نسبت به پخش زنده را گزارش نکرد.",
+            "The player didn't report its offset from the live edge."
+        )
+        else -> AppLang.t("پلیر کانال زنده آماده نشد.", "The live channel player wasn't ready.")
     }
 
     private fun begin(p: ExoPlayer, dubbing: Boolean, p95: Double?) {
@@ -275,6 +333,8 @@ class LiveEdgeSession(
         reader = null
         failure = why
         state = State.FAILED
+        // علت را برای نشان ⚠ کنار کانال و «بررسی این کانال» نگه می‌داریم
+        try { SatFailLog.record(app, url, why) } catch (_: Throwable) { }
         onFailed?.invoke(why)
     }
 
@@ -378,7 +438,14 @@ class LiveEdgeSession(
 
     // ─────────── وضعیت برای نمایش ───────────
 
+    /** متن وضعیت؛ اگر مدل گفتار با زبان نخواند، یک خط هشدار هم ته آن می‌آید. */
     fun statusText(): String {
+        val base = statusCore()
+        val hint = langHint
+        return if (hint != null && (state == State.WAITING || state == State.RUNNING)) base + "\n⚠ " + hint else base
+    }
+
+    private fun statusCore(): String {
         val r = reader
         return when (state) {
             State.IDLE -> ""

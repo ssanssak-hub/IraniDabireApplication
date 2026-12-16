@@ -19,6 +19,8 @@ import java.util.Locale
  *
  * یک ضبط در هر زمان؛ ضبط با بستن صفحهٔ پخش ادامه می‌یابد (تا زمانی که برنامه زنده است) و با [stop] یا
  * رسیدن به سقف زمانی تمام می‌شود.
+ *
+ * اگر FFmpegِ برنامه https نداشته باشد، نشانی از پراکسی محلی می‌گذرد ([FfmpegHttpsBridge]).
  */
 object SatRecorder {
 
@@ -51,6 +53,7 @@ object SatRecorder {
     private var tsFile: File? = null
     private var stopRequested = false
     private var limitRunnable: Runnable? = null
+    @Volatile private var bridge: FfmpegHttpsBridge.Handle? = null
 
     fun addListener(l: Listener) { if (!listeners.contains(l)) listeners.add(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
@@ -62,6 +65,12 @@ object SatRecorder {
 
     private fun safeName(s: String): String =
         s.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40).ifEmpty { "channel" }
+
+    private fun closeBridge() {
+        val b = bridge
+        bridge = null
+        b?.close()
+    }
 
     /**
      * ضبط را شروع می‌کند. [headers] همان هدرهای پخش (Referer، User-Agent، …) است.
@@ -90,9 +99,12 @@ object SatRecorder {
         // HLS زنده: ضبط از آخرین قطعه شروع شود (پیش‌فرض FFmpeg سه قطعهٔ قبل است)؛ هم‌ترازی زیرنویس زندهٔ ذخیره‌شده دقیق‌تر می‌شود
         val hls = MovieFormat.isHls(url)
         val liveStart = if (hls) "-live_start_index -1 " else ""
+        // اگر FFmpeg https ندارد، از پراکسی محلی می‌گذرد (هدرها را پراکسی روی درخواست بالادستی می‌گذارد)
+        val h = FfmpegHttpsBridge.open(url, headers)
+        bridge = h
         val cmd = "-y -user_agent \"$ua\" $extra" +
             "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 " + liveStart +
-            "-i \"$url\" -map 0:v:0? -map 0:a? -c copy -f mpegts \"${ts.absolutePath}\""
+            "-i \"${h.url}\" -map 0:v:0? -map 0:a? -c copy -f mpegts \"${ts.absolutePath}\""
 
         stopRequested = false
         tsFile = ts
@@ -117,6 +129,7 @@ object SatRecorder {
             if (currentSize > 0L && firstDataAt == 0L) firstDataAt = System.currentTimeMillis()
         }) } catch (t: Throwable) {
             state = State.IDLE
+            closeBridge()
             return AppLang.t("شروع ضبط ممکن نشد: ", "Couldn't start recording: ") + (t.message ?: t.javaClass.simpleName)
         }
         sessionId = session.sessionId
@@ -143,6 +156,7 @@ object SatRecorder {
     }
 
     private fun finishWith(file: File?, error: String?) {
+        closeBridge()
         synchronized(this) {
             state = State.IDLE
             sessionId = -1L

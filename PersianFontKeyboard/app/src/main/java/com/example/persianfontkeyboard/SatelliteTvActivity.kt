@@ -540,6 +540,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             val hasPreset = SatChannelPresets.get(this@SatelliteTvActivity, item.key) != null
             h.title.text = (if (broken) "⚠ " else "") + (if (hasPreset) "🎛 " else "") + item.name
             val parts = ArrayList<String>()
+            // علت آخرین شکست این کانال (ترجمهٔ زنده/پخش)، مثل «⚠ از این کانال صدایی نرسید»؛ با اولین موفقیت پاک می‌شود
+            SatFailLog.badge(this@SatelliteTvActivity, item)?.let { parts.add(it) }
             parts.add(item.info.category.icon + " " + item.info.category.title(en()))
             if (item.info.country.isNotBlank()) parts.add(SatClassifier.countryName(item.info.country, en()))
             val best = item.best.height
@@ -623,7 +625,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("🔐 نام کاربری و رمز این کانال…", "🔐 Username and password for this channel…"),
             AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link"),
             AppLang.t("ℹ لینک‌ها و جزئیات", "ℹ Links and details"),
-            AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبله…", "🎛 Translation & dubbing preset…")
+            AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبله…", "🎛 Translation & dubbing preset…"),
+            AppLang.t("🩺 بررسی این کانال", "🩺 Check this channel")
         )
         AlertDialog.Builder(this)
             .setTitle(item.name)
@@ -638,6 +641,10 @@ class SatelliteTvActivity : AppCompatActivity() {
                     }
                     3 -> showDetails(item)
                     4 -> SatChannelPresets.showDialog(this, item) { refreshList() }
+                    5 -> {
+                        val ch = item.best
+                        SatDiagnose.show(this, item.name, ch.url, SatRepo.headersFor(this, item, ch))
+                    }
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
