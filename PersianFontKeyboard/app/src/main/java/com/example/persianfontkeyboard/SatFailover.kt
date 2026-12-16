@@ -36,7 +36,11 @@ object SatFailoverLogic {
  */
 object SatFailover {
 
-    /** لینک بعدی برای [item] پس از شکست [currentUrl]؛ null اگر لینک دیگری نیست. */
+    /**
+     * لینک بعدی برای [item] پس از شکست [currentUrl]؛ null اگر لینک دیگری نیست.
+     * اول لینک‌های بدون شکستِ تازه؛ اگر هیچ‌کدام نبود، لینک‌های دارای شکستِ قدیمیِ ثبت‌شده هم یک شانس دوباره می‌گیرند
+     * (شاید در این فاصله درست شده باشند). لینک‌های مرده و امتحان‌شده در این نشست هیچ‌وقت برنمی‌گردند.
+     */
     fun next(ctx: Context, item: SatItem, currentUrl: String, tried: Set<String>): SatChannel? {
         val vs = item.variants
         if (vs.size < 2) return null
@@ -44,7 +48,8 @@ object SatFailover {
         val failed = SatFailLog.failedKeys(ctx, urls)
         val statuses = urls.map { SatHealth.status(ctx, it) }
         val triedKeys = tried.map { SatFailLogCodec.keyOf(it) }.toSet()
-        val i = SatFailoverLogic.pickNext(urls, currentUrl, triedKeys, statuses, failed)
+        var i = SatFailoverLogic.pickNext(urls, currentUrl, triedKeys, statuses, failed)
+        if (i < 0 && failed.isNotEmpty()) i = SatFailoverLogic.pickNext(urls, currentUrl, triedKeys, statuses, emptySet())
         return if (i < 0) null else vs[i]
     }
 }
