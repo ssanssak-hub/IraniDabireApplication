@@ -72,6 +72,7 @@ import java.util.Locale
  *  • صدا و زیرنویس داخلی استریم، حالت تصویر، تایمر خواب، تصویر در تصویر (PiP)
  *  • پرش بین کانال‌ها (کشیدن انگشت به چپ/راست یا دکمه‌ها)
  *  • ترجمه و دوبلهٔ زنده با «موتور ترجمه» برنامه ([LiveTranslateController]) برای کانال‌های HLS
+ *  • «🩺 بررسی این کانال» ([SatDiagnose]) و جابه‌جایی هوشمند بین لینک‌ها ([SatFailover]) با ثبت علت شکست ([SatFailLog])
  */
 @OptIn(UnstableApi::class)
 class SatelliteTvPlayerActivity : AppCompatActivity() {
@@ -94,6 +95,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private var authProblem = false
     private var inPip = false
     private var wasPlaying = true
+
+    /** لینک‌هایی از کانال فعلی که در همین نشست شکست خورده‌اند (برای [SatFailover]؛ با اولین پخش موفق خالی می‌شود). */
+    private val triedUrls = HashSet<String>()
+    private var triedFor = ""
+
+    /** متن کوتاه آخرین خطای پخش (مثل «ERROR_CODE_IO_… (HTTP 403)») برای ثبت در [SatFailLog]. */
+    private var lastErrorText = ""
 
     /** پخش فقط صدا: تصویر خاموش می‌شود (مصرف اینترنت و باتری کمتر) و با رفتن به پس‌زمینه پخش قطع نمی‌شود. */
     private var audioOnly = false
@@ -375,6 +383,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             val c = cur
             if (c != null) refreshLinks(c, true)
         })
+        errorBox.addView(tb(AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)")) { runDiagnose() })
         credButton = tb(AppLang.t("🔐 نام کاربری و رمز این کانال", "🔐 Username and password")) { showCredDialog() }
         credButton.visibility = View.GONE
         errorBox.addView(credButton)
@@ -573,6 +582,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private fun updateInfo() {
         val it = cur ?: return
         val parts = ArrayList<String>()
+        // علت آخرین شکست این کانال (اگر هست)، مثل «⚠ از این کانال صدایی نرسید»
+        SatFailLog.badge(this, it)?.let { b -> parts.add(b) }
         parts.add(it.info.category.icon + " " + it.info.category.title(en()))
         val f = player?.videoFormat
         if (f != null && f.height > 0) {
@@ -684,7 +695,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     Player.STATE_BUFFERING -> loading.visibility = View.VISIBLE
                     Player.STATE_READY -> {
                         loading.visibility = View.GONE; hideError(); retries = 0
-                        cur?.variants?.getOrNull(varIdx)?.url?.let { u -> SatHealth.mark(applicationContext, u, SatHealth.OK) }
+                        // پخش موفق: حلقهٔ «لینک بعدی» و علت شکست قبلیِ این لینک پاک می‌شود
+                        triedUrls.clear()
+                        lastErrorText = ""
+                        cur?.variants?.getOrNull(varIdx)?.url?.let { u ->
+                            SatHealth.mark(applicationContext, u, SatHealth.OK)
+                            SatFailLog.clear(applicationContext, u)
+                        }
                     }
                     else -> {}
                 }
@@ -721,6 +738,12 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun startChannel(item: SatItem, variant: Int) {
         cur = item
+        // لینک‌های امتحان‌شده فقط تا عوض‌شدن کانال نگه داشته می‌شوند (تعویض لینک همان کانال آن‌ها را نگه می‌دارد)
+        if (triedFor != item.key) {
+            triedUrls.clear()
+            triedFor = item.key
+            lastErrorText = ""
+        }
         varIdx = variant.coerceIn(0, item.variants.lastIndex)
         formats = formatsFor(item.variants[varIdx].url)
         attempt = 0
@@ -803,6 +826,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         prepareCurrent()
     }
 
+    /** «🩺 بررسی این کانال»: علت مشکل را مرحله‌به‌مرحله نشان می‌دهد ([SatDiagnose]). */
+    private fun runDiagnose() {
+        val item = cur ?: return
+        val ch = item.variants.getOrNull(varIdx) ?: return
+        SatDiagnose.show(this, item.name, ch.url, SatRepo.headersFor(this, item, ch))
+    }
+
     private fun httpCodeOf(e: Throwable): Int {
         var t: Throwable? = e
         while (t != null) {
@@ -821,6 +851,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             return
         }
         val code = httpCodeOf(e)
+        lastErrorText = e.errorCodeName + (if (code > 0) " (HTTP $code)" else "")
         val url = item.variants.getOrNull(varIdx)?.url
         if (code == 401 || code == 403) {
             // اول یک بار با Referer/Origin مرورگرمانند (اگر کاربر رمز اختصاصی نگذاشته)
@@ -930,12 +961,20 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** به لینک بعدی همین کانال (کیفیت/منبع دیگر) می‌رود؛ false اگر لینک دیگری نیست. */
+    /**
+     * به لینک بعدیِ همین کانال می‌رود؛ false اگر لینک دیگری نیست. لینک فعلی با علت شکست در [SatFailLog] ثبت می‌شود
+     * و [SatFailover] بهترین لینکِ امتحان‌نشده را برمی‌گزیند (سالم‌ها اول؛ مرده‌ها و شکست‌خورده‌ها آخر یا هیچ).
+     */
     private fun nextVariant(): Boolean {
         val item = cur ?: return false
-        if (varIdx + 1 >= item.variants.size) return false
+        val curUrl = item.variants.getOrNull(varIdx)?.url ?: return false
+        triedUrls.add(curUrl)
+        if (lastErrorText.isNotBlank()) SatFailLog.record(applicationContext, curUrl, lastErrorText)
+        val next = SatFailover.next(this, item, curUrl, triedUrls) ?: return false
+        val idx = item.variants.indexOf(next)
+        if (idx < 0) return false
         toast(AppLang.t("لینک بعدی این کانال امتحان می‌شود…", "Trying this channel's next link…"))
-        startChannel(item, varIdx + 1)
+        startChannel(item, idx)
         return true
     }
 
@@ -944,6 +983,11 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         errorText.text = msg
         credButton.visibility = if (auth) View.VISIBLE else View.GONE
         errorBox.visibility = View.VISIBLE
+        // علت را برای نشان ⚠ کنار کانال نگه می‌داریم
+        if (lastErrorText.isNotBlank()) {
+            cur?.variants?.getOrNull(varIdx)?.url?.let { u -> SatFailLog.record(applicationContext, u, lastErrorText) }
+            updateInfo()
+        }
         setControls(true)
     }
 
@@ -1335,7 +1379,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("🔢 رفتن به شمارهٔ کانال", "🔢 Go to channel number"),
             AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبلهٔ این کانال", "🎛 Translation & dubbing preset for this channel"),
             AppLang.t("🔔 یادآورهای من", "🔔 My reminders"),
-            AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)")
+            AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)"),
+            AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -1364,6 +1409,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                         SatRepo.find(key)?.let { c -> startChannelSmart(c, SatStore.lastVariant(this, c.key)) }
                     }
                     14 -> SatSmartSettings.showDialog(this)
+                    15 -> runDiagnose()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
