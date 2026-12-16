@@ -2,6 +2,7 @@ package com.example.persianfontkeyboard
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -12,21 +13,22 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * «قلم هوشمند اوستایی»: شکل هر حرف اوستایی (بلوک Unicode اوستایی، U+10B00 تا U+10B35) مستقیماً از
- * فونت پایهٔ برنامه (irani_dAbirI.ttf از راه [AncientGlyphs.baseTypeface]) گرفته می‌شود. هر حرف یک قلم دارد؛
- * پس نوار قلم همان انتخاب‌کنندهٔ حرف است و حرف انتخاب‌شده مثل بقیهٔ ضربه‌ها ذخیره می‌شود.
+ * فونت پایهٔ برنامه (irani_dAbirI.ttf از راه [AncientGlyphs.baseTypeface]) گرفته می‌شود. هر حرف یک قلم دارد و
+ * این قلم‌ها زیر آیکون «حروف اوستایی» در طراحی آزاد نشان داده می‌شوند (نه در تب «قلم‌های ثابت»).
  *
  * «هوشمند» یعنی همان منطق قلم میخی هوشمند:
- *  - ضربه کوتاه یا یک لمس: حرف با اندازهٔ قلم و ایستاده مهر می‌شود.
- *  - کشیدن: عرض حرف هم‌اندازهٔ طول کشیدن می‌شود (نسبت‌های حرف حفظ می‌شود)، زاویه به مضرب ۱۵°
- *    قفل می‌شود و همیشه طوری چرخانده می‌شود که حرف وارونه نشود.
+ *  - ضربهٔ کوتاه یا یک لمس: حرف با اندازهٔ قلم مهر می‌شود.
+ *  - کشیدن: عرض حرف هم‌اندازهٔ طول کشیدن می‌شود (نسبت‌های حرف حفظ می‌شود)، زاویه به مضرب ۱۵° قفل می‌شود و
+ *    همیشه طوری چرخانده می‌شود که حرف وارونه نشود.
  *  - فشار قلم: دورخط حرف را ضخیم‌تر می‌کند.
- * همهٔ این‌ها از نقطه‌های ذخیره‌شدهٔ خود ضربه می‌آید؛ پس بعد از بازکردن دوبارهٔ طرح هم یکی‌اند.
+ * همه از نقطه‌های ذخیره‌شدهٔ خود ضربه می‌آید؛ پس بعد از باز کردن دوبارهٔ طرح هم همان می‌ماند.
  *
- * رسم از راه [FreeDesignPensNature2D] (نوع حامل [PenKind.WIND_LEAVES]) انجام می‌شود؛ فونت از [init] گرفته می‌شود
+ * رسم از راه [FreeDesignPensNature2D] (نوع حامل [PenKind.WIND_LEAVES]) انجام می‌شود و فونت از [init] گرفته می‌شود
  * (از FreeDesignBrushAssets.init هنگام شروع طراحی آزاد).
  */
 object FreeDesignPensAvestan {
@@ -83,6 +85,41 @@ object FreeDesignPensAvestan {
         }
     }
 
+    /** حرف را با مرکز (cx،cy) و بلندی/پهنای حداکثر [h] با [paint] می‌کشد؛ false اگر فونت آماده نیست. */
+    fun drawGlyphIcon(c: Canvas, cp: Int, cx: Float, cy: Float, h: Float, paint: Paint): Boolean {
+        val glyph = outline(cp) ?: return false
+        val b = synchronized(outlines) { sizes[cp] } ?: return false
+        val sc = min(h / b.height().coerceAtLeast(1f), h / b.width().coerceAtLeast(1f))
+        c.save()
+        c.translate(cx, cy)
+        c.scale(sc, sc)
+        c.drawPath(glyph, paint)
+        c.restore()
+        return true
+    }
+
+    private fun lighten(color: Int): Int {
+        val k = 0.62f
+        return Color.rgb(
+            (Color.red(color) + (255 - Color.red(color)) * k).toInt().coerceIn(0, 255),
+            (Color.green(color) + (255 - Color.green(color)) * k).toInt().coerceIn(0, 255),
+            (Color.blue(color) + (255 - Color.blue(color)) * k).toInt().coerceIn(0, 255)
+        )
+    }
+
+    /** کاشی پیش‌نمایش نوار قلم: خود حرف، روشن‌شده تا روی زمینهٔ تیره دیده شود. */
+    fun drawTile(c: Canvas, pen: DesignPen, s: Float, color: Int) {
+        val cp = cpOf(pen.id)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.FILL
+        p.color = lighten(color or (0xFF shl 24))
+        if (!drawGlyphIcon(c, cp, s / 2f, s / 2f, s * 0.58f, p)) {
+            p.textSize = s * 0.2f
+            p.textAlign = Paint.Align.CENTER
+            c.drawText("U+${hex(cp)}", s / 2f, s / 2f, p)
+        }
+    }
+
     fun draw(canvas: Canvas, pts: List<StrokePoint>, pen: DesignPen, color: Int, size: Float, alpha: Int) {
         if (pts.isEmpty()) return
         val cp = cpOf(pen.id)
@@ -102,7 +139,6 @@ object FreeDesignPensAvestan {
         val cx: Float
         val cy: Float
         if (len < stampH * 0.6f) {
-            // ضربهٔ کوتاه: مهر ایستاده با اندازهٔ قلم
             var sx = 0f
             var sy = 0f
             for (p in pts) {
@@ -113,7 +149,6 @@ object FreeDesignPensAvestan {
             cy = sy / pts.size
             scale = stampH / b.height().coerceAtLeast(1f)
         } else {
-            // ضربهٔ بلند: عرض حرف = طول کشیدن، زاویه قفل‌شده به مضرب ۱۵°
             var a = (atan2(dy, dx) * 180.0 / PI).toFloat()
             if (a > 90f) a -= 180f
             if (a < -90f) a += 180f
