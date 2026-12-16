@@ -153,7 +153,7 @@ class FreeDesignActivity : AppCompatActivity() {
     private val penPreviews = HashMap<String, Bitmap>()
 
     /** ★ فیلتر نوار قلم: NONE بسته، FIXED قلم‌های ثابت، ANIMATED قلم‌های متحرک. */
-    private enum class PenStripFilter { NONE, FIXED, ANIMATED, PEN3D, PEN3D_STATIC }
+    private enum class PenStripFilter { NONE, FIXED, ANIMATED, PEN3D, PEN3D_STATIC, AVESTAN }
     private var penStripFilter = PenStripFilter.NONE
     private val penCatalogChangedListener: () -> Unit = {
         runOnUiThread {
@@ -1821,7 +1821,8 @@ class FreeDesignActivity : AppCompatActivity() {
     /** ★ فهرست قلم‌های هر آیکون؛ هم برای ساخت نوار و هم برای نمایش تعداد استفاده می‌شود. */
     private fun pensForFilter(filter: PenStripFilter): List<DesignPen> = when (filter) {
         PenStripFilter.FIXED -> FreeDesignPens.all.filter {
-            it.kind != PenKind.ERASER && !it.id.startsWith("anim_") && !FreeDesignPens3DStatic.has(it.id)
+            it.kind != PenKind.ERASER && !it.id.startsWith("anim_") && !FreeDesignPens3DStatic.has(it.id) &&
+            !FreeDesignPensAvestan.owns(it.id)
         }
         PenStripFilter.ANIMATED -> FreeDesignPens.all.filter {
             it.kind != PenKind.ERASER && it.id.startsWith("anim_") && !it.id.startsWith("anim_3d_")
@@ -1829,6 +1830,7 @@ class FreeDesignActivity : AppCompatActivity() {
         PenStripFilter.PEN3D -> FreeDesignPens.all.filter { it.id.startsWith("anim_3d_") }
         // ★ قلم‌های سه‌بعدیِ ثابت (قلم‌های Paint 3D و دوازده قلم طراحی و نقاشی: ذغال، پاستل، مرکب، کاردک، ...)
         PenStripFilter.PEN3D_STATIC -> FreeDesignPens.all.filter { FreeDesignPens3DStatic.has(it.id) }
+        PenStripFilter.AVESTAN -> FreeDesignPensAvestan.pens
         PenStripFilter.NONE -> emptyList()
     }
 
@@ -1840,6 +1842,7 @@ class FreeDesignActivity : AppCompatActivity() {
             PenStripFilter.ANIMATED -> AppLang.t("قلم متحرک", "Animated pen")
             PenStripFilter.PEN3D -> AppLang.t("قلم سه‌بعدی متحرک", "Animated 3D pen")
             PenStripFilter.PEN3D_STATIC -> AppLang.t("قلم سه‌بعدی ثابت", "Fixed 3D pen")
+            PenStripFilter.AVESTAN -> AppLang.t("حروف اوستایی", "Avestan letters")
             PenStripFilter.NONE -> return
         }
         val hint = if (filter == PenStripFilter.PEN3D_STATIC) AppLang.t("\nاگر خواستید، رنگ را از آیکون «رنگ قلم» تعیین کنید", "\nIf you wish, set the color with the “Pen color” icon") else ""
@@ -2839,6 +2842,13 @@ class FreeDesignActivity : AppCompatActivity() {
             AppLang.t("قلم‌های سه‌بعدی ثابت", "Fixed 3D pens"),
             active = penStripFilter == PenStripFilter.PEN3D_STATIC
         ) { togglePenStrip(PenStripFilter.PEN3D_STATIC) }
+
+        // ★ دکمهٔ حروف اوستایی: هر حرف یک قلم هوشمند است و شکلش از فونت برنامه می‌آید
+        iconBtn(
+            FreeDesignIcons.Icon.AVESTAN_PEN,
+            AppLang.t("حروف اوستایی", "Avestan letters"),
+            active = penStripFilter == PenStripFilter.AVESTAN
+        ) { togglePenStrip(PenStripFilter.AVESTAN) }
 
         eraserBtn = iconBtn(
             FreeDesignIcons.Icon.ERASER, AppLang.t("پاک‌کن", "Eraser"),

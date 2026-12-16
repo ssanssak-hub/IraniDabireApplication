@@ -26,7 +26,7 @@ import kotlin.random.Random
 object FreeDesignIcons {
 
     enum class Icon {
-        UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
+        AVESTAN_PEN, UNDO, REDO, TRASH, PLAY, PAUSE, SPEED, MOVE,
         SYM_OFF, SYM_H, SYM_V, SYM_QUAD,
         COLOR_DISC, TEXT_COLOR, BG_COLOR, BG_IMAGE, ERASER, PEN,
         ANIMATED_PEN,   // ★ آیکون دکمهٔ قلم‌های متحرک
@@ -175,6 +175,18 @@ object FreeDesignIcons {
 
         private fun drawIcon(c: Canvas) {
             when (kind) {
+                Icon.AVESTAN_PEN -> {
+                    // ★ حروف اوستایی: حرف اوستایی از فونت برنامه (اگر آماده نبود، یک قلم ساده)
+                    if (!FreeDesignPensAvestan.drawGlyphIcon(c, 0x10B00, 12f, 12f, 19f, solid())) {
+                        val p = line(1.9f)
+                        c.save()
+                        c.rotate(-38f, 12f, 12f)
+                        c.drawRoundRect(RectF(5f, 3.5f, 15f, 19f), 2.2f, 2.2f, p)
+                        c.drawLine(5f, 8f, 15f, 8f, p)
+                        poly(c, solid(0.9f), true, 15f, 3.5f, 20f, 8.5f, 15f, 13.5f)
+                        c.restore()
+                    }
+                }
                 Icon.UNDO -> drawUndo(c)
                 Icon.REDO -> {
                     c.save()
@@ -671,6 +683,11 @@ object FreeDesignIcons {
             val inset = (s * 0.19f).toInt()
             ic.setBounds(inset, inset, sizePx - inset, sizePx - inset)
             ic.draw(c)
+            return bmp
+        }
+
+        if (FreeDesignPensAvestan.owns(pen.id)) {
+            FreeDesignPensAvestan.drawTile(c, pen, s, colorStyle.firstColor())
             return bmp
         }
 
