@@ -10,6 +10,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.SatFailLog
+import com.example.persianfontkeyboard.SatLangCheck
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -24,6 +26,9 @@ import kotlin.math.max
  * زمانِ نتیجه‌ها روی «ساعت مشترک» ([LiveEdgeClock]) است. برای این‌که زیرنویس دقیق بنشیند،
  * [EnvelopeAligner] پوشهٔ انرژیِ صدای پلیر (از [LiveAudioTap]) و صدای FFmpeg را مقایسه و خطا را اصلاح می‌کند؛
  * کاربر هم می‌تواند دستی جابه‌جا کند.
+ *
+ * علت هر شکست در [SatFailLog] ثبت می‌شود (نشان ⚠ کنار نام کانال)، و اگر مدل گفتار با زبان گفتار نخواند
+ * ([SatLangCheck]) در متن وضعیت هشدار می‌آید.
  *
  * همهٔ تابع‌های عمومیِ این کلاس باید از نخ اصلی صدا زده شوند (به پلیر دست می‌زنند)، جز [tapListener] که روی نخ صدا کار می‌کند.
  */
@@ -68,6 +73,10 @@ class LiveEdgeSession(
     @Volatile var failure: String? = null
         private set
 
+    /** هشدار ناسازگاری مدل گفتار و زبان ([SatLangCheck])؛ null = مشکلی دیده نشد. */
+    @Volatile var langHint: String? = null
+        private set
+
     /** مقدارِ ساعت مشترک؛ تا [arm] نشده معنایی ندارد. */
     @Volatile var clock = LiveEdgeClock(System.currentTimeMillis() - 600_000L)
         private set
@@ -89,6 +98,7 @@ class LiveEdgeSession(
     private var lastRestarts = 0
     private var pausedSince = 0L
     private var lastFixed = -1
+    private var failCleared = false
     @Volatile private var solving = false
     @Volatile private var locked = false
     @Volatile private var lastCorr = 0.0
@@ -143,6 +153,8 @@ class LiveEdgeSession(
         lastRestarts = 0
         lastFixed = -1
         failure = null
+        failCleared = false
+        langHint = try { SatLangCheck.hint(app) } catch (_: Throwable) { null }
         windowSecCached = null
         waitingSince = System.currentTimeMillis()
         state = State.WAITING
@@ -227,6 +239,11 @@ class LiveEdgeSession(
                 if (!r.active && r.error != null) {
                     fail(r.error ?: "")
                     return
+                }
+                // با اولین صدای دریافتی، شکست قبلیِ ثبت‌شده برای این لینک پاک می‌شود
+                if (r.streaming && !failCleared) {
+                    failCleared = true
+                    try { SatFailLog.clear(app, url) } catch (_: Throwable) { }
                 }
                 if (r.restarts != lastRestarts) {
                     // دورهٔ تازه با تخمین تازه: هم‌ترازی از نو
@@ -316,6 +333,8 @@ class LiveEdgeSession(
         reader = null
         failure = why
         state = State.FAILED
+        // علت را برای نشان ⚠ کنار کانال و «بررسی این کانال» نگه می‌داریم
+        try { SatFailLog.record(app, url, why) } catch (_: Throwable) { }
         onFailed?.invoke(why)
     }
 
@@ -419,7 +438,14 @@ class LiveEdgeSession(
 
     // ─────────── وضعیت برای نمایش ───────────
 
+    /** متن وضعیت؛ اگر مدل گفتار با زبان نخواند، یک خط هشدار هم ته آن می‌آید. */
     fun statusText(): String {
+        val base = statusCore()
+        val hint = langHint
+        return if (hint != null && (state == State.WAITING || state == State.RUNNING)) base + "\n⚠ " + hint else base
+    }
+
+    private fun statusCore(): String {
         val r = reader
         return when (state) {
             State.IDLE -> ""
