@@ -563,9 +563,9 @@ object GlyphPractice {
         col.addView(TextView(act).apply {
             textSize = 11.5f
             setTextColor(ThemeManager.themeColor(act, R.attr.appSecondaryText))
-            text = AppLang.t("ترتیب و جهت کشیدن از روی اسکلت شکل حدس زده می‌شود و ترتیب رسمی خوشنویسی نیست.", "The order and direction are guessed from the shape's skeleton; it isn't an official calligraphic order.")
+            this.text = AppLang.t("ترتیب و جهت کشیدن از روی اسکلت شکل حدس زده می‌شود و ترتیب رسمی خوشنویسی نیست.", "The order and direction are guessed from the shape's skeleton; it isn't an official calligraphic order.")
         })
-        col.addView(Button(act).apply { text = AppLang.t("↻ دوباره پخش", "↻ Replay"); isAllCaps = false; setOnClickListener { v.play() } })
+        col.addView(Button(act).apply { this.text = AppLang.t("↻ دوباره پخش", "↻ Replay"); isAllCaps = false; setOnClickListener { v.play() } })
         AlertDialog.Builder(act).setTitle(AppLang.t("ترتیب کشیدن — ", "Stroke order — ") + text).setView(col)
             .setPositiveButton(AppLang.t("بستن", "Close"), null).show()
     }
