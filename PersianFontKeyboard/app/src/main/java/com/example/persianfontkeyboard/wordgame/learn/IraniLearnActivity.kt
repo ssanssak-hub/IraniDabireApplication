@@ -345,8 +345,10 @@ class IraniLearnActivity : AppCompatActivity() {
     }
 
     // ================================================================== صفحهٔ اصلی
+    /** کارت‌های توضیحی (گام ۴ و ۵: واژه‌نامه و دبیره ایرانی) همیشه باز هستند و قفل مرحله‌ها روی آن‌ها اثر ندارد. */
     private fun stageUnlocked(i: Int): Boolean =
-        !LearnSettings.lockStages(this) || i == 0 || LearnSettings.passed(this, LearnContent.stages[i - 1].id)
+        LearnContent.stages[i].step >= 4 ||
+            !LearnSettings.lockStages(this) || i == 0 || LearnSettings.passed(this, LearnContent.stages[i - 1].id)
 
     private fun showHome() {
         clear(Screen.HOME, AppLang.t("آموزش دبیره ایرانی", "Learn the Iranian script"))
@@ -368,7 +370,13 @@ class IraniLearnActivity : AppCompatActivity() {
                 if (lastStep == 1 && s.step == 3) addStep2Card()
                 lastStep = s.step
                 add(st.label(
-                    when (s.step) { 1 -> LearnContent.STEP_TITLE_1; 2 -> LearnContent.STEP_TITLE_2; else -> LearnContent.STEP_TITLE_3 },
+                    when (s.step) {
+                        1 -> LearnContent.STEP_TITLE_1
+                        2 -> LearnContent.STEP_TITLE_2
+                        3 -> LearnContent.STEP_TITLE_3
+                        4 -> LearnContent.STEP_TITLE_4
+                        else -> LearnContent.STEP_TITLE_5
+                    },
                     14f, bold = true
                 ), 18)
             }
@@ -400,6 +408,7 @@ class IraniLearnActivity : AppCompatActivity() {
         card.addView(st.label(mark + s.title, 13.5f, bold = true))
         val sub = when {
             !unlocked -> "پس از گذراندن مرحلهٔ پیش از این باز می‌شود."
+            s.kind == StageKind.INFO && s.step >= 4 -> if (done) "خوانده شد" else "برای دیدن توضیح لمس کنید"
             s.kind == StageKind.INFO -> if (done) "خوانده شد" else "آموزش (بدون پرسش)"
             best >= 0 -> "بهترین درصد: $best٪" + if (done) " · قبول" else ""
             else -> "هنوز انجام نشده"
@@ -894,7 +903,7 @@ class IraniLearnActivity : AppCompatActivity() {
     private fun showConverter() {
         clear(Screen.CONVERTER, AppLang.t("مبدل خط به خط", "Script converter"))
         add(st.label("مبدل خط به خط", 18f, bold = true))
-        add(rich("تبدیل دبیره ایرانی ⇄ لاتین ⇄ فارسی-عربی فقط با ۳۶ حرف جدول و هماهنگ با فرهنگ واژگان. هنگام نوشتن، تبدیل‌های sh→š ، ch→č ، ai→ay ، ei→ey ، gh→ğ ، kh→x ، zh→ž و ص ث←س ، ع←ء ، ظ ض←ز ، ح←ه خودکار انجام می‌شود. «-e» پایان واژه در لاتین کسرهٔ اضافه (کئلیل) می‌شود.", 12f, dim = true), 4)
+        add(rich("تبدیل دبیره ایرانی ⇄ لاتین ⇄ فارسی-عربی فقط با ۳۶ حرف جدول و هماهنگ با فرهنگ واژگان. هنگام نوشتن، تبدیل‌های sh→š ، ch→č ، ai→ay ، ei→ey ، gh→ğ ، kh→x ، zh→ž و ص ث←س ، ع←ء ، ظ ض←ز ، ح←ه خودکار انجام می‌شود. «-e» پایان واژه در لاتین کسرهٔ اضافه (کئلیل) می‌شود. اگر خطی که می‌نویسید فارسی-عربی باشد، خروجی فارسی-عربی دقیقاً همان است که نوشته‌اید و هیچ قانونی روی آن اعمال نمی‌شود.", 12f, dim = true), 4)
 
         add(st.label("خطی که می‌نویسید:", 12.5f, bold = true), 10)
         val sp = st.spinner(listOf("لاتین", "فارسی-عربی", "دبیره ایرانی"))
@@ -1139,7 +1148,8 @@ class IraniLearnActivity : AppCompatActivity() {
         if (rewrite) {
             val fixed = when (convSource) {
                 0 -> DabirehCore.normalizeLatin(text).let { if (fixKg) DabirehCore.fixBackFrontLatin(it) else it }
-                1 -> DabirehCore.normalizePersian(text)
+                // فارسی-عربی: آنچه کاربر می‌نویسد هرگز در کادر بازنویسی نمی‌شود (هیچ قانونی روی ورودی اعمال نمی‌شود)
+                1 -> text
                 else -> text
             }
             if (fixed != text) {
@@ -1183,7 +1193,10 @@ class IraniLearnActivity : AppCompatActivity() {
                 }
             }
             1 -> {
-                val per = DabirehCore.normalizePersian(text)
+                // ورودی فارسی-عربی: خروجی فارسی-عربی دقیقاً همان متنی است که کاربر نوشته (بدون نرمال‌سازی و بدون هیچ قانونی).
+                // فقط برای ساختن دبیره و لاتین از نسخهٔ نرمال‌شده استفاده می‌شود.
+                val raw = text
+                val per = DabirehCore.normalizePersian(raw)
                 val kl = ArrayList<String>()
                 keys = word.replace(per) { m ->
                     total++
@@ -1193,9 +1206,9 @@ class IraniLearnActivity : AppCompatActivity() {
                     k
                 }
                 latin = DabirehCore.keysToLatin(keys)
-                persian = per
-                val pw = word.findAll(per).map { it.value }.toList()
-                kl.forEachIndexed { i, k -> triples.add(Triple(k, DabirehCore.keysToLatin(k), pw[i])) }
+                persian = raw
+                val pw = word.findAll(raw).map { it.value }.toList()
+                kl.forEachIndexed { i, k -> triples.add(Triple(k, DabirehCore.keysToLatin(k), pw.getOrElse(i) { "" })) }
             }
             else -> {
                 keys = text
@@ -1224,6 +1237,8 @@ class IraniLearnActivity : AppCompatActivity() {
         convStatus?.text = when {
             total == 0 -> ""
             convSource == 0 -> "لاتین ← دبیره دقیق است؛ فارسی-عربی از فرهنگ واژگان ($matched از $total واژه) یا به‌صورت تقریبی ساخته شد."
+            convSource == 1 && matched == total -> "همهٔ واژه‌ها با فرهنگ واژگان همگام شد ✓ (خروجی فارسی-عربی دقیقاً همان نوشتهٔ شماست)"
+            convSource == 1 -> "$matched از $total واژه در فرهنگ واژگان بود؛ بقیه تقریبی به دبیره و لاتین تبدیل شد. خروجی فارسی-عربی دقیقاً همان نوشتهٔ شماست."
             matched == total -> "همهٔ واژه‌ها با فرهنگ واژگان همگام شد ✓"
             else -> "$matched از $total واژه در فرهنگ واژگان بود؛ بقیه تقریبی تبدیل شد (بدون اعراب، مصوت‌های کوتاه حدسی است). برای تبدیل دقیق از لاتین استفاده کنید."
         }
