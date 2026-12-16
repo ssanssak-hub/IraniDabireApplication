@@ -61,20 +61,31 @@ object SatFailLogCodec {
 }
 
 /**
- * «علت آخرین شکست» هر کانال. ترجمهٔ زنده ([com.example.persianfontkeyboard.translate.LiveEdgeSession]) و
- * «بررسی این کانال» ([SatDiagnose]) آن را می‌نویسند؛ فهرست کانال‌ها با [badge] کنار نام کانال نشان می‌دهد
+ * «علت آخرین شکست» هر کانال. ترجمهٔ زنده ([com.example.persianfontkeyboard.translate.LiveEdgeSession])،
+ * پخش‌کننده و «بررسی این کانال» ([SatDiagnose]) آن را می‌نویسند؛ فهرست کانال‌ها با [badge] کنار نام کانال نشان می‌دهد
  * (مثلاً «⚠ از این کانال صدایی نرسید»). با اولین موفقیت پاک می‌شود.
+ *
+ * نقشهٔ رمزگشایی‌شده در حافظه نگه داشته می‌شود (فهرست کانال‌ها برای هر ردیف [badge] را صدا می‌زند).
  */
 object SatFailLog {
     private const val PREFS = "sat_fail_log"
     private const val KEY = "map"
     private val lock = Any()
+    private var cache: Map<String, SatFail>? = null
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun load(c: Context): Map<String, SatFail> = SatFailLogCodec.decode(prefs(c).getString(KEY, null))
+    /** فقط داخل synchronized(lock) صدا زده شود. */
+    private fun load(c: Context): Map<String, SatFail> {
+        cache?.let { return it }
+        val m = SatFailLogCodec.decode(prefs(c).getString(KEY, null))
+        cache = m
+        return m
+    }
 
+    /** فقط داخل synchronized(lock) صدا زده شود. */
     private fun save(c: Context, m: Map<String, SatFail>) {
+        cache = m
         prefs(c).edit().putString(KEY, SatFailLogCodec.encode(m)).apply()
     }
 
@@ -89,8 +100,12 @@ object SatFailLog {
     fun clear(c: Context, url: String) {
         if (url.isBlank()) return
         synchronized(lock) {
-            val m = LinkedHashMap(load(c))
-            if (m.remove(SatFailLogCodec.keyOf(url)) != null) save(c, m)
+            val cur = load(c)
+            val k = SatFailLogCodec.keyOf(url)
+            if (!cur.containsKey(k)) return
+            val m = LinkedHashMap(cur)
+            m.remove(k)
+            save(c, m)
         }
     }
 
