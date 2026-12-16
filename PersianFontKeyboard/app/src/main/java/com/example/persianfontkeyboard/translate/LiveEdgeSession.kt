@@ -38,7 +38,12 @@ class LiveEdgeSession(
     companion object {
         private const val RATE = 16_000
         private const val FRAME = 800
+        /** مهلت آماده‌شدن پلیر وقتی در حال بارگذاری نیست (مثلاً بی‌حرکت یا بدون پخش). */
         private const val WAIT_TIMEOUT_MS = 25_000L
+        /** مهلت بیشتر وقتی پلیر در حال بارگذاری (BUFFERING) است؛ روی اینترنت کند یا فیلترشده ۲۵ ثانیه کم بود. */
+        private const val WAIT_BUFFERING_MS = 90_000L
+        /** اگر پلیر خطای قطعی داد، بعد از این مدت (برای فرصت بازیابی خودکار) شکست اعلام می‌شود. */
+        private const val WAIT_ERROR_MS = 8_000L
         private const val PAUSE_RELEASE_MS = 45_000L
         private const val FIRST_SOLVE_AFTER_MS = 20_000L
         private const val SOLVE_EVERY_LOCKED_MS = 60_000L
@@ -191,15 +196,26 @@ class LiveEdgeSession(
                 }
             }
             State.WAITING -> {
-                val ready = try {
-                    p.playbackState == Player.STATE_READY && p.isCurrentMediaItemLive && off != C.TIME_UNSET
-                } catch (_: Throwable) {
-                    false
-                }
+                val ps = try { p.playbackState } catch (_: Throwable) { Player.STATE_IDLE }
+                val live = try { p.isCurrentMediaItemLive } catch (_: Throwable) { false }
+                val ready = ps == Player.STATE_READY && live && off != C.TIME_UNSET
                 if (ready) {
                     begin(p, dubbing, p95LatencySec)
-                } else if (now - waitingSince > WAIT_TIMEOUT_MS) {
-                    fail(AppLang.t("پلیر کانال زنده آماده نشد.", "The live channel player wasn't ready."))
+                } else {
+                    val waited = now - waitingSince
+                    val perr = try { p.playerError } catch (_: Throwable) { null }
+                    if (perr != null && waited > WAIT_ERROR_MS) {
+                        fail(
+                            AppLang.t(
+                                "پلیر کانال زنده خطا داد (${perr.errorCodeName}). لینک کانال یا اینترنت را بررسی کنید.",
+                                "The live channel player reported an error (${perr.errorCodeName}). Check the channel link or your connection."
+                            )
+                        )
+                    } else {
+                        // در حال بارگذاری (اینترنت کند/فیلترشده): مهلت بلندتر
+                        val limit = if (ps == Player.STATE_BUFFERING) WAIT_BUFFERING_MS else WAIT_TIMEOUT_MS
+                        if (waited > limit) fail(waitFailReason(ps, live, off))
+                    }
                 }
             }
             State.RUNNING -> {
@@ -237,6 +253,31 @@ class LiveEdgeSession(
             }
             else -> {}
         }
+    }
+
+    /** علتِ دقیقِ «پلیر آماده نشد» برای نمایش به کاربر (به‌جای پیام کلی). */
+    private fun waitFailReason(ps: Int, live: Boolean, off: Long): String = when {
+        ps == Player.STATE_BUFFERING -> AppLang.t(
+            "پلیر کانال زنده تا ۹۰ ثانیه بارگذاری شد ولی شروع نشد (اینترنت کند، لینک محدود یا فیلتر).",
+            "The live channel player kept buffering for 90 s and never started (slow connection, restricted link or filtering)."
+        )
+        ps == Player.STATE_IDLE -> AppLang.t(
+            "پلیر کانال زنده شروع به پخش نکرد؛ لینک کانال را عوض کنید یا دوباره امتحان کنید.",
+            "The live channel player never started; try another link for this channel or retry."
+        )
+        ps == Player.STATE_ENDED -> AppLang.t(
+            "پخش کانال پایان یافت (فهرست HLS پایان‌یافته است).",
+            "The channel playback ended (the HLS playlist has ended)."
+        )
+        !live -> AppLang.t(
+            "این پخش «زنده» شناخته نشد (فهرست HLS زنده نیست)؛ ترجمهٔ لبهٔ زنده فقط روی کانال‌های زنده کار می‌کند.",
+            "This stream isn't recognised as live (the HLS playlist isn't live); live-edge translation only works on live channels."
+        )
+        off == C.TIME_UNSET -> AppLang.t(
+            "پلیر تأخیر نسبت به پخش زنده را گزارش نکرد.",
+            "The player didn't report its offset from the live edge."
+        )
+        else -> AppLang.t("پلیر کانال زنده آماده نشد.", "The live channel player wasn't ready.")
     }
 
     private fun begin(p: ExoPlayer, dubbing: Boolean, p95: Double?) {
