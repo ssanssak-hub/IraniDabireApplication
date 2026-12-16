@@ -33,6 +33,9 @@ import java.util.concurrent.atomic.AtomicReference
  *  ۳) این کلاس لوله را می‌خواند و به [LookAheadAudioFeeder.Sink] (همان موتور زیرنویس) می‌دهد.
  *     پر بودن صف موتور، لوله و در نتیجه FFmpeg را به‌طور طبیعی کند می‌کند (فشار معکوس).
  *
+ * اگر FFmpegِ برنامه TLS نداشته باشد (خطای «https protocol not found»)، نشانی https از یک پراکسی HTTP محلی
+ * ([LocalHlsProxy]) رد می‌شود؛ پراکسی با اتصال امنِ خود اندروید فهرست و قطعه‌ها را می‌آورد.
+ *
  * برچسب زمانی هر نمونه از «سنِ تخمینیِ نمونهٔ اول» می‌آید ([LiveEdgeClock.readerLabel]) و خطای باقی‌مانده را
  * [EnvelopeAligner] با مقایسهٔ صدای پلیر اصلاح می‌کند.
  *
@@ -217,7 +220,23 @@ class LiveEdgeReader(
             error = AppLang.t("ساخت لولهٔ صدا ممکن نشد.", "Couldn't create the audio pipe.")
             return Outcome.FATAL
         }
-        val args = buildArgs(mediaUrl, p.headers, fromEnd, pipe)
+
+        // اگر FFmpeg پروتکل https ندارد («https protocol not found»)، از پراکسی HTTP محلی رد می‌کنیم
+        var proxy: LocalHlsProxy? = null
+        var ffUrl = mediaUrl
+        if (mediaUrl.startsWith("https", true) && !FfmpegSupport.supportsHttps()) {
+            val ua = p.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SatRepo.DEFAULT_UA
+            val px = LocalHlsProxy(p.headers, ua)
+            if (!px.start()) {
+                try { FFmpegKitConfig.closeFFmpegPipe(pipe) } catch (_: Throwable) { }
+                error = AppLang.t("راه‌اندازی پراکسی محلی برای https ممکن نشد.", "Couldn't start the local https proxy.")
+                return Outcome.FAILED
+            }
+            proxy = px
+            ffUrl = px.wrap(mediaUrl)
+        }
+        // سرآیندهای کانال را پراکسی خودش روی درخواست بالادستی می‌گذارد؛ به FFmpegِ محلی لازم نیست
+        val args = buildArgs(ffUrl, if (proxy != null) emptyMap() else p.headers, fromEnd, pipe)
 
         val needRestart = AtomicBoolean(false)
         val readerOpened = AtomicBoolean(false)
@@ -238,6 +257,7 @@ class LiveEdgeReader(
             }, { })
         } catch (t: Throwable) {
             try { FFmpegKitConfig.closeFFmpegPipe(pipe) } catch (_: Throwable) { }
+            proxy?.stop()
             error = AppLang.t("شروع FFmpeg ممکن نشد: ", "Couldn't start FFmpeg: ") + (t.message ?: t.javaClass.simpleName)
             return Outcome.FAILED
         }
@@ -304,6 +324,7 @@ class LiveEdgeReader(
         } finally {
             cancelSession()
             try { FFmpegKitConfig.closeFFmpegPipe(pipe) } catch (_: Throwable) { }
+            proxy?.stop()
         }
         if (gen != generation) return Outcome.ENDED_OK
         if (needRestart.get()) return Outcome.RESTART
