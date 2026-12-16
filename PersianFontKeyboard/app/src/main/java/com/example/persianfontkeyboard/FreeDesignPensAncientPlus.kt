@@ -154,7 +154,7 @@ object FreeDesignPensAncientPlus {
         val pad = sz * 6f + depth * 2f + 16f
         val lp = Paint()
         lp.alpha = alpha.coerceIn(0, 255)
-        val saved = canvas.saveLayer(x0 - pad, y0 - pad, x1 + pad, y1 + pad, lp)
+        val saved = (if (lp.alpha >= 255) canvas.save() else canvas.saveLayer(x0 - pad, y0 - pad, x1 + pad, y1 + pad, lp))
         try {
             for (k in layers downTo 1) {
                 val f = k / layers.toFloat()
@@ -206,7 +206,7 @@ object FreeDesignPensAncientPlus {
         val pad = sz * 4f + 12f
         val lp = Paint()
         lp.alpha = alpha.coerceIn(0, 255)
-        val saved = canvas.saveLayer(x0 - pad, y0 - pad, x1 + pad, y1 + pad, lp)
+        val saved = (if (lp.alpha >= 255) canvas.save() else canvas.saveLayer(x0 - pad, y0 - pad, x1 + pad, y1 + pad, lp))
         try {
             if (n == 1) {
                 canvas.drawLine(pts[0].x - ux[0] * hh[0], pts[0].y - uy[0] * hh[0], pts[0].x + ux[0] * hh[0], pts[0].y + uy[0] * hh[0], hair)

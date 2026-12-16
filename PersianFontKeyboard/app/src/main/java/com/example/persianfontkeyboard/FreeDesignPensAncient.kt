@@ -196,7 +196,7 @@ object FreeDesignPensAncient {
         }
         val lp = Paint()
         lp.alpha = a
-        val saved = canvas.saveLayer(x0 - pad, y0 - pad, x1 + pad, y1 + pad, lp)
+        val saved = (if (lp.alpha >= 255) canvas.save() else canvas.saveLayer(x0 - pad, y0 - pad, x1 + pad, y1 + pad, lp))
         try {
             body()
         } finally {
