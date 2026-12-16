@@ -201,6 +201,12 @@ object KeyboardSizeDialog {
         val collapseSwitch = addSwitch(
             AppLang.t("جمع‌شدن خودکار نوار کنترل به یک خط نازک", "Auto-collapse the control bar into a thin line")
         ) { c.setAutoCollapse(it) }
+        val phoneFontSwitch = addSwitch(
+            AppLang.t("نمایش متن ویرایشگر اصلی با فونت گوشی", "Show the main editor text in the phone font")
+        ) {
+            s.phoneFontInEditor = it
+            MainEditorFont.refresh(activity)
+        }
         val lockSwitch = addSwitch(
             AppLang.t("🔒 قفل ابعاد (تغییر نکند مگر خودم باز کنم)", "🔒 Lock size (don't change unless I unlock)")
         ) {
@@ -242,6 +248,7 @@ object KeyboardSizeDialog {
             autoSwitch.isChecked = s.autoFit
             barSwitch.isChecked = s.showBar
             collapseSwitch.isChecked = s.autoCollapse
+            phoneFontSwitch.isChecked = s.phoneFontInEditor
             syncing = false
             updateEnabled()
         }

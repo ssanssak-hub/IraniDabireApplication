@@ -70,6 +70,13 @@ class KeyboardSizeSettings(context: Context) {
             prefs.edit().putFloat(K_KEY_SCALE, value.coerceIn(MIN_KEY_SCALE, MAX_KEY_SCALE)).apply()
         }
 
+    /** نمایش متن ویرایشگر اصلی با فونت پیش‌فرض گوشی (به‌جای فونت برنامه). */
+    var phoneFontInEditor: Boolean
+        get() = prefs.getBoolean(K_PHONE_FONT_IN_EDITOR, false)
+        set(value) {
+            prefs.edit().putBoolean(K_PHONE_FONT_IN_EDITOR, value).apply()
+        }
+
     /** نمایهٔ ذخیره‌شدهٔ جهت صفحه ([vertical] = عمودی). */
     fun profile(vertical: Boolean): Profile {
         val p = prefix(vertical)
@@ -116,5 +123,6 @@ class KeyboardSizeSettings(context: Context) {
         private const val K_AUTO_COLLAPSE = "auto_collapse"
         private const val K_HINT_SHOWN = "hint_shown"
         private const val K_KEY_SCALE = "key_scale"
+        private const val K_PHONE_FONT_IN_EDITOR = "phone_font_in_editor"
     }
 }

@@ -23,6 +23,8 @@ object KeyboardSizeHook {
 
             override fun onActivityStarted(activity: Activity) {
                 if (activity !is MainActivity) return
+                // فونت متن ویرایشگر اصلی (گزینهٔ «فونت گوشی»)؛ تکراری وصل نمی‌شود
+                MainEditorFont.attach(activity)
                 val existing = controllers[activity]
                 if (existing != null) {
                     existing.refresh()
@@ -38,6 +40,7 @@ object KeyboardSizeHook {
             override fun onActivityDestroyed(activity: Activity) {
                 // مقدار نقشه به Activity اشاره می‌کند؛ باید برداشته شود تا نشتی حافظه نشود
                 controllers.remove(activity)?.detach()
+                if (activity is MainActivity) MainEditorFont.detach(activity)
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
