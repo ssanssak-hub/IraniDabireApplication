@@ -299,7 +299,8 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
                 AppLang.t("فقط ذخیره کن", "Just save"),
                 AppLang.t("ساخت زیرنویس (و ترجمهٔ آن)", "Make subtitles (and translate them)"),
                 AppLang.t("ساخت دوبله", "Make dubbing"),
-                AppLang.t("هر دو: زیرنویس و دوبله", "Both: subtitles and dubbing")
+                AppLang.t("هر دو: زیرنویس و دوبله", "Both: subtitles and dubbing"),
+                AppLang.t("⚡ یک‌کلیکی: زیرنویس + ترجمه + سوزاندن روی فیلم", "⚡ One click: subtitles + translation + burn into the video")
             ), LiveTranslateSettings.recordAfter(c)) { LiveTranslateSettings.setRecordAfter(c, it) }
         switchRow(rec, AppLang.t("زیرنویس ساخته‌شده به زبان مقصد هم ترجمه شود", "Also translate the generated subtitles into the target language"),
             LiveTranslateSettings.recordTranslate(c)) { LiveTranslateSettings.setRecordTranslate(c, it) }

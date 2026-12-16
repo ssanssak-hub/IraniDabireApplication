@@ -852,6 +852,20 @@ class MediaToTextActivity : BaseDictActivity() {
         if (returnSrt && followMode == LiveTranslateSettings.REC_NONE) return
         val ref = mediaRef.orEmpty()
         val canVideo = ref.isNotEmpty() && !ref.startsWith("content://") && !ref.startsWith("saf:") && File(ref).isFile && !mediaAudio
+        if (followMode == LiveTranslateSettings.REC_ONECLICK && canVideo) {
+            // صف یک‌کلیکی: بدون پرسش، زیرنویس (ترجمه / دوزبانه / اصلی طبق «نحوهٔ نمایش») را به استودیو می‌دهیم و سوزاندن شروع می‌شود
+            val hasTr = viewLang != null && TranscriptFormats.hasTranslation(currentLines())
+            val mode = if (!hasTr) TextMode.ORIGINAL else when (LiveTranslateSettings.display(this)) {
+                com.example.persianfontkeyboard.translate.CaptionMix.SHOW_BILINGUAL -> TextMode.BOTH
+                com.example.persianfontkeyboard.translate.CaptionMix.SHOW_ORIGINAL -> TextMode.ORIGINAL
+                else -> TextMode.TRANSLATED
+            }
+            val f = writeSrt(mode)
+            if (f != null) {
+                RecordFollowUp.openInStudio(this, ref, f.absolutePath, autoBurn = true)
+                return
+            }
+        }
         val items = ArrayList<String>()
         val acts = ArrayList<() -> Unit>()
         items.add(AppLang.t("🎬 ساخت فیلم با زیرنویس در استودیو", "🎬 Make a video with subtitles in the studio"))

@@ -179,8 +179,11 @@ object LiveTranslateSettings {
     const val REC_DUB = 2
     const val REC_BOTH = 3
 
-    fun recordAfter(c: Context): Int = p(c).getInt("record_after", REC_NONE).coerceIn(REC_NONE, REC_BOTH)
-    fun setRecordAfter(c: Context, v: Int) = p(c).edit().putInt("record_after", v.coerceIn(REC_NONE, REC_BOTH)).apply()
+    /** صف یک‌کلیکی: زیرنویس + ترجمه + سوزاندن روی فیلم در استودیو. */
+    const val REC_ONECLICK = 4
+
+    fun recordAfter(c: Context): Int = p(c).getInt("record_after", REC_NONE).coerceIn(REC_NONE, REC_ONECLICK)
+    fun setRecordAfter(c: Context, v: Int) = p(c).edit().putInt("record_after", v.coerceIn(REC_NONE, REC_ONECLICK)).apply()
 
     /** هنگام ساخت زیرنویسِ فیلم ضبط‌شده، آن را به زبان مقصد هم ترجمه کن. */
     fun recordTranslate(c: Context): Boolean = p(c).getBoolean("record_translate", true)

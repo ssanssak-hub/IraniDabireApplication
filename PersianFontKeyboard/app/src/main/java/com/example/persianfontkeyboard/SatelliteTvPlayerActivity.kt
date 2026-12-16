@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +17,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -76,6 +78,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_KEY = "key"
+
+        /** آخرین «مسابقهٔ لینک‌ها» هر کانال: کلید ← (زمان، لینک برنده)؛ تا ۱۰ دقیقه دوباره اجرا نمی‌شود (زپینگ سریع). */
+        private val raceCache = HashMap<String, Pair<Long, Int>>()
+        private const val RACE_TTL_MS = 10L * 60_000L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -117,6 +123,22 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private lateinit var playPause: Button
     private lateinit var recBtn: Button
     private var controlsVisible = true
+
+    // ── حالت «شبیه تلویزیون» ──
+    private val tvEntry = TvNumberEntry()
+    private lateinit var hud: TextView
+    private lateinit var audioManager: AudioManager
+    private var gestureMode = 0 // ۰ هنوز نامعلوم، ۱ روشنایی (چپ)، ۲ صدا (راست)، ۳ افقی/نادیده
+    private var volFraction = 0f
+    private var brightnessNow = 0.5f
+    private val hideHud = Runnable { if (::hud.isInitialized) hud.visibility = View.GONE }
+    private val numberRunnable = Runnable {
+        val idx = tvEntry.commit(SatSession.queue.size)
+        if (idx < 0) showHud(AppLang.t("⚠ چنین شماره‌ای نیست", "⚠ No such channel number")) else zapToIndex(idx)
+    }
+
+    /** شمارندهٔ مسابقهٔ لینک‌ها؛ با هر تعویض کانال بالا می‌رود تا نتیجهٔ کهنه نادیده گرفته شود. */
+    private var raceToken = 0
 
     /** بعد از ۴۰۱/۴۰۳ یک بار با Referer/Origin مرورگرمانند دوباره امتحان می‌شود. */
     private var headerFallback = false
@@ -166,6 +188,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                             liveStarted = true
                         }
                         l.onTick(pos)
+                        cur?.let { c -> SatLiveSubs.sample(applicationContext, l, p, c.name) }
                         val cap = l.liveCaptionAt(pos)
                         if (cap != null && cap.isNotEmpty()) {
                             captionView.text = cap
@@ -201,9 +224,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             { _, _ -> toast(AppLang.t("زیرنویس برای پخش زنده قابل بارگذاری نیست؛ از «ذخیره» یا «اشتراک‌گذاری» استفاده کنید", "A subtitle can't be loaded into live playback; use Save or Share")) },
             { toast(it) }
         )
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         initPlayer()
         setupCast()
-        startChannel(item, SatStore.lastVariant(this, item.key))
+        startChannelSmart(item, SatStore.lastVariant(this, item.key))
         SatRecorder.addListener(recListener)
         updateRecButton()
         handler.post(tick)
@@ -243,6 +267,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     override fun onDestroy() {
         SatRecorder.removeListener(recListener)
         handler.removeCallbacksAndMessages(null)
+        // پیش‌تنظیم کانال فقط تا پایان پخش‌کننده است؛ تنظیمات عمومی برمی‌گردد
+        try { SatChannelPresets.restore(applicationContext) } catch (_: Throwable) {}
         try { live?.release() } catch (_: Throwable) {}
         live = null
         try { cast?.release() } catch (_: Throwable) {}
@@ -321,6 +347,17 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         loading = ProgressBar(this)
         root.addView(loading, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
 
+        // پیام کوتاه حالت تلویزیون (شماره کانال، صدا، روشنایی، ±۱۰ ثانیه)
+        hud = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(0xCC000000.toInt()) }
+            visibility = View.GONE
+        }
+        root.addView(hud, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(90) })
+
         errorBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -395,6 +432,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         playPause = tb("⏸") { togglePlay() }
         row.addView(playPause)
         row.addView(tb("⏭") { zap(1) })
+        row.addView(tb("🔢") { showNumberDialog() })
         row.addView(tb(AppLang.t("⚙ کیفیت", "⚙ Quality")) { showQualityDialog() })
         row.addView(tb(AppLang.t("🔊 صدا", "🔊 Audio")) { showTrackDialog(C.TRACK_TYPE_AUDIO) })
         row.addView(tb(AppLang.t("💬 زیرنویس", "💬 Subtitles")) { showTrackDialog(C.TRACK_TYPE_TEXT) })
@@ -411,8 +449,59 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         root.addView(bottomBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-            override fun onSingleTapUp(e: MotionEvent): Boolean { setControls(!controlsVisible); return true }
+            override fun onDown(e: MotionEvent): Boolean { gestureMode = 0; return true }
+
+            // تک‌ضربه: نمایش/پنهان کردن کنترل‌ها (بعد از اطمینان از اینکه دوبار ضربه نیست)
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean { setControls(!controlsVisible); return true }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (!SatSmartSettings.tvMode(this@SatelliteTvPlayerActivity)) return false
+                when (TvGestureMath.zone(e.x, root.width.toFloat())) {
+                    TvGestureMath.Zone.LEFT -> seekBy(-TvSeekMath.STEP_MS)
+                    TvGestureMath.Zone.RIGHT -> seekBy(TvSeekMath.STEP_MS)
+                    TvGestureMath.Zone.CENTER -> togglePlay()
+                }
+                return true
+            }
+
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                if (e1 == null || !SatSmartSettings.tvMode(this@SatelliteTvPlayerActivity)) return false
+                val tdx = e2.x - e1.x
+                val tdy = e2.y - e1.y
+                if (gestureMode == 0) {
+                    if (Math.abs(tdy) > dp(16) && Math.abs(tdy) > 1.5f * Math.abs(tdx)) {
+                        gestureMode = when (TvGestureMath.zone(e1.x, root.width.toFloat())) {
+                            TvGestureMath.Zone.LEFT -> { brightnessNow = currentBrightness(); 1 }
+                            TvGestureMath.Zone.RIGHT -> {
+                                val mx = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                volFraction = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / mx
+                                2
+                            }
+                            else -> 3
+                        }
+                    } else if (Math.abs(tdx) > dp(16)) gestureMode = 3
+                }
+                val delta = TvGestureMath.fractionDelta(-distanceY, root.height.toFloat())
+                when (gestureMode) {
+                    1 -> {
+                        brightnessNow = TvGestureMath.brightness(brightnessNow, delta)
+                        val lp = window.attributes
+                        lp.screenBrightness = brightnessNow
+                        window.attributes = lp
+                        showHud("🔆 " + n((brightnessNow * 100).toInt()) + "٪")
+                        return true
+                    }
+                    2 -> {
+                        volFraction = (volFraction + delta).coerceIn(0f, 1f)
+                        val mx = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, TvGestureMath.volumeIndex(mx, volFraction), 0)
+                        showHud((if (volFraction <= 0f) "🔇 " else "🔊 ") + n((volFraction * 100).toInt()) + "٪")
+                        return true
+                    }
+                }
+                return false
+            }
+
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 val dx = e2.x - (e1?.x ?: e2.x)
                 val dy = e2.y - (e1?.y ?: e2.y)
@@ -557,6 +646,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     .setTitle(p.title)
                     .setMessage(fmtProg(p) + (if (p.desc.isNotBlank()) "\n\n" + p.desc else ""))
                     .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                    .setNeutralButton(AppLang.t("🔔 یادآور", "🔔 Remind me")) { _, _ -> SatReminders.showAddDialog(this, it, p) }
                     .showStyled()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
@@ -640,6 +730,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         lenientHls = false
         SatStore.addRecent(this, item.key)
         SatStore.setLastVariant(this, item.key, varIdx)
+        // پیش‌تنظیم ترجمه/دوبلهٔ این کانال (یا بازگشت به تنظیمات عمومی)؛ باید پیش از شروع پخش و تشخیص صدا اعمال شود
+        try { SatChannelPresets.applyFor(applicationContext, item.key) } catch (_: Throwable) {}
+        SatLiveSubs.onChannelChanged()
         live?.onSourceChanged()
         prepareCurrent()
         loadEpg(item)
@@ -867,6 +960,128 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * شروع کانال از «بهترین لینک»: برای کانالِ چندلینکی، لینک‌ها هم‌زمان و سریع آزموده می‌شوند و سالم‌ترین/سریع‌ترین
+     * اول پخش می‌شود (به‌جای ترتیب ذخیره‌شده). تا ۱۰ دقیقه نتیجه نگه داشته می‌شود. با خاموش بودن گزینه، آفلاین بودن یا
+     * تک‌لینک بودن همان رفتار قبلی است.
+     */
+    private fun startChannelSmart(item: SatItem, fallbackVariant: Int) {
+        val token = ++raceToken
+        if (!SatSmartSettings.bestLink(this) || item.variants.size < 2 || !online()) {
+            startChannel(item, fallbackVariant)
+            return
+        }
+        val hit = raceCache[item.key]
+        if (hit != null && System.currentTimeMillis() - hit.first < RACE_TTL_MS && hit.second in item.variants.indices) {
+            startChannel(item, hit.second)
+            return
+        }
+        loading.visibility = View.VISIBLE
+        titleView.text = item.name
+        val app = applicationContext
+        Thread {
+            val idx = try { SatHealth.raceBest(app, item) } catch (_: Throwable) { fallbackVariant }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || token != raceToken) return@runOnUiThread
+                raceCache[item.key] = System.currentTimeMillis() to idx
+                if (idx != fallbackVariant) toast(AppLang.t("لینک ${n(idx + 1)} سریع‌تر و سالم‌تر بود؛ از همان پخش می‌شود", "Link ${idx + 1} was faster and healthier; playing from it"))
+                startChannel(item, idx)
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------------ حالت شبیه تلویزیون
+
+    private fun showHud(t: String) {
+        if (!::hud.isInitialized) return
+        hud.text = t
+        hud.visibility = View.VISIBLE
+        handler.removeCallbacks(hideHud)
+        handler.postDelayed(hideHud, 900)
+    }
+
+    private fun currentBrightness(): Float {
+        val b = window.attributes.screenBrightness
+        if (b >= 0f) return b
+        return try {
+            android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+        } catch (_: Throwable) { 0.5f }
+    }
+
+    /** ۱۰ ثانیه عقب/جلو؛ فقط در پخش‌هایی که بافر (پنجرهٔ قابل‌جستجو) دارند. */
+    private fun seekBy(deltaMs: Long) {
+        val p = player ?: return
+        val dur = p.duration
+        val seekable = try { p.isCurrentMediaItemSeekable } catch (_: Throwable) { false }
+        val target = if (seekable) TvSeekMath.target(p.currentPosition, deltaMs, if (dur == C.TIME_UNSET) 0L else dur) else -1L
+        if (target < 0L) {
+            showHud(AppLang.t("این پخش بافر ندارد", "This stream has no buffer"))
+            return
+        }
+        if (deltaMs > 0 && TvSeekMath.reachesLiveEdge(target, dur)) p.seekToDefaultPosition() else p.seekTo(target)
+        showHud((if (deltaMs < 0) "⏪ " else "⏩ ") + n((Math.abs(deltaMs) / 1000).toInt()) + AppLang.t(" ثانیه", " s"))
+    }
+
+    private fun pressDigit(d: Int) {
+        val t = tvEntry.press(d, System.currentTimeMillis())
+        showHud("🔢 " + (if (en()) t else TehranTime.faDigits(t)))
+        handler.removeCallbacks(numberRunnable)
+        handler.postDelayed(numberRunnable, if (tvEntry.isFull) 0L else 1500L)
+    }
+
+    private fun zapToIndex(idx: Int) {
+        val key = SatSession.queue.getOrNull(idx) ?: return
+        val next = SatRepo.find(key) ?: return
+        if (SatParental.isLocked(this, next)) { toast(AppLang.t("این کانال قفل والدین دارد", "This channel is parental-locked")); return }
+        startChannelSmart(next, SatStore.lastVariant(this, next.key))
+    }
+
+    private fun showNumberDialog() {
+        val q = SatSession.queue
+        if (q.isEmpty()) { toast(AppLang.t("فهرستی برای شماره‌گیری نیست", "No list to dial in")); return }
+        val et = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = AppLang.t("شمارهٔ کانال (۱ تا ${n(q.size)})", "Channel number (1 to ${q.size})")
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("🔢 رفتن به شمارهٔ کانال", "🔢 Go to channel number"))
+            .setView(et)
+            .setPositiveButton(AppLang.t("برو", "Go")) { _, _ ->
+                val v = et.text.toString().trim().toIntOrNull()
+                if (v == null || v < 1 || v > q.size) toast(AppLang.t("شمارهٔ نامعتبر", "Invalid number")) else zapToIndex(v - 1)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (SatSmartSettings.tvMode(this)) {
+            val d = when (keyCode) {
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+                else -> -1
+            }
+            if (d >= 0) { pressDigit(d); return true }
+            when (keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { zap(1); return true }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); return true }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    // ------------------------------------------------------------------ پیش‌تنظیم کانال
+
+    private fun showPresetDialog() {
+        val item = cur ?: return
+        SatChannelPresets.showDialog(this, item) {
+            // تنظیمات را همین حالا روی کانال فعلی اعمال کن (بدون راه‌اندازی دوبارهٔ پخش)
+            try { SatChannelPresets.applyFor(applicationContext, item.key) } catch (_: Throwable) {}
+            live?.applySettingsNow()
+        }
+    }
+
     private fun zap(dir: Int) {
         val q = SatSession.queue
         val curKey = cur?.key ?: return
@@ -880,7 +1095,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             // کانال‌های قفل‌شدهٔ والدین هنگام زپینگ رد می‌شوند (بدون رمز باز نمی‌شوند)
             if (next != null && SatParental.isLocked(this, next)) { tries++; continue }
             if (next != null) {
-                startChannel(next, SatStore.lastVariant(this, next.key))
+                startChannelSmart(next, SatStore.lastVariant(this, next.key))
                 return
             }
             tries++
@@ -1116,7 +1331,11 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("📅 راهنمای برنامه (الان و بعدی)", "📅 Program guide (now and next)"),
             if (audioOnly) AppLang.t("🖼 برگرداندن تصویر", "🖼 Turn video back on") else AppLang.t("🎧 فقط صدا (کم‌مصرف)", "🎧 Audio only (low data)"),
             AppLang.t("🔄 به‌روزرسانی لینک‌های این کانال", "🔄 Refresh this channel's links"),
-            AppLang.t("⛶ تمام صفحه (افقی)", "⛶ Full screen (landscape)")
+            AppLang.t("⛶ تمام صفحه (افقی)", "⛶ Full screen (landscape)"),
+            AppLang.t("🔢 رفتن به شمارهٔ کانال", "🔢 Go to channel number"),
+            AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبلهٔ این کانال", "🎛 Translation & dubbing preset for this channel"),
+            AppLang.t("🔔 یادآورهای من", "🔔 My reminders"),
+            AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -1139,6 +1358,12 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     8 -> toggleAudioOnly()
                     9 -> cur?.let { c -> refreshLinks(c, true) }
                     10 -> toggleFullscreen()
+                    11 -> showNumberDialog()
+                    12 -> showPresetDialog()
+                    13 -> SatReminders.showListDialog(this) { key ->
+                        SatRepo.find(key)?.let { c -> startChannelSmart(c, SatStore.lastVariant(this, c.key)) }
+                    }
+                    14 -> SatSmartSettings.showDialog(this)
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

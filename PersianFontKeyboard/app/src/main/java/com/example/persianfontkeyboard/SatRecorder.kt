@@ -41,6 +41,11 @@ object SatRecorder {
     @Volatile var currentSize: Long = 0L
         private set
 
+    /** لحظهٔ (ساعت دیوار) نوشته‌شدن اولین بایت‌ها در فایل؛ ۰ = هنوز نه. برای هم‌ترازی زیرنویس زنده. */
+    @Volatile var firstDataAt: Long = 0L
+        private set
+    @Volatile private var hlsLiveStart = false
+
     @Volatile private var appCtx: Context? = null
     private var sessionId: Long = -1L
     private var tsFile: File? = null
@@ -82,8 +87,11 @@ object SatRecorder {
         // مثل دانلودر فیلم: فقط User-Agent و Referer (هدرهای دیگر با FFmpegKit بی‌خطر عبور نمی‌کنند)
         val ref = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value?.replace("\"", "")
         val extra = if (ref != null) "-referer \"$ref\" " else ""
+        // HLS زنده: ضبط از آخرین قطعه شروع شود (پیش‌فرض FFmpeg سه قطعهٔ قبل است)؛ هم‌ترازی زیرنویس زندهٔ ذخیره‌شده دقیق‌تر می‌شود
+        val hls = MovieFormat.isHls(url)
+        val liveStart = if (hls) "-live_start_index -1 " else ""
         val cmd = "-y -user_agent \"$ua\" $extra" +
-            "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 " +
+            "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 " + liveStart +
             "-i \"$url\" -map 0:v:0? -map 0:a? -c copy -f mpegts \"${ts.absolutePath}\""
 
         stopRequested = false
@@ -91,6 +99,8 @@ object SatRecorder {
         channelName = name
         startedAt = System.currentTimeMillis()
         currentSize = 0L
+        firstDataAt = 0L
+        hlsLiveStart = hls
         state = State.RECORDING
         val session = try { FFmpegKit.executeAsync(cmd, { s ->
             // پایان جلسه (توقف دستی، سقف زمانی یا خطا)
@@ -104,6 +114,7 @@ object SatRecorder {
             }
         }, { }, { st ->
             currentSize = try { st.size } catch (_: Throwable) { currentSize }
+            if (currentSize > 0L && firstDataAt == 0L) firstDataAt = System.currentTimeMillis()
         }) } catch (t: Throwable) {
             state = State.IDLE
             return AppLang.t("شروع ضبط ممکن نشد: ", "Couldn't start recording: ") + (t.message ?: t.javaClass.simpleName)
@@ -137,6 +148,11 @@ object SatRecorder {
             sessionId = -1L
             limitRunnable?.let { main.removeCallbacks(it) }
             limitRunnable = null
+        }
+        // زیرنویس زندهٔ جمع‌شده هنگام ضبط کنار فیلم نوشته می‌شود (پیش از خبر دادن به شنونده‌ها تا پنجرهٔ بعد از ضبط آن را ببیند)
+        val a0 = appCtx
+        if (file != null && a0 != null) {
+            try { SatLiveSubs.onRecordingFinished(a0, file) } catch (_: Throwable) { }
         }
         notifyAll(file, error)
         // صفحهٔ پخش بسته شده و کسی منتظر نتیجه نیست: دست‌کم خبر بده که فایل کجا ذخیره شد
@@ -175,6 +191,18 @@ object SatRecorder {
             finishWith(result, null)
         }.start()
     }
+
+    /**
+     * ساعت دیوارِ اولین لحظهٔ محتوای فایل ضبط‌شده (تقریبی): لحظهٔ نوشته‌شدن اولین بایت‌ها، و برای HLS زنده
+     * کمی عقب‌تر (قطعهٔ آخر پیش از لبهٔ زنده شروع می‌شود).
+     */
+    fun contentStartMs(): Long {
+        val first = firstDataAt
+        if (first <= 0L) return startedAt
+        return if (hlsLiveStart) first - HLS_START_BACKOFF_MS else first
+    }
+
+    private const val HLS_START_BACKOFF_MS = 3_000L
 
     /** مدت ضبط تا الان به ثانیه. */
     fun elapsedSec(): Long = if (state == State.IDLE) 0L else ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L)

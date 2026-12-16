@@ -648,6 +648,10 @@ class LiveTranslateController(
             stopAudio()
             startAudio(silent = true)
             if (aheadActive) beginHold(seek = true)
+        } else if (engine != null) {
+            // پیش‌تنظیم کانال تازه تشخیص صدا را خاموش کرده است
+            stopAudio()
+            if (!holdWanted()) endHold(true)
         }
     }
 
@@ -970,6 +974,34 @@ class LiveTranslateController(
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(6) }
         }
+
+    /** محور زمانی برچسب خط‌های زنده برای [playerPosSec] (در حالت «FFmpeg جدا»: ساعت مشترک FFmpeg). */
+    fun liveTimelineSec(playerPosSec: Double): Double = if (edge.active) edge.position() else playerPosSec
+
+    /** خط‌های ساخته‌شده از صدای کانال تا الان (برای ذخیرهٔ زیرنویس هنگام ضبط)؛ خالی اگر تشخیص صدا روشن نیست. */
+    fun liveCuesSnapshot(): List<LiveCue> = if (audioOn()) engine?.track?.snapshot().orEmpty() else emptyList()
+
+    /** بعد از عوض شدن تنظیمات از بیرون (مثل پیش‌تنظیم کانال) بی‌صدا اعمال می‌شود. */
+    fun applySettingsNow() {
+        if (!placeOn()) {
+            translator.stop()
+            stopAudio()
+            dubber?.stop()
+            endHold(false)
+            return
+        }
+        dubber?.invalidate()
+        adv.stop()
+        translator.stop()
+        if (audioOn()) {
+            stopAudio()
+            if (startAudio(silent = true) && aheadActive) beginHold(seek = true)
+        } else {
+            stopAudio()
+        }
+        if (!dubOn()) dubber?.stop()
+        if (!holdWanted()) endHold(true)
+    }
 
     fun showDialog() {
         if (act.isFinishing) return

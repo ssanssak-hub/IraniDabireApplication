@@ -35,7 +35,35 @@ object SatPresets {
         SatPreset("tur", "ترکی", "Turkish", BASE + "languages/tur.m3u", null, false),
         SatPreset("ara", "عربی", "Arabic", BASE + "languages/ara.m3u", null, false),
         SatPreset("eng", "انگلیسی", "English", BASE + "languages/eng.m3u", null, false),
-        SatPreset("world", "همهٔ شبکه‌های جهان (فهرست کامل؛ حجیم)", "All channels worldwide (full list; large)", BASE + "index.m3u", null, true)
+        SatPreset("world", "همهٔ شبکه‌های جهان (فهرست کامل؛ حجیم)", "All channels worldwide (full list; large)", BASE + "index.m3u", null, true),
+        SatPreset("rus", "روسی", "Russian", BASE + "languages/rus.m3u", null, false),
+        SatPreset("fra", "فرانسوی", "French", BASE + "languages/fra.m3u", null, false),
+        SatPreset("deu", "آلمانی", "German", BASE + "languages/deu.m3u", null, false),
+        SatPreset("spa", "اسپانیایی", "Spanish", BASE + "languages/spa.m3u", null, false),
+        SatPreset("hin", "هندی", "Hindi", BASE + "languages/hin.m3u", null, false),
+        SatPreset("urd", "اردو", "Urdu", BASE + "languages/urd.m3u", null, false),
+        SatPreset("heb", "عبری", "Hebrew", BASE + "languages/heb.m3u", null, false),
+        SatPreset("uzb", "ازبکی", "Uzbek", BASE + "languages/uzb.m3u", SatOrigin.AFGHAN, false),
+        SatPreset("tgk", "تاجیکی", "Tajik", BASE + "languages/tgk.m3u", SatOrigin.AFGHAN, false),
+        SatPreset("iq", "عراق", "Iraq", BASE + "countries/iq.m3u", null, false),
+        SatPreset("sa", "عربستان سعودی", "Saudi Arabia", BASE + "countries/sa.m3u", null, false),
+        SatPreset("ae", "امارات", "United Arab Emirates", BASE + "countries/ae.m3u", null, false),
+        SatPreset("kw", "کویت", "Kuwait", BASE + "countries/kw.m3u", null, false),
+        SatPreset("qa", "قطر", "Qatar", BASE + "countries/qa.m3u", null, false),
+        SatPreset("tr_c", "کشور ترکیه", "Türkiye (country)", BASE + "countries/tr.m3u", null, false),
+        SatPreset("az_c", "کشور آذربایجان", "Azerbaijan (country)", BASE + "countries/az.m3u", null, false),
+        SatPreset("pk", "پاکستان", "Pakistan", BASE + "countries/pk.m3u", null, false),
+        SatPreset("uz", "ازبکستان", "Uzbekistan", BASE + "countries/uz.m3u", SatOrigin.AFGHAN, false),
+        SatPreset("cat_news", "دستهٔ اخبار (همهٔ زبان‌ها)", "Category: News (all languages)", BASE + "categories/news.m3u", null, false),
+        SatPreset("cat_sports", "دستهٔ ورزشی", "Category: Sports", BASE + "categories/sports.m3u", null, false),
+        SatPreset("cat_movies", "دستهٔ فیلم", "Category: Movies", BASE + "categories/movies.m3u", null, false),
+        SatPreset("cat_music", "دستهٔ موسیقی", "Category: Music", BASE + "categories/music.m3u", null, false),
+        SatPreset("cat_kids", "دستهٔ کودک", "Category: Kids", BASE + "categories/kids.m3u", null, false),
+        SatPreset("cat_doc", "دستهٔ مستند", "Category: Documentary", BASE + "categories/documentary.m3u", null, false),
+        SatPreset("cat_edu", "دستهٔ آموزشی", "Category: Education", BASE + "categories/education.m3u", null, false),
+        SatPreset("cat_rel", "دستهٔ مذهبی", "Category: Religious", BASE + "categories/religious.m3u", null, false),
+        // فهرست جداگانه با کانال‌های رایگان و رسمی (پروژهٔ Free-TV)
+        SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false)
     )
 
     fun byId(id: String): SatPreset? = all.firstOrNull { it.id == id }

@@ -82,11 +82,17 @@ class SubtitleBurnActivity : AppCompatActivity() {
         /** مسیر یک فیلم روی گوشی (مثلاً ضبط یک شبکه) که هنگام باز شدن استودیو بارگذاری می‌شود. */
         const val EXTRA_VIDEO_PATH = "studio_video_path"
 
+        /** صف یک‌کلیکی: بعد از بارگذاری فیلم و زیرنویس، با آخرین استایل ذخیره‌شده سوزاندن در پس‌زمینه شروع شود. */
+        const val EXTRA_AUTO_BURN = "studio_auto_burn"
+
         /** آیا صفحهٔ استودیو همین الان جلوی چشم کاربر است؟ (سرویس برای تصمیم دربارهٔ اعلان پایان کار می‌پرسد) */
         @Volatile var visibleNow = false
     }
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /** درخواست سوزاندن خودکار (صف یک‌کلیکی) که منتظر آماده‌شدن فیلم است. */
+    private var pendingAutoBurn = false
 
     // ---------- داده ----------
     private val subtitleLines = mutableListOf<SubtitleLine>()
@@ -1000,12 +1006,17 @@ class SubtitleBurnActivity : AppCompatActivity() {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (found.isEmpty()) {
+                    pendingAutoBurn = false
                     toast(AppLang.t("بارگذاری فیلم ناموفق بود: $lastError", "Loading the video failed: $lastError"))
                 } else {
                     videos.clear()
                     videos.addAll(found)
                     if (failed > 0) toast(AppLang.t("${TehranTime.faDigits(failed.toString())} فیلم بارگذاری نشد", "${TehranTime.faDigits(failed.toString())} videos couldn't be loaded"))
                     previewVideo(0)
+                    if (pendingAutoBurn) {
+                        pendingAutoBurn = false
+                        if (subtitleLines.isNotEmpty()) startBurning(true)
+                    }
                 }
             }
         }.start()
@@ -1148,7 +1159,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             refreshLines()
             toast(AppLang.t("${fa(parsed.size)} خط زیرنویس ${if (replace) "جایگزین شد" else "افزوده شد"}؛ می‌توانی ویرایششان کنی", "${fa(parsed.size)} subtitle lines ${if (replace) "replaced" else "added"}; you can edit them"))
         }
-        if (subtitleLines.isEmpty()) { apply(true); return }
+        if (subtitleLines.isEmpty() || pendingAutoBurn) { apply(true); return }
         AlertDialog.Builder(this).setTitle(title)
             .setMessage(AppLang.t("از قبل ${fa(subtitleLines.size)} خط زیرنویس داری. چه کنم؟", "You already have ${fa(subtitleLines.size)} subtitle lines. What should I do?"))
             .setPositiveButton(AppLang.t("جایگزین شود", "Replace them")) { _, _ -> apply(true) }
@@ -1935,6 +1946,10 @@ class SubtitleBurnActivity : AppCompatActivity() {
         }
         val path = i.getStringExtra(EXTRA_AUTO_SRT) ?: return
         i.removeExtra(EXTRA_AUTO_SRT)
+        if (i.getBooleanExtra(EXTRA_AUTO_BURN, false)) {
+            i.removeExtra(EXTRA_AUTO_BURN)
+            pendingAutoBurn = true
+        }
         applyAutoSrt(path)
     }
 

@@ -46,6 +46,25 @@ class SatelliteTvActivity : AppCompatActivity() {
     companion object {
         /** «fav» یا «recent»: صفحه روی علاقه‌مندی‌ها یا آخرین دیده‌شده‌ها باز شود */
         const val EXTRA_FILTER = "filter"
+
+        /** کلید کانالی که باید پس از بارگذاری فهرست مستقیم باز شود (لمس اعلان یادآور برنامه). */
+        const val EXTRA_OPEN_KEY = "open_key"
+    }
+
+    private var pendingOpenKey: String? = null
+
+    /** محل همگام فایل «کانال‌های سالم من» (CreateDocument)؛ نتیجه ذخیره و فایل بلافاصله نوشته می‌شود. */
+    private val pickHealthyLocation = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+        if (uri != null) {
+            SatHealthyList.setSyncUri(this, uri)
+            SatSmartSettings.setHealthyAuto(this, true)
+            val app = applicationContext
+            val items = all
+            Thread {
+                val cnt = SatHealthyList.rebuild(app, items)
+                runOnUiThread { toast(if (cnt < 0) AppLang.t("نوشتن فایل ناموفق بود", "Writing the file failed") else AppLang.t("محل همگام تنظیم شد؛ ${n(cnt)} کانال سالم نوشته شد", "Sync location set; ${n(cnt)} healthy channels written")) }
+            }.start()
+        }
     }
 
     private enum class Scope { ALL, FAV, RECENT, IRANIAN, AFGHAN, FOREIGN }
@@ -129,6 +148,7 @@ class SatelliteTvActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         buildUi()
         MainMenuApply.attach(this, MenuTarget.SUBTITLE_CREATE)
+        pendingOpenKey = intent.getStringExtra(EXTRA_OPEN_KEY)
         when (intent.getStringExtra(EXTRA_FILTER)) {
             "fav" -> scope = Scope.FAV
             "recent" -> scope = Scope.RECENT
@@ -139,6 +159,7 @@ class SatelliteTvActivity : AppCompatActivity() {
             if (SatRepo.current.isNotEmpty()) {
                 all = SatRepo.current
                 refreshUi()
+                openPendingKey()
                 if (stale) load(true, true)
             } else load(stale)
         }
@@ -312,6 +333,8 @@ class SatelliteTvActivity : AppCompatActivity() {
                 all = r.items
                 errors = r.errors
                 refreshUi()
+                openPendingKey()
+                if (force && r.fromNetwork) afterNetworkUpdate()
                 if (force && !auto) {
                     toast(
                         if (r.fromNetwork) AppLang.t(
@@ -324,6 +347,35 @@ class SatelliteTvActivity : AppCompatActivity() {
                     )
                 }
             }
+        }.start()
+    }
+
+    /** اگر از اعلان یادآور آمده‌ایم، کانال همان برنامه را باز می‌کند (یک بار). */
+    private fun openPendingKey() {
+        val k = pendingOpenKey ?: return
+        val item = SatRepo.find(k) ?: return
+        pendingOpenKey = null
+        open(item)
+    }
+
+    /**
+     * بعد از هر به‌روزرسانی موفق فهرست از اینترنت: لینک‌های علاقه‌مندی‌ها بی‌صدا آزموده می‌شوند (کانال خراب نشان ⚠ می‌گیرد)
+     * و در صورت روشن بودن، فایل «کانال‌های سالم من» دوباره نوشته می‌شود.
+     */
+    private fun afterNetworkUpdate() {
+        val app = applicationContext
+        val doCheck = SatSmartSettings.autoFavCheck(app)
+        val doList = SatSmartSettings.healthyAuto(app)
+        if (!doCheck && !doList) return
+        val items = all
+        Thread {
+            if (doCheck) {
+                val favs = SatStore.favorites(app)
+                val favItems = items.filter { it.key in favs }
+                if (favItems.isNotEmpty()) try { SatHealth.checkQuiet(app, favItems) { isFinishing || isDestroyed } } catch (_: Throwable) { }
+            }
+            if (doList) SatHealthyList.rebuild(app, items)
+            runOnUiThread { if (!isFinishing && !isDestroyed && ::adapter.isInitialized) adapter.notifyDataSetChanged() }
         }.start()
     }
 
@@ -483,7 +535,10 @@ class SatelliteTvActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(h: VH, position: Int) {
             val item = data[position]
-            h.title.text = item.name
+            val favNow = SatStore.favorites(this@SatelliteTvActivity).contains(item.key)
+            val broken = favNow && SatHealth.itemState(this@SatelliteTvActivity, item) == SatHealth.DEAD
+            val hasPreset = SatChannelPresets.get(this@SatelliteTvActivity, item.key) != null
+            h.title.text = (if (broken) "⚠ " else "") + (if (hasPreset) "🎛 " else "") + item.name
             val parts = ArrayList<String>()
             parts.add(item.info.category.icon + " " + item.info.category.title(en()))
             if (item.info.country.isNotBlank()) parts.add(SatClassifier.countryName(item.info.country, en()))
@@ -567,7 +622,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             if (fav) AppLang.t("حذف از علاقه‌مندی‌ها", "Remove from favorites") else AppLang.t("⭐ افزودن به علاقه‌مندی‌ها", "⭐ Add to favorites"),
             AppLang.t("🔐 نام کاربری و رمز این کانال…", "🔐 Username and password for this channel…"),
             AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link"),
-            AppLang.t("ℹ لینک‌ها و جزئیات", "ℹ Links and details")
+            AppLang.t("ℹ لینک‌ها و جزئیات", "ℹ Links and details"),
+            AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبله…", "🎛 Translation & dubbing preset…")
         )
         AlertDialog.Builder(this)
             .setTitle(item.name)
@@ -581,6 +637,7 @@ class SatelliteTvActivity : AppCompatActivity() {
                         toast(AppLang.t("لینک کپی شد", "Link copied"))
                     }
                     3 -> showDetails(item)
+                    4 -> SatChannelPresets.showDialog(this, item) { refreshList() }
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
@@ -644,7 +701,11 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("ℹ درباره‌ی این بخش", "ℹ About this section"),
             AppLang.t("📤 اشتراک فهرست علاقه‌مندی‌ها با QR", "📤 Share my favorites list with QR"),
             AppLang.t("📷 افزودن فهرست شخصی با اسکن QR", "📷 Add a personal list by scanning a QR"),
-            AppLang.t("🔄 به‌روزرسانی لینک کانال‌ها (لینک‌های منقضی)", "🔄 Update channel links (expired ones)")
+            AppLang.t("🔄 به‌روزرسانی لینک کانال‌ها (لینک‌های منقضی)", "🔄 Update channel links (expired ones)"),
+            AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)"),
+            AppLang.t("🔔 یادآورهای برنامه‌ها", "🔔 Programme reminders"),
+            AppLang.t("🔗 کانال‌های سالم من (M3U شخصی)", "🔗 My healthy channels (personal M3U)"),
+            AppLang.t("🩺 آزمون سلامت علاقه‌مندی‌ها (همین حالا)", "🩺 Test my favorites now")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -665,6 +726,27 @@ class SatelliteTvActivity : AppCompatActivity() {
                     10 -> shareFavoritesQr()
                     11 -> startQrScan()
                     12 -> load(true)
+                    13 -> SatSmartSettings.showDialog(this) { refreshList() }
+                    14 -> SatReminders.showListDialog(this) { key -> SatRepo.find(key)?.let { open(it) } }
+                    15 -> SatHealthyList.showDialog(this, all, { pickHealthyLocation.launch("my_healthy_channels.m3u") }) { refreshList() }
+                    16 -> {
+                        val favs = SatStore.favorites(this)
+                        val favItems = all.filter { it.key in favs }
+                        if (favItems.isEmpty()) toast(AppLang.t("هنوز کانالی را علاقه‌مندی نکرده‌ای؛ روی ☆ بزنید", "No favorites yet; tap ☆"))
+                        else {
+                            toast(AppLang.t("در حال آزمون ${n(favItems.size)} کانال…", "Testing ${favItems.size} channels…"))
+                            val app = applicationContext
+                            Thread {
+                                val r = try { SatHealth.checkQuiet(app, favItems) { isFinishing || isDestroyed } } catch (_: Throwable) { null }
+                                if (SatSmartSettings.healthyAuto(app)) SatHealthyList.rebuild(app, all)
+                                runOnUiThread {
+                                    if (isFinishing || isDestroyed) return@runOnUiThread
+                                    if (r != null) toast(AppLang.t("تمام شد: ${n(r.ok)} لینک سالم، ${n(r.dead)} مرده", "Done: ${n(r.ok)} working links, ${n(r.dead)} dead"))
+                                    adapter.notifyDataSetChanged()
+                                }
+                            }.start()
+                        }
+                    }
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
