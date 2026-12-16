@@ -101,8 +101,8 @@ class DubSepPanel(
         val sel = DubSepModels.selected(act)
         status.text = when {
             !SpeechDenoiserFactory.available() -> AppLang.t(
-                "⚠ موتور sherpa-onnx با پشتیبانی جداسازی در این نسخهٔ برنامه نیست؛ مدل را می‌توانید نصب کنید ولی تا بیلدی با sherpa نباشد اجرا نمی‌شود.",
-                "⚠ The sherpa-onnx engine with separation support isn't in this build; you can install a model but it won't run until a build with sherpa."
+                "⚠ بخش جداسازی گفتار (OfflineSpeechDenoiser از موتور sherpa-onnx) در این بیلد برنامه نیست. موتور گفتار خودش ممکن است همراه برنامه باشد (مثلاً Piper کار می‌کند)، ولی تا بیلدی که این بخش را دارد نصب نشود، مدل‌های جداسازی اجرا نمی‌شوند. مدل را می‌توانید همین حالا نصب کنید.",
+                "⚠ The speech-separation part (OfflineSpeechDenoiser of the sherpa-onnx engine) isn't in this build. The speech engine itself may be bundled (e.g. Piper works), but separation models won't run until a build that includes this part is installed. You can install a model now."
             )
             sel == null -> AppLang.t("هنوز مدلی نصب نیست.", "No model is installed yet.")
             else -> AppLang.t("مدل فعال: ", "Active model: ") + sel.title
