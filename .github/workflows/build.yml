@@ -11,7 +11,7 @@ on:
       use_sherpa_aar:
         description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، نسخهٔ ۲٫۰٫۳)، فایل AAR کامل sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR حجم بیشتری دارد)'
         type: boolean
-        default: false
+        default: true
       sherpa_version:
         description: 'فقط با use_sherpa_aar: قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 2.0.3)؛ خالی = آخرین نسخه'
         type: string
