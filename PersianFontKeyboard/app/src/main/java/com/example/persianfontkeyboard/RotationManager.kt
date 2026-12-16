@@ -39,6 +39,33 @@ object RotationManager {
     private val activities = mutableListOf<WeakReference<Activity>>()
     private val activitiesLock = Any()
 
+    // Activityهایی که کاربر با دکمهٔ «تمام صفحه» (مثلاً در پخش شبکه‌های ماهواره‌ای) آن‌ها را افقی کرده است.
+    // این حالت فقط جهت «افقی» را اجبار می‌کند؛ اما همچنان به همین تنظیم سراسری «چرخش خودکار» وصل است:
+    //  - چرخش خودکار روشن: بین دو حالت افقی (راست/چپ) با حسگر می‌چرخد (SENSOR_LANDSCAPE)؛
+    //  - چرخش خودکار خاموش: در همان افقی قفل می‌ماند (LANDSCAPE).
+    private val fullscreenActivities = mutableListOf<WeakReference<Activity>>()
+
+    private fun isFullscreen(activity: Activity): Boolean = synchronized(activitiesLock) {
+        fullscreenActivities.removeAll { it.get() == null }
+        fullscreenActivities.any { it.get() === activity }
+    }
+
+    /** آیا این Activity الان در حالت «تمام صفحهٔ افقی» است؟ */
+    fun isFullscreenLandscape(activity: Activity): Boolean = isFullscreen(activity)
+
+    /**
+     * روشن/خاموش کردن «تمام صفحهٔ افقی» برای یک Activity. با خاموش‌کردن، جهت دوباره طبق
+     * تنظیم سراسری «چرخش خودکار» (منوی اصلی برنامه) تعیین می‌شود.
+     */
+    fun setFullscreenLandscape(activity: Activity, on: Boolean) {
+        synchronized(activitiesLock) {
+            fullscreenActivities.removeAll { it.get() == null || it.get() === activity }
+            if (on) fullscreenActivities.add(WeakReference(activity))
+        }
+        track(activity)
+        apply(activity)
+    }
+
     private fun track(activity: Activity) {
         synchronized(activitiesLock) {
             activities.removeAll { it.get() == null || it.get() === activity }
@@ -49,6 +76,7 @@ object RotationManager {
     private fun untrack(activity: Activity) {
         synchronized(activitiesLock) {
             activities.removeAll { it.get() == null || it.get() === activity }
+            fullscreenActivities.removeAll { it.get() == null || it.get() === activity }
         }
     }
 
@@ -124,7 +152,10 @@ object RotationManager {
     /** جهت درخواستی را برای این Activity طبق تنظیم فعلی می‌گذارد. */
     fun apply(activity: Activity) {
         enableSmoothRotation(activity)
-        val target = if (isEnabled(activity)) {
+        val target = if (isFullscreen(activity)) {
+            if (isEnabled(activity) && isSystemAutoRotateOn(activity)) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else if (isEnabled(activity)) {
             followSystemOrientation(activity)
         } else {
             prefs(activity).getInt(

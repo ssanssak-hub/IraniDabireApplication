@@ -210,6 +210,10 @@ object SatStore {
     fun maxHeight(ctx: Context): Int = prefs(ctx).getInt("max_height", 0)
     fun setMaxHeight(ctx: Context, h: Int) { prefs(ctx).edit().putInt("max_height", h).apply() }
 
+    /** زمان آخرین به‌روزرسانی موفق فهرست‌ها از اینترنت (میلی‌ثانیه)؛ ۰ = هرگز */
+    fun lastUpdate(ctx: Context): Long = prefs(ctx).getLong("last_update", 0L)
+    fun setLastUpdate(ctx: Context, ms: Long) { prefs(ctx).edit().putLong("last_update", ms).apply() }
+
     fun noticeAccepted(ctx: Context): Boolean = prefs(ctx).getBoolean("notice_v1", false)
     fun setNoticeAccepted(ctx: Context) { prefs(ctx).edit().putBoolean("notice_v1", true).apply() }
 

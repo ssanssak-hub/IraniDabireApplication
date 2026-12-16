@@ -420,6 +420,8 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
         configurePreview()
         buildLiveMovieCard()
+        buildSatelliteCard()
+        buildTranslateDubCard()
         buildMediaToTextCard()
         buildMediaCard()
         buildSubtitleCard()
@@ -436,6 +438,36 @@ class SubtitleBurnActivity : AppCompatActivity() {
         label(c, AppLang.t("لینک مستقیم یا فیلم گوشی را پخش زنده کنید، یا دانلود و همزمان تماشا کنید.", "Play a direct link or a phone movie live, or download it and watch meanwhile."), 12f).setTextColor(secondaryAttr())
         button(c, AppLang.t("🎬 پخش زنده فیلم", "🎬 Live movie player")) {
             startActivity(Intent(this, LiveMovieActivity::class.java))
+        }
+    }
+
+    /** ورودی «تماشای آنلاین شبکه‌های ماهواره‌ای» (فهرست کانال‌های IPTV)؛ زیر «پخش زنده فیلم». */
+    private fun buildSatelliteCard() {
+        val c = card(AppLang.t("تماشای آنلاین شبکه‌های ماهواره‌ای", "Watch satellite channels online"))
+        label(
+            c,
+            AppLang.t(
+                "فهرست شبکه‌های تلویزیونی (ایرانی و خارجی) را باز کنید و زنده ببینید، با ترجمه و دوبلهٔ زنده برای کانال‌های HLS. لینک‌های منقضی‌شده از داخل برنامه به‌روز می‌شوند.",
+                "Open a list of TV channels (Persian and foreign) and watch live, with live translation and dubbing for HLS channels. Expired links can be refreshed from inside the app."
+            ), 12f
+        ).setTextColor(secondaryAttr())
+        button(c, AppLang.t("📡 تماشای آنلاین شبکه‌های ماهواره‌ای", "📡 Watch satellite channels online")) {
+            startActivity(Intent(this, SatelliteTvActivity::class.java))
+        }
+    }
+
+    /** «تنظیمات ترجمه و دوبله»: مشترک برای پخش زنده فیلم، شبکه‌های ماهواره‌ای و تبدیل چندرسانه به متن. */
+    private fun buildTranslateDubCard() {
+        val c = card(AppLang.t("تنظیمات ترجمه و دوبله", "Translation and dubbing settings"))
+        label(
+            c,
+            AppLang.t(
+                "زبان و ظاهر زیرنویس زنده، دوبله، موتورهای گفتار و ترجمه، و کارهای بعد از ضبط؛ مشترک برای پخش زنده فیلم، شبکه‌های ماهواره‌ای و تبدیل چندرسانه به متن. داخل پلیر هم از منوی «🌐 تنظیمات ترجمه و دوبله» در دسترس است.",
+                "Live subtitle language and look, dubbing, speech and translation engines, and what happens after a recording; shared by the live movie player, satellite channels and media-to-text. Also available in the player from the “🌐 Translation and dubbing settings” menu."
+            ), 12f
+        ).setTextColor(secondaryAttr())
+        button(c, AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity::class.java))
         }
     }
 

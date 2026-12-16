@@ -113,4 +113,17 @@ class SatM3uTest {
         assertEquals(16, a.length)
         assertFalse(a.isBlank())
     }
+
+    @Test fun parsesExthttpJsonHeaders() {
+        val text = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="A.ir@SD",Channel A
+            #EXTHTTP:{"referer":"https://site.example/","user-agent":"UA-1","cookie":"a=b"}
+            https://example.com/live/a.m3u8
+        """.trimIndent()
+        val c = SatM3u.parse(text).channels.single()
+        assertEquals("https://site.example/", c.headers["Referer"])
+        assertEquals("UA-1", c.headers["User-Agent"])
+        assertEquals("a=b", c.headers["Cookie"])
+    }
 }

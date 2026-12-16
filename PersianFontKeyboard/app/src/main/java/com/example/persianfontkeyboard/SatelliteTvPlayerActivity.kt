@@ -50,9 +50,12 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.persianfontkeyboard.translate.LiveTranslateController
@@ -110,9 +113,22 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private lateinit var titleView: TextView
     private lateinit var infoView: TextView
     private lateinit var starView: TextView
+    private lateinit var fsBtn: TextView
     private lateinit var playPause: Button
     private lateinit var recBtn: Button
     private var controlsVisible = true
+
+    /** بعد از ۴۰۱/۴۰۳ یک بار با Referer/Origin مرورگرمانند دوباره امتحان می‌شود. */
+    private var headerFallback = false
+
+    /** حالت «HLS سخت‌گیرانه‌تر» برای استریم‌های ناقص (کدک‌های اعلام‌نشده، کلیدفریم غیر IDR). */
+    private var lenientHls = false
+
+    /** در حال دریافت لینک‌های تازهٔ کانال از اینترنت. */
+    private var refreshing = false
+
+    /** کانال‌هایی که در این صفحه یک بار خودکار به‌روزرسانی لینک شده‌اند (تا حلقه نشود). */
+    private val refreshedKeys = HashSet<String>()
     private var resizeIdx = 0
     private val resizeModes = intArrayOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL)
 
@@ -251,6 +267,15 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun goImmersive() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // تمام‌صفحهٔ واقعی روی گوشی‌های دارای ناچ/پانچ (در حالت افقی تصویر زیر برش دوربین هم می‌رود)
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                val lp = window.attributes
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = lp
+            } catch (_: Throwable) {
+            }
+        }
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.hide(WindowInsetsCompat.Type.systemBars())
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -309,6 +334,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         er.addView(tb(AppLang.t("🔁 تلاش دوباره", "🔁 Retry")) { retryNow() })
         er.addView(tb(AppLang.t("➡ کانال بعدی", "➡ Next channel")) { zap(1) })
         errorBox.addView(er)
+        errorBox.addView(tb(AppLang.t("🔄 به‌روزرسانی لینک‌های این کانال", "🔄 Refresh this channel's links")) {
+            val c = cur
+            if (c != null) refreshLinks(c, true)
+        })
         credButton = tb(AppLang.t("🔐 نام کاربری و رمز این کانال", "🔐 Username and password")) { showCredDialog() }
         credButton.visibility = View.GONE
         errorBox.addView(credButton)
@@ -347,6 +376,17 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             }
         }
         topBar.addView(starView)
+        // دکمهٔ «تمام صفحه»: تصویر را افقی و تمام‌صفحه می‌کند؛ چرخش خودکار بین دو حالت افقی به
+        // آیتم «چرخش خودکار» منوی اصلی برنامه (RotationManager) وصل است.
+        fsBtn = TextView(this).apply {
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), 0, dp(10), 0)
+            contentDescription = AppLang.t("تمام صفحه", "Full screen")
+            setOnClickListener { toggleFullscreen(); scheduleHide() }
+        }
+        topBar.addView(fsBtn)
+        updateFullscreenIcon()
         root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         // نوار پایین
@@ -386,6 +426,31 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         root.setOnTouchListener { _, ev -> detector.onTouchEvent(ev); true }
         setContentView(root)
         scheduleHide()
+    }
+
+    private fun updateFullscreenIcon() {
+        if (!::fsBtn.isInitialized) return
+        fsBtn.text = if (RotationManager.isFullscreenLandscape(this)) "⤡" else "⛶"
+    }
+
+    /** تمام صفحه ⇄ حالت عادی. در تمام صفحه، تصویر افقی می‌شود و با چرخش گوشی بین دو جهت افقی می‌چرخد. */
+    private fun toggleFullscreen() {
+        val on = !RotationManager.isFullscreenLandscape(this)
+        RotationManager.setFullscreenLandscape(this, on)
+        updateFullscreenIcon()
+        if (on) {
+            if (!RotationManager.isEnabled(this)) {
+                toast(AppLang.t(
+                    "«چرخش خودکار» منوی اصلی خاموش است؛ تصویر در حالت افقی قفل شد. برای چرخش خودکار، آن را در منوی اصلی روشن کنید.",
+                    "Auto-rotate is off in the main menu; the picture is locked in landscape. Turn it on in the main menu to rotate automatically."
+                ))
+            } else if (!RotationManager.isSystemAutoRotateOn(this)) {
+                toast(AppLang.t(
+                    "چرخش خودکار خود گوشی خاموش است؛ برای چرخش خودکار بین دو حالت افقی، آن را از پنل تنظیمات سریع روشن کنید.",
+                    "The phone's own auto-rotate is off; turn it on in quick settings to flip between the two landscape sides."
+                ))
+            }
+        }
     }
 
     private fun setControls(show: Boolean) {
@@ -554,7 +619,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         val l = url.lowercase(Locale.ROOT)
         val path = l.substringBefore('?')
         return when {
-            l.contains(".m3u8") -> listOf(MimeTypes.APPLICATION_M3U8)
+            // بعضی آدرس‌های «.m3u8» در واقع جریان خام TS می‌دهند؛ اگر HLS خوانده نشد، TS امتحان می‌شود
+            l.contains(".m3u8") -> listOf(MimeTypes.APPLICATION_M3U8, MimeTypes.VIDEO_MP2T)
             path.endsWith(".mpd") -> listOf(null)
             l.startsWith("udp://") -> listOf(MimeTypes.VIDEO_MP2T)
             path.endsWith(".ts") || path.endsWith(".mp4") || path.endsWith(".mkv") || path.endsWith(".flv") -> listOf(null)
@@ -570,6 +636,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         attempt = 0
         retries = 0
         authProblem = false
+        headerFallback = false
+        lenientHls = false
         SatStore.addRecent(this, item.key)
         SatStore.setLastVariant(this, item.key, varIdx)
         live?.onSourceChanged()
@@ -590,14 +658,41 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         if (mime != null) mb.setMimeType(mime)
         // ترجمه/دوبلهٔ زنده: پلیر عمداً عقب‌تر از لبهٔ زنده پخش می‌کند تا صدای خوانده‌شده با FFmpeg جدا جلوتر باشد
         live?.liveEdgeLiveConfiguration()?.let { mb.setLiveConfiguration(it) }
-        return DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).createMediaSource(mb.build())
+        val dsf = DefaultDataSource.Factory(this, http)
+        if (lenientHls && MovieFormat.isHls(ch.url) && mime != MimeTypes.VIDEO_MP2T) {
+            // استریم‌های IPTV ناقص: کلیدفریم غیر IDR و تشخیص واحد دسترسی را مجاز می‌کند و کدک‌ها را از خود قطعه می‌خواند
+            val flags = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            return HlsMediaSource.Factory(dsf)
+                .setExtractorFactory(DefaultHlsExtractorFactory(flags, true))
+                .setAllowChunklessPreparation(false)
+                .createMediaSource(mb.build())
+        }
+        return DefaultMediaSourceFactory(dsf).createMediaSource(mb.build())
     }
+
+    /** هدرهای «مرورگرمانند» برای سرورهایی که بدون Referer/Origin ۴۰۳ می‌دهند. */
+    private fun withBrowserHeaders(url: String, h: Map<String, String>): Map<String, String> {
+        val out = LinkedHashMap(h)
+        try {
+            val u = java.net.URI(url)
+            val origin = u.scheme + "://" + u.host + (if (u.port > 0) ":" + u.port else "")
+            if (out.keys.none { it.equals("Referer", true) }) out["Referer"] = "$origin/"
+            if (out.keys.none { it.equals("Origin", true) }) out["Origin"] = origin
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    private fun online(): Boolean = try {
+        (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null
+    } catch (_: Throwable) { true }
 
     private fun prepareCurrent() {
         val p = player ?: return
         val item = cur ?: return
         val ch = item.variants[varIdx]
-        val headers = SatRepo.headersFor(this, item, ch)
+        var headers = SatRepo.headersFor(this, item, ch)
+        if (headerFallback) headers = withBrowserHeaders(ch.url, headers)
         live?.requestHeaders = headers
         live?.liveEdgeUrl = if (liveSupported()) ch.url else null
         hideError()
@@ -626,21 +721,42 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun handleError(e: PlaybackException) {
         val p = player ?: return
-        if (cur == null) return
+        val item = cur ?: return
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             p.seekToDefaultPosition()
             p.prepare()
             return
         }
         val code = httpCodeOf(e)
+        val url = item.variants.getOrNull(varIdx)?.url
         if (code == 401 || code == 403) {
+            // اول یک بار با Referer/Origin مرورگرمانند (اگر کاربر رمز اختصاصی نگذاشته)
+            if (!headerFallback && SatStore.channelCred(this, item.key) == null) {
+                headerFallback = true
+                loading.visibility = View.VISIBLE
+                prepareCurrent()
+                return
+            }
             // نیاز به رمز یا محدودیت منطقه‌ای: نه قالب عوض می‌شود نه تکرار می‌شود
             if (nextVariant()) return
+            // لینک‌های توکن‌دار بعد از مدتی ۴۰۳ می‌دهند؛ لینک تازه شاید کار کند
+            if (autoRefreshLinks(item)) return
             authProblem = true
             showError(AppLang.t(
-                "سرور دسترسی را رد کرد (کد ${n(code)}). یا این کانال نام کاربری و رمز (اشتراک) می‌خواهد، یا فقط در منطقه‌ای دیگر قابل پخش است.",
-                "The server refused access (code $code). This channel may need a username and password (a subscription) or be limited to another region."
+                "سرور دسترسی را رد کرد (کد ${n(code)}). یا این کانال نام کاربری و رمز (اشتراک) می‌خواهد، یا فقط در منطقه‌ای دیگر قابل پخش است (با VPN هم ممکن است رد شود).",
+                "The server refused access (code $code). This channel may need a username and password (a subscription) or be limited to another region (a VPN may still be refused)."
             ), true)
+            return
+        }
+        if (code == 404 || code == 410) {
+            // لینک منقضی/حذف‌شده: تکرار فایده ندارد؛ فوری سراغ لینک بعدی یا لینک تازه
+            url?.let { u -> SatHealth.mark(applicationContext, u, SatHealth.DEAD) }
+            if (nextVariant()) return
+            if (autoRefreshLinks(item)) return
+            showError(AppLang.t(
+                "لینک این کانال منقضی یا حذف شده است (کد ${n(code)}). «به‌روزرسانی لینک‌های این کانال» را بزنید.",
+                "This channel's link has expired or been removed (code $code). Tap “Refresh this channel's links”."
+            ), false)
             return
         }
         val formatError = e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
@@ -652,17 +768,73 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             prepareCurrent()
             return
         }
+        // آخرین شانس برای استریم‌های HLS ناقص: استخراج‌گر سخت‌گیرانه‌تر
+        if (formatError && !lenientHls && url != null && MovieFormat.isHls(url)) {
+            lenientHls = true
+            attempt = 0
+            prepareCurrent()
+            return
+        }
         if (!formatError && retries < 2) {
             retries++
             loading.visibility = View.VISIBLE
             handler.postDelayed({ if (player != null) prepareCurrent() }, 2000L * retries)
             return
         }
+        // فقط وقتی اینترنت وصل است لینک «مرده» ثبت می‌شود (قطعی اینترنت یا تعویض VPN نباید کانال را خراب کند)
+        if (online()) url?.let { u -> SatHealth.mark(applicationContext, u, SatHealth.DEAD) }
         if (nextVariant()) return
+        if (online() && autoRefreshLinks(item)) return
         showError(AppLang.t(
-            "پخش نشد (${e.errorCodeName}). ممکن است لینک قطع شده، محدود به منطقه یا دارای رمزگذاری DRM باشد.",
-            "Couldn't play (${e.errorCodeName}). The link may be down, region-limited or DRM-protected."
+            "پخش نشد (${e.errorCodeName}). ممکن است لینک قطع شده، محدود به منطقه یا دارای رمزگذاری DRM باشد. «به‌روزرسانی لینک‌های این کانال» را امتحان کنید.",
+            "Couldn't play (${e.errorCodeName}). The link may be down, region-limited or DRM-protected. Try “Refresh this channel's links”."
         ), false)
+    }
+
+    /** یک بار برای هر کانال، لینک‌های تازه را خودکار می‌گیرد. true = شروع شد. */
+    private fun autoRefreshLinks(item: SatItem): Boolean {
+        if (refreshing || !refreshedKeys.add(item.key)) return false
+        refreshLinks(item, false)
+        return true
+    }
+
+    /**
+     * فهرست‌های کانال را دوباره از اینترنت می‌گیرد، کانال را با همان کلید پیدا می‌کند و اگر لینک تازه‌ای
+     * (غیر از لینک‌های فعلی) داشته باشد با آن پخش را دوباره شروع می‌کند.
+     */
+    private fun refreshLinks(item: SatItem, manual: Boolean) {
+        if (refreshing) return
+        refreshing = true
+        hideError()
+        loading.visibility = View.VISIBLE
+        toast(AppLang.t("در حال گرفتن لینک‌های تازهٔ این کانال…", "Fetching fresh links for this channel…"))
+        val app = applicationContext
+        val key = item.key
+        val oldUrls = item.variants.map { it.url }.toSet()
+        Thread {
+            val fresh = try { SatRepo.refreshItem(app, key) } catch (_: Throwable) { null }
+            runOnUiThread {
+                refreshing = false
+                if (isFinishing || isDestroyed || cur?.key != key) return@runOnUiThread
+                if (fresh == null) {
+                    showError(AppLang.t(
+                        "گرفتن لینک‌های تازه ناموفق بود. اینترنت (یا VPN) را بررسی و دوباره امتحان کنید.",
+                        "Couldn't fetch fresh links. Check your internet (or VPN) and try again."
+                    ), false)
+                    return@runOnUiThread
+                }
+                val idx = fresh.variants.indexOfFirst { it.url !in oldUrls }
+                if (idx < 0) {
+                    showError(AppLang.t(
+                        "لینک تازه‌ای برای این کانال در منبع‌ها پیدا نشد. ممکن است کانال موقتاً قطع باشد؛ بعداً دوباره امتحان کنید یا کانال دیگری ببینید.",
+                        "No new link for this channel was found in the sources. The channel may be down for now; try again later or pick another channel."
+                    ), false)
+                    return@runOnUiThread
+                }
+                toast(AppLang.t("لینک تازه پیدا شد؛ پخش دوباره شروع می‌شود", "Found a fresh link; restarting playback"))
+                startChannel(fresh, idx)
+            }
+        }.start()
     }
 
     /** به لینک بعدی همین کانال (کیفیت/منبع دیگر) می‌رود؛ false اگر لینک دیگری نیست. */
@@ -942,7 +1114,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("⚙ صفحهٔ کامل تنظیمات ترجمه و دوبله", "⚙ Full Translation and dubbing settings"),
             AppLang.t("🎞 ضبط‌های من (زیرنویس / دوبله)", "🎞 My recordings (subtitles / dubbing)"),
             AppLang.t("📅 راهنمای برنامه (الان و بعدی)", "📅 Program guide (now and next)"),
-            if (audioOnly) AppLang.t("🖼 برگرداندن تصویر", "🖼 Turn video back on") else AppLang.t("🎧 فقط صدا (کم‌مصرف)", "🎧 Audio only (low data)")
+            if (audioOnly) AppLang.t("🖼 برگرداندن تصویر", "🖼 Turn video back on") else AppLang.t("🎧 فقط صدا (کم‌مصرف)", "🎧 Audio only (low data)"),
+            AppLang.t("🔄 به‌روزرسانی لینک‌های این کانال", "🔄 Refresh this channel's links"),
+            AppLang.t("⛶ تمام صفحه (افقی)", "⛶ Full screen (landscape)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -963,6 +1137,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     6 -> showMyRecordings()
                     7 -> showGuide()
                     8 -> toggleAudioOnly()
+                    9 -> cur?.let { c -> refreshLinks(c, true) }
+                    10 -> toggleFullscreen()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

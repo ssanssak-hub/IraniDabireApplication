@@ -106,7 +106,17 @@ object SatHealth {
         return kept.sortedBy { when (st(it)) { OK -> 0; UNKNOWN -> 1; else -> 2 } }
     }
 
-    private fun probe(ctx: Context, item: SatItem, ch: SatChannel): Int {
+    private fun online(ctx: Context): Boolean = try {
+        val cm = ctx.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.activeNetwork != null
+    } catch (_: Throwable) { true }
+
+    /**
+     * [withRange] = false: بعضی سرورها به «Range» روی پلی‌لیست ۴۱۶/۴۰۰/۴۰۵ می‌دهند؛ آن‌ها نباید «مرده» حساب شوند،
+     * پس یک بار بدون Range دوباره سنجیده می‌شوند. کد ۵xx موقتی است و «نامشخص» می‌ماند.
+     */
+    private fun probe(ctx: Context, item: SatItem, ch: SatChannel, withRange: Boolean = true): Int {
+        if (!online(ctx)) return UNKNOWN // اینترنت قطع است: هیچ کانالی را مرده علامت نزن
         return try {
             val client = SatRepo.http.newBuilder()
                 .connectTimeout(6, TimeUnit.SECONDS)
@@ -120,10 +130,14 @@ object SatHealth {
                 b.header(k, v)
             }
             if (!ua) b.header("User-Agent", SatRepo.DEFAULT_UA)
-            b.header("Range", "bytes=0-4095")
+            if (withRange) b.header("Range", "bytes=0-4095")
             client.newCall(b.build()).execute().use { r ->
                 val code = r.code
                 if (code == 401 || code == 403 || code == 429) return UNKNOWN
+                if (withRange && (code == 416 || code == 400 || code == 405 || code == 406 || code == 501)) {
+                    return probe(ctx, item, ch, false)
+                }
+                if (code >= 500) return UNKNOWN
                 if (code !in 200..299) return DEAD
                 val bytes = ByteArray(2048)
                 val n = r.body.byteStream().use { ins ->

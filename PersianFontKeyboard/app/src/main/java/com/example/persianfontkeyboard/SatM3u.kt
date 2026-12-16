@@ -47,6 +47,7 @@ object SatM3u {
     private val SUPPORTED = setOf("http", "https", "udp")
 
     private val ATTR = Regex("""([A-Za-z0-9_\-]+)\s*=\s*"([^"]*)"""")
+    private val HTTP_JSON = Regex(""""([^"]+)"\s*:\s*"([^"]*)"""")
     private val QUALITY = Regex("""(\d{3,4})\s*[pPiI](?![A-Za-z])""")
     private val PAREN_QUALITY = Regex("""\s*\(\s*\d{3,4}\s*[pPiI]\s*\)""")
     private val BRACKETS = Regex("""\s*\[[^\]]*]""")
@@ -72,6 +73,20 @@ object SatM3u {
                     up.startsWith("#EXTGRP:") -> {
                         val p = pending ?: Pending().also { pending = it }
                         if (p.group.isEmpty()) p.group = line.substringAfter(':').trim()
+                    }
+                    up.startsWith("#EXTHTTP:") -> {
+                        // قالب JSON ساده: #EXTHTTP:{"cookie":"...","referer":"..."} (بدون وابستگی به org.json)
+                        val p = pending ?: Pending().also { pending = it }
+                        for (m in HTTP_JSON.findAll(line.substringAfter(':'))) {
+                            val v = m.groupValues[2].trim()
+                            if (v.isEmpty()) continue
+                            when (m.groupValues[1].lowercase(Locale.ROOT)) {
+                                "referer", "referrer", "http-referrer" -> p.headers["Referer"] = v
+                                "user-agent", "http-user-agent" -> p.headers["User-Agent"] = v
+                                "origin" -> p.headers["Origin"] = v
+                                "cookie" -> p.headers["Cookie"] = v
+                            }
+                        }
                     }
                     up.startsWith("#EXTVLCOPT:") -> {
                         val p = pending ?: Pending().also { pending = it }

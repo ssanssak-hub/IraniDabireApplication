@@ -133,8 +133,14 @@ class SatelliteTvActivity : AppCompatActivity() {
             "fav" -> scope = Scope.FAV
             "recent" -> scope = Scope.RECENT
         }
-        val start = {
-            if (SatRepo.current.isNotEmpty()) { all = SatRepo.current; refreshUi() } else load(false)
+        val start: () -> Unit = {
+            // لینک‌ها بعضی وقت‌ها منقضی می‌شوند: اگر آخرین به‌روزرسانی بیش از ۶ ساعت پیش بوده، خودکار تازه می‌شود
+            val stale = System.currentTimeMillis() - SatStore.lastUpdate(this) > 6L * 3600_000L
+            if (SatRepo.current.isNotEmpty()) {
+                all = SatRepo.current
+                refreshUi()
+                if (stale) load(true, true)
+            } else load(stale)
         }
         if (SatStore.noticeAccepted(this)) start() else showNotice(start)
     }
@@ -285,9 +291,14 @@ class SatelliteTvActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ بارگذاری و فیلتر
 
-    private fun load(force: Boolean) {
+    /**
+     * [force] = دانلود دوبارهٔ همهٔ منبع‌ها (به‌روزرسانی لینک‌ها)؛ [auto] = به‌روزرسانی خودکار هنگام ورود (بدون پیام مزاحم).
+     * بعد از به‌روزرسانی دستی، تعداد لینک‌های تازه و لینک‌های منقضی‌شده گزارش می‌شود.
+     */
+    private fun load(force: Boolean, auto: Boolean = false) {
         progress.visibility = View.VISIBLE
-        statusText.text = AppLang.t("در حال دریافت فهرست کانال‌ها… (بار اول چند ثانیه طول می‌کشد)", "Downloading the channel list… (the first time takes a few seconds)")
+        statusText.text = if (force) AppLang.t("در حال به‌روزرسانی لینک کانال‌ها…", "Updating channel links…")
+        else AppLang.t("در حال دریافت فهرست کانال‌ها… (بار اول چند ثانیه طول می‌کشد)", "Downloading the channel list… (the first time takes a few seconds)")
         val app = applicationContext
         Thread {
             val r = try { SatRepo.load(app, force) } catch (_: Throwable) { null }
@@ -301,6 +312,17 @@ class SatelliteTvActivity : AppCompatActivity() {
                 all = r.items
                 errors = r.errors
                 refreshUi()
+                if (force && !auto) {
+                    toast(
+                        if (r.fromNetwork) AppLang.t(
+                            "لینک‌ها به‌روز شد: ${n(r.added)} لینک تازه، ${n(r.removed)} لینک منقضی/حذف‌شده",
+                            "Links updated: ${n(r.added)} new, ${n(r.removed)} expired or removed"
+                        ) else AppLang.t(
+                            "اینترنت یا سرور فهرست‌ها در دسترس نبود (اگر VPN دارید روشن/عوض کنید)؛ فهرست ذخیره‌شده نمایش داده شد",
+                            "The list servers weren't reachable (try turning a VPN on or switching it); showing the saved list"
+                        )
+                    )
+                }
             }
         }.start()
     }
@@ -621,7 +643,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("🔒 قفل والدین (دسته‌های رمزدار)", "🔒 Parental lock (PIN-protected categories)"),
             AppLang.t("ℹ درباره‌ی این بخش", "ℹ About this section"),
             AppLang.t("📤 اشتراک فهرست علاقه‌مندی‌ها با QR", "📤 Share my favorites list with QR"),
-            AppLang.t("📷 افزودن فهرست شخصی با اسکن QR", "📷 Add a personal list by scanning a QR")
+            AppLang.t("📷 افزودن فهرست شخصی با اسکن QR", "📷 Add a personal list by scanning a QR"),
+            AppLang.t("🔄 به‌روزرسانی لینک کانال‌ها (لینک‌های منقضی)", "🔄 Update channel links (expired ones)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -641,6 +664,7 @@ class SatelliteTvActivity : AppCompatActivity() {
                     9 -> showNotice(null)
                     10 -> shareFavoritesQr()
                     11 -> startQrScan()
+                    12 -> load(true)
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

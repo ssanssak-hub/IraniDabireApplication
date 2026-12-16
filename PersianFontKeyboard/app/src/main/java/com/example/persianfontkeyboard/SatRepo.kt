@@ -42,7 +42,16 @@ object SatRepo {
             .build()
     }
 
-    class Loaded(val items: List<SatItem>, val errors: List<String>, val skipped: Int, val fromNetwork: Boolean)
+    class Loaded(
+        val items: List<SatItem>,
+        val errors: List<String>,
+        val skipped: Int,
+        val fromNetwork: Boolean,
+        /** تعداد لینک‌های تازه‌ای که نسبت به فهرست قبلی پیدا شد */
+        val added: Int = 0,
+        /** تعداد لینک‌هایی که دیگر در منبع‌ها نیستند (منقضی/حذف‌شده) */
+        val removed: Int = 0
+    )
 
     private class Fetched(
         val title: String,
@@ -54,6 +63,7 @@ object SatRepo {
 
     @Volatile var current: List<SatItem> = emptyList()
         private set
+    @Volatile private var lastForce = 0L
     @Volatile private var index: Map<String, SatItem> = emptyMap()
 
     fun find(key: String): SatItem? = index[key]
@@ -99,9 +109,30 @@ object SatRepo {
             for (c in f.channels) if (seen.add(c.url)) all.add(c)
         }
         val items = SatClassifier.buildItems(SatHealth.apply(app, all))
+        // مقایسه با فهرست قبلی: چند لینک تازه آمده و چند لینک منقضی (دیگر در منبع‌ها نیست)
+        val oldUrls = HashSet<String>()
+        current.forEach { it -> it.variants.forEach { v -> oldUrls.add(v.url) } }
+        val newUrls = HashSet<String>()
+        items.forEach { it -> it.variants.forEach { v -> newUrls.add(v.url) } }
+        val added = if (oldUrls.isEmpty()) 0 else newUrls.count { it !in oldUrls }
+        val removed = if (oldUrls.isEmpty()) 0 else oldUrls.count { it !in newUrls }
         current = items
         index = items.associateBy { it.key }
-        return Loaded(items, errors, skipped, net)
+        if (net) {
+            SatStore.setLastUpdate(app, System.currentTimeMillis())
+            if (force) lastForce = System.currentTimeMillis()
+        }
+        return Loaded(items, errors, skipped, net, added, removed)
+    }
+
+    /**
+     * لینک‌های تازهٔ یک کانال: وقتی همهٔ لینک‌های کانال از کار افتاده، پخش‌کننده این تابع را (در نخ پس‌زمینه)
+     * صدا می‌زند. فهرست‌ها دوباره از اینترنت گرفته می‌شود و کانال با همان کلید (نام) پیدا می‌شود.
+     * اگر فهرست‌ها همین حالا (کمتر از ۲ دقیقه پیش) به‌روز شده باشند، دوباره دانلود نمی‌شوند.
+     */
+    fun refreshItem(ctx: Context, key: String): SatItem? {
+        if (System.currentTimeMillis() - lastForce > 120_000L) load(ctx, true)
+        return find(key)
     }
 
     private fun cachedText(file: File, ttlMs: Long, force: Boolean, fetch: () -> String): Pair<String, Boolean> {
@@ -131,9 +162,32 @@ object SatRepo {
         }
     }
 
+    /**
+     * آدرس‌های جایگزین برای پلی‌لیست‌های کشوری iptv-org (وقتی github.io در دسترس نیست).
+     * اگر آدرس جایگزین هم باز نشود، همان خطای آدرس اصلی گزارش می‌شود و نسخهٔ ذخیره‌شده نمایش داده می‌شود.
+     */
+    private fun mirrorsOf(p: SatPreset): List<String> {
+        val marker = "/countries/"
+        val i = p.url.indexOf(marker)
+        if (i < 0 || !p.url.endsWith(".m3u")) return emptyList()
+        val cc = p.url.substring(i + marker.length)
+        return listOf(
+            "https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/$cc",
+            "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/$cc"
+        )
+    }
+
+    private fun downloadFirst(urls: List<String>, headers: Map<String, String>): String {
+        var first: Exception? = null
+        for (u in urls) {
+            try { return download(u, headers) } catch (e: Exception) { if (first == null) first = e }
+        }
+        throw first ?: IOException("no url")
+    }
+
     private fun fetchPreset(app: Context, p: SatPreset, force: Boolean): Fetched {
         return try {
-            val (text, net) = cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { download(p.url, emptyMap()) }
+            val (text, net) = cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { downloadFirst(listOf(p.url) + mirrorsOf(p), emptyMap()) }
             val r = SatM3u.parse(text)
             Fetched(p.fa, r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
         } catch (e: Exception) {
