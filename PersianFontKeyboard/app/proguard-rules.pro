@@ -40,3 +40,8 @@
 -dontwarn org.tukaani.xz.**
 -dontwarn com.github.luben.zstd.**
 -dontwarn org.brotli.dec.**
+
+# yt-dlp (youtubedl-android): با Jackson و بازتاب کار می‌کند
+-keep class com.yausername.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-dontwarn com.fasterxml.jackson.**

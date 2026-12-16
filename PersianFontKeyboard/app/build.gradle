@@ -231,6 +231,10 @@ dependencies {
     // اگر بعداً به کدک H.264/x265 نیاز شد، باید به «-full-gpl» تغییر کند که
     // GPL-3.0 است و تعهدات لایسنسی متفاوتی برای انتشار برنامه دارد.
     implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:6.0.3'
+    // «پخش زنده فیلم»: تبدیل لینک صفحهٔ یوتیوب/اینستاگرام/آپارات/... به لینک مستقیم فیلم (yt-dlp).
+    // فقط ماژول library لازم است (ماژول ffmpeg عمداً نیامده تا با ffmpeg-kit بالا تداخل نکند).
+    // توجه: این کتابخانه GPL-3.0 است؛ پیش از انتشار عمومی لایسنس را بررسی کنید (نگاه کنید به YtDlpBridge.kt).
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     // «پخش زنده فیلم»: پلیر پیشرفته (ExoPlayer / Media3) برای استریم، پخش همزمان با دانلود، HLS و DASH
     implementation 'androidx.media3:media3-exoplayer:1.11.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'

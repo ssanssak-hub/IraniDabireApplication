@@ -275,7 +275,7 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
     private fun buildSourceCard() {
         val c = card(AppLang.t("۱) منبع فیلم", "1) Movie source"))
         urlInput = EditText(this).apply {
-            hint = AppLang.t("لینک مستقیم فیلم (mp4، mkv، webm، m3u8 …)", "Direct movie link (mp4, mkv, webm, m3u8 …)")
+            hint = AppLang.t("لینک فیلم (mp4، m3u8 …) یا صفحهٔ یوتیوب، آپارات، اینستاگرام", "Movie link (mp4, m3u8 …) or a YouTube, Aparat or Instagram page")
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             textDirection = View.TEXT_DIRECTION_LTR
@@ -465,26 +465,97 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
             toast(AppLang.t("یک لینک http یا https معتبر بنویسید یا فیلمی از گوشی انتخاب کنید", "Enter a valid http or https link or choose a movie from the phone"))
             return
         }
+        // لینک صفحهٔ وب (یوتیوب، آپارات، اینستاگرام، …) اول به لینک واقعی فیلم تبدیل می‌شود؛
+        // پلیر و دانلودر فقط لینک مستقیم فیلم را می‌فهمند.
+        val maxH = if (mode == Mode.STREAM) 0 else qualityHeight()
+        resolveThen(url, maxH) { r -> proceedWithResolved(mode, url, r) }
+    }
+
+    /** لینک مستقیم است؟ همان لحظه ادامه می‌دهد؛ وگرنه در پس‌زمینه استخراج می‌کند و پنجرهٔ «در حال استخراج» نشان می‌دهد. */
+    private fun resolveThen(url: String, maxHeight: Int, done: (MovieLinkResolver.Resolved) -> Unit) {
+        val hdr = headersText()
+        if (MovieLinkResolver.kindOf(url) == MovieLinkResolver.Kind.DIRECT) {
+            done(MovieLinkResolver.Resolved(url, null, hdr, "direct"))
+            return
+        }
+        val msg = TextView(this).apply {
+            text = AppLang.t("در حال بررسی لینک…", "Checking the link…")
+            textSize = 14f
+            setTextColor(textColorAttr())
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+        }
+        val bar = ProgressBar(this).apply { isIndeterminate = true }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(msg)
+            addView(bar)
+            setPadding(0, 0, 0, dp(12))
+        }
+        val canceled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("آماده‌سازی لینک", "Preparing the link"))
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton(AppLang.t("انصراف", "Cancel")) { _, _ -> canceled.set(true) }
+            .showStyled()
+        val appCtx = applicationContext
+        Thread {
+            val res: MovieLinkResolver.Resolved? = try {
+                MovieLinkResolver.resolve(appCtx, url, hdr, maxHeight) { st -> runOnUiThread { msg.text = st } }
+            } catch (e: MovieLinkResolver.ResolveException) {
+                runOnUiThread {
+                    if (canceled.get() || isFinishing || isDestroyed) return@runOnUiThread
+                    runCatching { dlg.dismiss() }
+                    showResolveError(e.userMessage())
+                }
+                null
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    if (canceled.get() || isFinishing || isDestroyed) return@runOnUiThread
+                    runCatching { dlg.dismiss() }
+                    showResolveError(AppLang.t("استخراج لینک فیلم ناموفق بود: ", "Extracting the movie link failed: ") + (e.message ?: e.javaClass.simpleName))
+                }
+                null
+            }
+            if (res != null) runOnUiThread {
+                runCatching { dlg.dismiss() }
+                if (!canceled.get() && !isFinishing && !isDestroyed) done(res)
+            }
+        }.start()
+    }
+
+    private fun showResolveError(message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("لینک فیلم پیدا نشد", "Couldn't get the movie link"))
+            .setMessage(message)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun proceedWithResolved(mode: Mode, originalUrl: String, r: MovieLinkResolver.Resolved) {
+        val title = MovieFormat.sanitize(r.title ?: MovieFormat.titleFromUrl(originalUrl))
         if (mode == Mode.STREAM) {
-            addHistory(url)
+            addHistory(originalUrl)
             startActivity(
                 Intent(this, LiveMoviePlayerActivity::class.java)
                     .putExtra(LiveMoviePlayerActivity.EXTRA_MODE, LiveMoviePlayerActivity.MODE_STREAM)
-                    .putExtra(LiveMoviePlayerActivity.EXTRA_HEADERS, headersText())
-                    .putExtra(LiveMoviePlayerActivity.EXTRA_URL, url)
-                    .putExtra(LiveMoviePlayerActivity.EXTRA_TITLE, MovieFormat.titleFromUrl(url))
+                    .putExtra(LiveMoviePlayerActivity.EXTRA_HEADERS, r.headers)
+                    .putExtra(LiveMoviePlayerActivity.EXTRA_URL, r.url)
+                    .putExtra(LiveMoviePlayerActivity.EXTRA_ORIGIN, if (r.via == "direct") "" else originalUrl)
+                    .putExtra(LiveMoviePlayerActivity.EXTRA_TITLE, title)
             )
             return
         }
         // اگر همین لینک قبلاً دانلود شده یا نیمه‌کاره است، همان را ادامه می‌دهیم
-        val existing = MovieDownloadManager.all().firstOrNull { it.source == url && it.state != DlState.CANCELED }
+        val existing = MovieDownloadManager.all().firstOrNull { it.source == r.url && it.state != DlState.CANCELED }
         val t = if (existing != null) {
             if (existing.state == DlState.PAUSED || existing.state == DlState.FAILED) MovieDownloadManager.resume(existing.id)
             existing
         } else {
-            MovieDownloadManager.enqueue(url, false, MovieFormat.titleFromUrl(url), qualityHeight(), headersText())
+            MovieDownloadManager.enqueue(r.url, false, title, qualityHeight(), r.headers)
         }
-        addHistory(url)
+        addHistory(originalUrl)
         afterEnqueue(t, mode)
     }
 

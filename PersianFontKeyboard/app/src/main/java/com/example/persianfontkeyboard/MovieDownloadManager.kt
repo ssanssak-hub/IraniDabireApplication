@@ -419,7 +419,7 @@ object MovieDownloadManager {
     /** نوع محتوا و پسوند را از سرآیندها می‌خواند؛ true یعنی لینک در واقع m3u8 است. */
     private fun inspectHeaders(t: MovieDownload, conn: HttpURLConnection): Boolean {
         val ctype = conn.contentType?.lowercase() ?: ""
-        if (ctype.startsWith("text/html")) throw FatalHttp(AppLang.t("این لینک، فایل فیلم نیست (صفحهٔ وب است)", "This link isn't a video file (it's a web page)"))
+        if (ctype.startsWith("text/html")) throw FatalHttp(AppLang.t("این لینک، فایل فیلم نیست (صفحهٔ وب است). لینک را دوباره در همین صفحه بچسبانید تا برنامه لینک واقعی فیلم را پیدا کند.", "This link isn't a video file (it's a web page). Paste it again on this page so the app can find the real movie link."))
         if (ctype.contains("mpegurl")) return true
         if (t.ext == "mp4" || MovieFormat.extFromUrl(t.source) == null) MovieFormat.extFromMime(ctype)?.let { t.ext = it }
         MovieFormat.filenameFromDisposition(conn.getHeaderField("Content-Disposition"))?.let { fn ->

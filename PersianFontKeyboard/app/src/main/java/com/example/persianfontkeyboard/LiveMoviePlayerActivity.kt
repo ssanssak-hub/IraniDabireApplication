@@ -96,6 +96,8 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_TITLE = "movieTitle"
         const val EXTRA_HEADERS = "headers"
+        /** لینک اصلیِ صفحه (یوتیوب، آپارات، …) وقتی EXTRA_URL لینک استخراج‌شده است؛ برای استخراج دوباره پس از انقضا. */
+        const val EXTRA_ORIGIN = "origin_url"
         const val EXTRA_PLAYLIST = "playlist"
         const val EXTRA_INDEX = "playlist_index"
 
@@ -115,6 +117,9 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private var task: MovieDownload? = null
     private var headersText = ""
     private var headers: Map<String, String> = emptyMap()
+    private var originUrl: String? = null
+    private var resolveTried = false
+    private var httpFactory: DefaultHttpDataSource.Factory? = null
     private var playlist: List<File> = emptyList()
     private var playIndex = 0
     private var growing = false
@@ -309,6 +314,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
                 streamUrl = intent.getStringExtra(EXTRA_URL)
                 if (streamUrl.isNullOrBlank()) return false
                 sourceKey = "url:$streamUrl"
+                originUrl = intent.getStringExtra(EXTRA_ORIGIN)?.takeIf { it.isNotBlank() }
                 // اگر همزمان دانلود هم در جریان است (مثلاً m3u8)، نوار دانلود نشان داده می‌شود
                 intent.getStringExtra(EXTRA_TASK_ID)?.let { task = MovieDownloadManager.get(it) }
             }
@@ -604,11 +610,12 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
 
     private fun buildPlayer(): ExoPlayer {
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(UA)
+            .setUserAgent(userAgentFor(headers))
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
             .setDefaultRequestProperties(headers)
+        httpFactory = http
         val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http))
         return ExoPlayer.Builder(this, live.renderersFactory(this).setEnableDecoderFallback(true))
             .setMediaSourceFactory(factory)
@@ -1661,7 +1668,62 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
 
     // ------------------------------------------------------------------ خطا
 
+    /** سرآیند User-Agent لینک (مثلاً یوتیوب به UA همان کلاینت حساس است)؛ وگرنه UA پیش‌فرض. */
+    private fun userAgentFor(h: Map<String, String>): String =
+        h.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value?.takeIf { it.isNotBlank() } ?: UA
+
+    private fun isLinkProblem(code: Int): Boolean = code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+        code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+        code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+        code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+        code == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ||
+        code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+
+    /**
+     * خطای «فرمت پشتیبانی نمی‌شود / خطای نامشخص» معمولاً یعنی لینک، صفحهٔ وب بوده یا لینک استخراج‌شده منقضی شده.
+     * یک بار لینک اصلی دوباره استخراج و پخش از نو شروع می‌شود. true = تلاش شروع شد (دیالوگ خطا نشان داده نشود).
+     */
+    private fun tryReresolve(e: PlaybackException): Boolean {
+        if (resolveTried || mode != MODE_STREAM || !isLinkProblem(e.errorCode)) return false
+        val target = originUrl ?: streamUrl ?: return false
+        if (MovieLinkResolver.kindOf(target) == MovieLinkResolver.Kind.DIRECT && originUrl == null) return false
+        resolveTried = true
+        toast(AppLang.t("در حال گرفتن لینک واقعی فیلم…", "Getting the real movie link…"))
+        val appCtx = applicationContext
+        val hdr = headersText
+        Thread {
+            try {
+                val r = MovieLinkResolver.resolve(appCtx, target, hdr, 0)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val p = player ?: return@runOnUiThread
+                    streamUrl = r.url
+                    headersText = r.headers
+                    headers = MovieFormat.parseHeaders(r.headers)
+                    httpFactory?.setUserAgent(userAgentFor(headers))
+                    httpFactory?.setDefaultRequestProperties(headers)
+                    startSource(p, p.currentPosition)
+                    p.prepare()
+                    p.playWhenReady = true
+                }
+            } catch (ex: Throwable) {
+                val msg = (ex as? MovieLinkResolver.ResolveException)?.userMessage() ?: (ex.message ?: ex.javaClass.simpleName)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    errorDialog?.dismiss()
+                    errorDialog = AlertDialog.Builder(this)
+                        .setTitle(AppLang.t("لینک فیلم پیدا نشد", "Couldn't get the movie link"))
+                        .setMessage(msg)
+                        .setPositiveButton(AppLang.t("بستن", "Close"), null)
+                        .showStyled()
+                }
+            }
+        }.start()
+        return true
+    }
+
     private fun showError(e: PlaybackException) {
+        if (tryReresolve(e)) return
         val t = task
         // فایل با نسخهٔ کم‌کیفیت‌تر جایگزین شده؟ به آن برو
         if (growing && t != null && t.converted) {
