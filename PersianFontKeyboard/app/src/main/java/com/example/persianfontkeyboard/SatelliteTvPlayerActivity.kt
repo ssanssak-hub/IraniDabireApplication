@@ -874,6 +874,21 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         return 0
     }
 
+    /** " (HTTP 403 · seg.m4s)": کد وضعیت و نام فایلی که خطا داده (مانیفست یا قطعه)؛ آدرس کامل در Logcat با تگ SatPlayer. */
+    private fun httpDetail(e: Throwable, code: Int): String {
+        if (code <= 0) return ""
+        var t: Throwable? = e
+        while (t != null) {
+            if (t is HttpDataSource.InvalidResponseCodeException) {
+                val name = t.dataSpec.uri.lastPathSegment.orEmpty().take(40)
+                android.util.Log.e("SatPlayer", "HTTP ${t.responseCode} ${t.dataSpec.uri}")
+                return " (HTTP $code" + (if (name.isNotEmpty()) " \u00B7 $name" else "") + ")"
+            }
+            t = t.cause
+        }
+        return " (HTTP $code)"
+    }
+
     private fun handleError(e: PlaybackException) {
         val p = player ?: return
         val item = cur ?: return
@@ -883,8 +898,15 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             return
         }
         val code = httpCodeOf(e)
-        lastErrorText = e.errorCodeName + (if (code > 0) " (HTTP $code)" else "")
+        lastErrorText = e.errorCodeName + httpDetail(e, code)
         val url = item.variants.getOrNull(varIdx)?.url
+        if ((code == 400 || code == 416) && !headerFallback && SatStore.channelCred(this, item.key) == null) {
+            // بعضی CDNها بدون هدرهای مرورگرمانند ۴۰۰/۴۱۶ می‌دهند: یک بار با آن‌ها دوباره امتحان می‌شود
+            headerFallback = true
+            loading.visibility = View.VISIBLE
+            prepareCurrent()
+            return
+        }
         if (code == 401 || code == 403) {
             // اول یک بار با Referer/Origin مرورگرمانند (اگر کاربر رمز اختصاصی نگذاشته)
             if (!headerFallback && SatStore.channelCred(this, item.key) == null) {
@@ -1012,7 +1034,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun showError(msg: String, auth: Boolean) {
         loading.visibility = View.GONE
-        errorText.text = msg
+        // کد خطا و نام فایل (مثل «HTTP 403 · seg.m4s») زیر پیام نشان داده می‌شود
+        errorText.text = if (lastErrorText.isNotBlank() && !msg.contains(lastErrorText)) msg + "\n\n" + lastErrorText else msg
         credButton.visibility = if (auth) View.VISIBLE else View.GONE
         errorBox.visibility = View.VISIBLE
         // علت را برای نشان ⚠ کنار کانال نگه می‌داریم
