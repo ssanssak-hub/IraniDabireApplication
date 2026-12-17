@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.DialogInterface
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -59,10 +61,15 @@ object SatDiagnoseLogic {
  *  ۱) فهرست HLS خوانده می‌شود؟  ۲) زنده است؟  ۳) FFmpeg https دارد؟  ۴) FFmpeg می‌تواند صدا بخواند؟
  *  ۵) مدل تشخیص گفتار با زبان گفتار می‌خواند؟
  * نتیجه در [SatFailLog] هم ثبت می‌شود (نشان ⚠ در فهرست کانال‌ها).
+ * توکن‌ها و رمزها ([SatRedact]) از جزئیات گزارش حذف می‌شوند تا بتوان آن را بی‌خطر کپی و ارسال کرد.
  */
 object SatDiagnose {
     private const val TIMEOUT_MS = 10_000
     private const val MAX_BYTES = 2 * 1024 * 1024
+
+    /** آیا آخرین بررسی یک لینک DASH را آزمود (برای نمایش دکمهٔ «تنظیمات ساعت»). */
+    @Volatile
+    private var dashProbed = false
 
     private class Fetched(val code: Int, val text: String, val finalUrl: String, val ms: Long)
 
@@ -121,10 +128,11 @@ object SatDiagnose {
         val app = ctx.applicationContext
         val levels = ArrayList<SatDiagLevel>()
         var failTitle: String? = null
+        dashProbed = false
         fun emit(level: SatDiagLevel, title: String, detail: String = "") {
             levels.add(level)
             if (level == SatDiagLevel.FAIL && failTitle == null) failTitle = title
-            onStep(SatDiagStep(level, title, detail))
+            onStep(SatDiagStep(level, title, SatRedact.clean(detail)))
         }
 
         // ۱) آدرس
@@ -145,6 +153,7 @@ object SatDiagnose {
         var mediaUrl: String? = null
         // DASH (.mpd): علاوه بر خود مانیفست، ساعت گوشی، UTCTiming و اولین قطعه هم آزموده می‌شود
         if (!isHls && first.text.contains("<MPD")) {
+            dashProbed = true
             SatDashProbe.run(first.text, first.finalUrl, headers) { lvl, title, detail -> emit(lvl, title, detail) }
         }
         if (!isHls) {
@@ -287,13 +296,22 @@ object SatDiagnose {
             .setNeutralButton(AppLang.t("کپی گزارش", "Copy report")) { _, _ ->
                 try {
                     val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("channel-check", report.get()))
-                    Toast.makeText(act, AppLang.t("کپی شد", "Copied"), Toast.LENGTH_SHORT).show()
+                    // گزارش پیش‌تر با SatRedact پاک‌سازی شده؛ یک بار دیگر برای اطمینان
+                    cm.setPrimaryClip(ClipData.newPlainText("channel-check", SatRedact.clean(report.get())))
+                    Toast.makeText(act, AppLang.t("کپی شد (توکن‌ها و رمزها پنهان شدند)", "Copied (tokens and passwords hidden)"), Toast.LENGTH_SHORT).show()
                 } catch (_: Throwable) {
+                }
+            }
+            .setNegativeButton(AppLang.t("⏰ تنظیمات ساعت", "⏰ Clock settings")) { _, _ ->
+                if (!SatErrorHelp.open(act, SatErrorHelp.Action.DATE_SETTINGS)) {
+                    Toast.makeText(act, AppLang.t("تنظیمات تاریخ و ساعت باز نشد", "Couldn't open date & time settings"), Toast.LENGTH_SHORT).show()
                 }
             }
             .create()
         dlg.show()
+        // دکمهٔ ساعت فقط وقتی اختلاف ساعت پیدا شد دیده می‌شود
+        val clockBtn = dlg.getButton(DialogInterface.BUTTON_NEGATIVE)
+        clockBtn?.visibility = View.GONE
         val main = Handler(Looper.getMainLooper())
         val steps = ArrayList<SatDiagStep>()
         Thread({
@@ -305,7 +323,7 @@ object SatDiagnose {
                     main.post { tv.text = snap + "\n\n…" }
                 }
             } catch (t: Throwable) {
-                steps.add(SatDiagStep(SatDiagLevel.FAIL, AppLang.t("بررسی با خطا متوقف شد", "The check stopped with an error"), t.message ?: t.javaClass.simpleName))
+                steps.add(SatDiagStep(SatDiagLevel.FAIL, AppLang.t("بررسی با خطا متوقف شد", "The check stopped with an error"), SatRedact.clean(t.message ?: t.javaClass.simpleName)))
                 2
             }
             val verdict = when (sev) {
@@ -315,7 +333,11 @@ object SatDiagnose {
             }
             val full = SatDiagnoseLogic.format(ArrayList(steps)) + "\n\n" + verdict
             report.set(full)
-            main.post { tv.text = full }
+            val skew = dashProbed && SatDashProbe.clockSkewDetected
+            main.post {
+                tv.text = full
+                if (skew) clockBtn?.visibility = View.VISIBLE
+            }
         }, "sat-diagnose").also { it.isDaemon = true }.start()
     }
 }
