@@ -29,6 +29,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -131,6 +132,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private lateinit var playPause: Button
     private lateinit var recBtn: Button
     private var controlsVisible = true
+
+    /** قفل صفحه (مثل پخش زنده فیلم): فقط دکمهٔ «باز کردن قفل» کار می‌کند. */
+    private var locked = false
+    private lateinit var unlockBtn: TextView
 
     // ── حالت «شبیه تلویزیون» ──
     private val tvEntry = TvNumberEntry()
@@ -263,7 +268,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (player?.isPlaying == true && Build.VERSION.SDK_INT >= 26) enterPip()
+        if (player?.isPlaying == true && Build.VERSION.SDK_INT >= 26 && !locked && autoMini()) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -338,7 +343,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
         captionView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            textSize = 17f
+            textSize = capSizeSp()
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(4), dp(10), dp(4))
             setShadowLayer(4f, 1f, 1f, Color.BLACK)
@@ -422,6 +427,14 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             }
         }
         topBar.addView(starView)
+        topBar.addView(TextView(this).apply {
+            text = "🔒"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), 0, dp(10), 0)
+            contentDescription = AppLang.t("قفل صفحه", "Lock screen")
+            setOnClickListener { setLocked(true) }
+        })
         // دکمهٔ «تمام صفحه»: تصویر را افقی و تمام‌صفحه می‌کند؛ چرخش خودکار بین دو حالت افقی به
         // آیتم «چرخش خودکار» منوی اصلی برنامه (RotationManager) وصل است.
         fsBtn = TextView(this).apply {
@@ -457,13 +470,30 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         }
         root.addView(bottomBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 
+        unlockBtn = TextView(this).apply {
+            text = AppLang.t("🔓 باز کردن قفل", "🔓 Unlock")
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply { setColor(0xAA000000.toInt()); cornerRadius = dp(20).toFloat() }
+            visibility = View.GONE
+            setOnClickListener { setLocked(false) }
+        }
+        root.addView(unlockBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply {
+            leftMargin = dp(24)
+        })
+
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean { gestureMode = 0; return true }
 
             // تک‌ضربه: نمایش/پنهان کردن کنترل‌ها (بعد از اطمینان از اینکه دوبار ضربه نیست)
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean { setControls(!controlsVisible); return true }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (locked) showUnlockTemporarily() else setControls(!controlsVisible)
+                return true
+            }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (locked) return true
                 if (!SatSmartSettings.tvMode(this@SatelliteTvPlayerActivity)) return false
                 when (TvGestureMath.zone(e.x, root.width.toFloat())) {
                     TvGestureMath.Zone.LEFT -> seekBy(-TvSeekMath.STEP_MS)
@@ -474,7 +504,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             }
 
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-                if (e1 == null || !SatSmartSettings.tvMode(this@SatelliteTvPlayerActivity)) return false
+                if (locked || e1 == null || !SatSmartSettings.tvMode(this@SatelliteTvPlayerActivity)) return false
                 val tdx = e2.x - e1.x
                 val tdy = e2.y - e1.y
                 if (gestureMode == 0) {
@@ -512,6 +542,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             }
 
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (locked) return false
                 val dx = e2.x - (e1?.x ?: e2.x)
                 val dy = e2.y - (e1?.y ?: e2.y)
                 if (Math.abs(dx) > dp(120) && Math.abs(dx) > 2 * Math.abs(dy) && Math.abs(vx) > 900) {
@@ -552,6 +583,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     }
 
     private fun setControls(show: Boolean) {
+        if (locked && show) return
         controlsVisible = show
         val v = if (show && !inPip) View.VISIBLE else View.GONE
         topBar.visibility = v
@@ -1100,7 +1132,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (SatSmartSettings.tvMode(this)) {
+        if (!locked && SatSmartSettings.tvMode(this)) {
             val d = when (keyCode) {
                 in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
                 in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
@@ -1327,6 +1359,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             ))
         }
         cast = c
+        // اگر ترجمه/دوبلهٔ زنده روشن است، پیش از ارسال می‌پرسیم (روی تلویزیون کار نمی‌کند)
+        c.onSessionStart = { if (liveTranslateActive()) { askCastWithTranslation(); true } else false }
         val b = c.button() ?: return
         topBar.addView(b, topBar.childCount - 1, LinearLayout.LayoutParams(dp(40), dp(40)))
     }
@@ -1361,6 +1395,144 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         live?.showDialog()
     }
 
+    // ------------------------------------------------------------------ امکانات مشترک با «پخش زنده فیلم»
+    // قفل صفحه، اندازهٔ زیرنویس زنده، مینی‌پلیر خودکار، مشخصات پخش، ارسال به تلویزیون با انتخاب کاربر
+
+    private fun sharedPrefs() = getSharedPreferences("live_movie", Context.MODE_PRIVATE)
+
+    /** اندازهٔ زیرنویس زنده؛ همان تنظیمِ «پخش زنده فیلم» (بین دو پخش‌کننده مشترک است). */
+    private fun capSizeSp(): Float = sharedPrefs().getFloat("sub_size", 17f).coerceIn(10f, 40f)
+
+    private fun autoMini(): Boolean = sharedPrefs().getBoolean("auto_mini", true)
+
+    private fun toggleAutoMini() {
+        val v = !autoMini()
+        sharedPrefs().edit().putBoolean("auto_mini", v).apply()
+        toast(
+            if (v) AppLang.t("با رفتن به صفحهٔ خانه، تصویر در تصویر (مینی‌پلیر) باز می‌شود", "Going Home opens picture-in-picture")
+            else AppLang.t("با رفتن به صفحهٔ خانه، مینی‌پلیر باز نمی‌شود", "Going Home no longer opens picture-in-picture")
+        )
+    }
+
+    private fun resizeName(): String = when (resizeModes[resizeIdx]) {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AppLang.t("برش (زوم)", "Crop (zoom)")
+        AspectRatioFrameLayout.RESIZE_MODE_FILL -> AppLang.t("پُر کردن", "Fill")
+        else -> AppLang.t("متناسب", "Fit")
+    }
+
+    private val hideUnlock = Runnable { if (locked && ::unlockBtn.isInitialized) unlockBtn.visibility = View.GONE }
+
+    private fun showUnlockTemporarily() {
+        if (!::unlockBtn.isInitialized) return
+        unlockBtn.visibility = View.VISIBLE
+        handler.removeCallbacks(hideUnlock)
+        handler.postDelayed(hideUnlock, 3000)
+    }
+
+    private fun setLocked(on: Boolean) {
+        locked = on
+        if (on) {
+            setControls(false)
+            showUnlockTemporarily()
+            toast(AppLang.t("صفحه قفل شد؛ برای باز کردن، صفحه را لمس کنید", "Screen locked; tap the screen to unlock"))
+        } else {
+            if (::unlockBtn.isInitialized) unlockBtn.visibility = View.GONE
+            setControls(true)
+        }
+    }
+
+    private fun showCaptionSizeDialog() {
+        var size = capSizeSp()
+        val label = TextView(this).apply { textSize = 16f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
+        fun refresh() { label.text = AppLang.t("اندازه: ", "Size: ") + n(size.toInt()) }
+        refresh()
+        val sb = SeekBar(this).apply {
+            max = 30 // ۱۰ تا ۴۰
+            progress = (size - 10f).toInt().coerceIn(0, 30)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
+                    size = 10f + p
+                    captionView.textSize = size
+                    sharedPrefs().edit().putFloat("sub_size", size).apply()
+                    refresh()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(label); addView(sb) }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("اندازهٔ زیرنویس زنده", "Live subtitle size"))
+            .setView(box)
+            .setPositiveButton(AppLang.t("باشه", "OK"), null)
+            .showStyled()
+    }
+
+    /** مشخصات فنی پخش فعلی (اندازه، فریم‌ریت، نرخ بیت، کدک، لینک). */
+    private fun showStreamInfo() {
+        val item = cur ?: return
+        val p = player
+        val sb = StringBuilder()
+        sb.append(AppLang.t("نام: ", "Name: ")).append(item.name).append('\n')
+        p?.videoFormat?.let { f ->
+            if (f.width > 0) sb.append(AppLang.t("اندازهٔ تصویر: ", "Picture size: ")).append(f.width).append('×').append(f.height).append('\n')
+            if (f.frameRate > 0f) sb.append(AppLang.t("فریم‌ریت: ", "Frame rate: ")).append(String.format(Locale.US, "%.1f", f.frameRate)).append('\n')
+            if (f.bitrate > 0) sb.append(AppLang.t("نرخ بیت تصویر: ", "Video bitrate: ")).append(f.bitrate / 1000).append(" kbps").append('\n')
+            f.codecs?.let { sb.append(AppLang.t("کدک تصویر: ", "Video codec: ")).append(it).append('\n') }
+        }
+        p?.audioFormat?.let { f ->
+            f.codecs?.let { sb.append(AppLang.t("کدک صدا: ", "Audio codec: ")).append(it).append('\n') }
+            if (f.channelCount > 0) sb.append(AppLang.t("کانال صدا: ", "Audio channels: ")).append(f.channelCount).append('\n')
+        }
+        val head = sb.toString().trim()
+        val link = item.variants.getOrNull(varIdx)?.url
+        val text = (if (en()) head else TehranTime.faDigits(head)) + (if (link != null) "\n" + AppLang.t("لینک: ", "Link: ") + link else "")
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("مشخصات پخش", "Stream info"))
+            .setMessage(text)
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ---- ارسال به تلویزیون ----
+
+    /** ترجمه/دوبلهٔ زندهٔ برنامه روشن است؟ */
+    private fun liveTranslateActive(): Boolean = try {
+        val a = applicationContext
+        LiveTranslateSettings.placeEnabled(a) && (LiveTranslateSettings.audioEnabled(a) || LiveTranslateSettings.dubEnabled(a))
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** وقتی تلویزیون وصل شد و ترجمه/دوبله روشن است: کاربر انتخاب می‌کند چه چیزی فرستاده شود. */
+    private fun askCastWithTranslation() {
+        if (isFinishing || isDestroyed) return
+        val c = cast ?: return
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("📺 ارسال به تلویزیون", "📺 Send to the TV"))
+            .setMessage(AppLang.t(
+                "ترجمه و دوبلهٔ زنده فقط روی گوشی کار می‌کند و روی تلویزیون پخش نمی‌شود. می‌خواهید کانال اصلی (بدون ترجمه و دوبله) روی تلویزیون پخش شود، یا روی گوشی با ترجمه و دوبله بماند؟ (برای دیدن ترجمه/دوبله روی تلویزیون، کانال را ضبط کنید و نسخهٔ ساخته‌شده را در «پخش زنده فیلم» بفرستید.)",
+                "Live translation and dubbing work on the phone only, not on the TV. Do you want the original channel (without translation and dubbing) on the TV, or keep it on the phone with translation and dubbing? (To see them on the TV, record the channel and send the finished version from “Live movie player”.)"
+            ))
+            .setPositiveButton(AppLang.t("پخش اصلی روی تلویزیون", "Original on the TV")) { _, _ -> c.startRemote() }
+            .setNegativeButton(AppLang.t("ماندن روی گوشی (با ترجمه و دوبله)", "Keep on the phone (with translation and dubbing)"), null)
+            .showStyled()
+    }
+
+    /** ارسال دستی کانال (وقتی کاربر قبلاً «ماندن روی گوشی» را انتخاب کرده بود). */
+    private fun sendToTv() {
+        val c = cast
+        if (c == null || !c.available) {
+            toast(AppLang.t("Cast روی این گوشی در دسترس نیست", "Cast isn't available on this phone"))
+        } else if (!c.sessionAvailable) {
+            toast(AppLang.t("اول از دکمهٔ Cast بالای صفحه، تلویزیون را انتخاب کنید", "First pick your TV with the Cast button at the top"))
+        } else if (c.casting) {
+            toast(AppLang.t("همین حالا روی تلویزیون پخش می‌شود", "It's already playing on the TV"))
+        } else {
+            c.startRemote()
+        }
+    }
+
     // ------------------------------------------------------------------ منوی «بیشتر»
 
     private fun showMore() {
@@ -1380,7 +1552,14 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبلهٔ این کانال", "🎛 Translation & dubbing preset for this channel"),
             AppLang.t("🔔 یادآورهای من", "🔔 My reminders"),
             AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)"),
-            AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)")
+            AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)"),
+            AppLang.t("🔠 اندازهٔ زیرنویس زنده", "🔠 Live subtitle size"),
+            AppLang.t("🔒 قفل صفحه", "🔒 Lock screen"),
+            AppLang.t("⏪ ۱۰ ثانیه عقب", "⏪ Back 10 seconds"),
+            AppLang.t("⏩ ۱۰ ثانیه جلو", "⏩ Forward 10 seconds"),
+            AppLang.t("ℹ مشخصات پخش", "ℹ Stream info"),
+            if (autoMini()) AppLang.t("خودکار مینی شدن با رفتن به خانه: روشن", "Auto mini on Home: on") else AppLang.t("خودکار مینی شدن با رفتن به خانه: خاموش", "Auto mini on Home: off"),
+            AppLang.t("📺 ارسال کانال به تلویزیون", "📺 Send the channel to the TV")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -1388,6 +1567,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     0 -> {
                         resizeIdx = (resizeIdx + 1) % resizeModes.size
                         playerView.resizeMode = resizeModes[resizeIdx]
+                        showHud(resizeName())
                     }
                     1 -> showSleepDialog()
                     2 -> enterPip()
@@ -1410,6 +1590,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     }
                     14 -> SatSmartSettings.showDialog(this)
                     15 -> runDiagnose()
+                    16 -> showCaptionSizeDialog()
+                    17 -> setLocked(true)
+                    18 -> seekBy(-TvSeekMath.STEP_MS)
+                    19 -> seekBy(TvSeekMath.STEP_MS)
+                    20 -> showStreamInfo()
+                    21 -> toggleAutoMini()
+                    22 -> sendToTv()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

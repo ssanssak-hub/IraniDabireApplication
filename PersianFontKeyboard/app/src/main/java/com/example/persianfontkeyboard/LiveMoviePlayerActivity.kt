@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 import android.app.PictureInPictureParams
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -144,6 +146,32 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private var dragging = false
     private var errorDialog: AlertDialog? = null
 
+    // ---------- امکانات مشترک با «تماشای آنلاین شبکه‌های ماهواره‌ای» ----------
+    private class CastTarget(val url: String, val title: String, val mime: String?)
+    private var cast: SatCast? = null
+    private val castLan = CastLanServer()
+    private var castTarget: CastTarget? = null
+    private var audioOnly = false
+    private var dataSaver = false
+    private var netRetries = 0
+    private var recStartedHere = false
+
+    /** پایان ضبط (ضبط از همین پخش‌کننده): پیشنهاد «ساخت زیرنویس / دوبله». */
+    private val recListener = object : SatRecorder.Listener {
+        override fun onRecorderChanged(state: SatRecorder.State, file: File?, error: String?) {
+            refreshTitle()
+            if (error != null) toast(error)
+            if (state == SatRecorder.State.IDLE) {
+                val mine = recStartedHere
+                recStartedHere = false
+                if (mine && file != null && !isFinishing) {
+                    toast(AppLang.t("ضبط ذخیره شد", "Recording saved"))
+                    RecordFollowUp.showDialog(this@LiveMoviePlayerActivity, file)
+                }
+            }
+        }
+    }
+
     // ---------- زیرنویس ----------
     private var subLines: List<SubtitleLine> = emptyList()
     private var subDelaySec = 0.0
@@ -241,6 +269,8 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             this, { player }, { subLines }, { subDelaySec }, { keyHash() },
             { bytes, name -> onSubtitleBytes(bytes, name) }, { toast(it) }
         )
+        // هدرهای لینک (Referer، …) برای خواندن جدای صدا هنگام ترجمه/دوبله (مثل پخش‌کنندهٔ ماهواره‌ای)
+        live.requestHeaders = headers.takeIf { it.isNotEmpty() }
         mixer = com.example.persianfontkeyboard.mediatext.ExtraAudioMixer(this, { player }, { keyHash() }, { toast(it) })
         dubUi = com.example.persianfontkeyboard.mediatext.DubUi(
             this, mixer,
@@ -254,13 +284,21 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         live.onSubtitleChanged(subLines)
         handler.post(tick)
         applyOrientationPolicy(resources.configuration)
+        setupCast()
+        SatRecorder.addListener(recListener)
+        warnIfMetered()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         MovieDownloadManager.removeListener(this)
         errorDialog?.dismiss()
+        SatRecorder.removeListener(recListener)
         saveProgress()
+        try { if (cast?.casting == true) cast?.stopMedia() } catch (_: Throwable) { }
+        try { cast?.release() } catch (_: Throwable) { }
+        cast = null
+        castLan.stop()
         live.release()
         mixer.release()
         player?.release()
@@ -274,7 +312,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         super.onStop()
         saveProgress()
         // بستنِ پنجرهٔ مینی‌پلیر هم onStop را صدا می‌زند؛ آن‌جا باید پخش تمام شود
-        player?.pause()
+        if (!audioOnly || inPip) player?.pause()
         if (inPip) finish()
     }
 
@@ -285,7 +323,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (player?.isPlaying == true && !locked && getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("auto_mini", true)) {
+        if (player?.isPlaying == true && !locked && !audioOnly && getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("auto_mini", true)) {
             enterMini(silent = true)
         }
     }
@@ -299,7 +337,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         subtitleView.translationY = 0f
         if (!inPip) {
             setControlsVisible(true)
-            player?.play()
+            if (!castOn()) player?.play()
         }
     }
 
@@ -537,7 +575,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
-                        val d = player?.duration ?: C.TIME_UNSET
+                        val d = curDur()
                         if (d > 0) {
                             timeCur.text = num(MovieFormat.clock(d * progress / 1000))
                             requestPreview(d * progress / 1000)
@@ -548,7 +586,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
                 override fun onStopTrackingTouch(sb: SeekBar?) {
                     dragging = false
                     previewImage.visibility = View.GONE
-                    val d = player?.duration ?: C.TIME_UNSET
+                    val d = curDur()
                     if (d > 0) seekToMs(d * (sb?.progress ?: 0) / 1000)
                     scheduleHide()
                 }
@@ -669,6 +707,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY) netRetries = 0
             updateBuffering()
             updatePlayButton()
             if (state == Player.STATE_ENDED) {
@@ -711,14 +750,15 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
 
     private fun saveProgress() {
         val p = player ?: return
-        val pos = p.currentPosition
-        val dur = p.duration
+        val pos = if (castOn()) curPos() else p.currentPosition
+        val dur = if (castOn()) curDur() else p.duration
         val e = prefs().edit()
         if (dur > 0 && pos > dur - 10_000) e.remove("pos_${keyHash()}") else if (pos > 5000) e.putLong("pos_${keyHash()}", pos)
         e.apply()
     }
 
     private fun togglePlay() {
+        if (castOn()) { cast?.remoteToggle(); return }
         val p = player ?: return
         if (p.playbackState == Player.STATE_ENDED) {
             p.seekTo(0)
@@ -727,8 +767,8 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     }
 
     private fun seekBy(deltaMs: Long) {
-        val p = player ?: return
-        seekToMs(p.currentPosition + deltaMs)
+        if (player == null) return
+        seekToMs(curPos() + deltaMs)
         showCenter((if (deltaMs > 0) "▶▶ " else "◀◀ ") + num((Math.abs(deltaMs) / 1000).toString()) + AppLang.t(" ثانیه", " s"))
     }
 
@@ -744,14 +784,14 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private fun seekToMs(target: Long) {
         val p = player ?: return
         var t = target.coerceAtLeast(0L)
-        val dur = p.duration
+        val dur = curDur()
         if (dur != C.TIME_UNSET && dur > 0) t = t.coerceAtMost(dur)
         val limit = downloadedLimitMs()
         if (limit >= 0 && t > limit) {
             t = limit
             Toast.makeText(this, AppLang.t("فقط تا بخش دانلودشده می‌توان رفت", "You can only go as far as the downloaded part"), Toast.LENGTH_SHORT).show()
         }
-        p.seekTo(t)
+        if (castOn()) cast?.remoteSeekTo(t) else p.seekTo(t)
     }
 
     private fun setSpeed(s: Float) {
@@ -764,7 +804,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private fun updateSpeedLabel() { btnSpeed.text = num(MovieFormat.speedLabel(speed)) }
 
     private fun updatePlayButton() {
-        val playing = player?.isPlaying == true
+        val playing = if (castOn()) cast?.remoteIsPlaying() == true else player?.isPlaying == true
         btnPlay.setImageResource(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
     }
 
@@ -780,24 +820,28 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private fun onTick() {
         val p = player ?: return
         tickCount++
-        val dur = p.duration
-        val pos = p.currentPosition
+        val casting = castOn()
+        val dur = if (casting) curDur() else p.duration
+        val pos = if (casting) curPos() else p.currentPosition
         if (!dragging && !inPip) {
             if (dur > 0) {
                 seek.progress = (pos * 1000 / dur).toInt().coerceIn(0, 1000)
                 val t = task
                 seek.secondaryProgress = if (growing && t != null && t.state != DlState.COMPLETED && t.totalBytes > 0)
                     ((t.downloadedBytes.toDouble() / t.totalBytes) * 1000).toInt().coerceIn(0, 1000)
-                else (p.bufferedPosition * 1000 / dur).toInt().coerceIn(0, 1000)
+                else if (casting) 0 else (p.bufferedPosition * 1000 / dur).toInt().coerceIn(0, 1000)
                 timeDur.text = num(MovieFormat.clock(dur))
             }
             timeCur.text = num(MovieFormat.clock(pos))
         }
-        updateSubtitle(pos / 1000.0)
+        // هنگام ارسال به تلویزیون، زیرنویس/ترجمهٔ گوشی با موقعیت خودِ پلیر گوشی (متوقف) می‌ماند
+        updateSubtitle(p.currentPosition / 1000.0)
         mixer.tick()
         updateDownloadRow()
         if (tickCount % 25 == 0) saveProgress()
         checkGrowingHint()
+        if (casting) updatePlayButton()
+        if (tickCount % 5 == 0) refreshTitle()
     }
 
     /** پخش همزمان گیر کرده؟ (مثلاً mp4 که اطلاعات آغازینش در انتهای فایل است) */
@@ -980,17 +1024,17 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
                 if (scrollMode == 0) {
                     scrollMode = if (Math.abs(distanceX) > Math.abs(distanceY)) 1
                     else if (e1.x < gestureLayer.width / 2f) 2 else 3
-                    if (scrollMode == 1) seekTarget = p.currentPosition
+                    if (scrollMode == 1) seekTarget = curPos()
                     if (scrollMode == 3) volumeAccum = 0f
                 }
                 when (scrollMode) {
                     1 -> {
-                        val dur = p.duration
+                        val dur = curDur()
                         if (dur > 0) {
                             seekTarget = (seekTarget - distanceX * 90f).toLong().coerceIn(0L, dur)
                             val limit = downloadedLimitMs()
                             if (limit >= 0 && seekTarget > limit) seekTarget = limit
-                            val delta = (seekTarget - p.currentPosition) / 1000
+                            val delta = (seekTarget - curPos()) / 1000
                             showCenter(num(MovieFormat.clock(seekTarget) + " / " + MovieFormat.clock(dur) + "  (" + (if (delta >= 0) "+" else "") + delta + ")"), keep = true)
                         }
                     }
@@ -1470,7 +1514,10 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             b.showStyled()
             return
         }
-        val names = mutableListOf(AppLang.t("خودکار (بهترین برای اینترنت شما)", "Auto (best for your connection)"))
+        val names = mutableListOf(
+            AppLang.t("خودکار (بهترین برای اینترنت شما)", "Auto (best for your connection)"),
+            (if (dataSaver) "✓ " else "") + AppLang.t("💾 صرفه‌جویی در داده (۳۶۰p، حداکثر ۷۰۰ کیلوبیت)", "💾 Data saver (360p, max 700 kbps)")
+        )
         distinct.forEach { o ->
             val mbps = if (o.bitrate > 0) String.format(java.util.Locale.US, " • %.1f Mbps", o.bitrate / 1_000_000.0) else ""
             val sel = if (o.selected && p.trackSelectionParameters.overrides.isNotEmpty()) " ✓" else ""
@@ -1479,11 +1526,17 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("کیفیت پخش", "Playback quality"))
             .setItems(names.toTypedArray()) { _, which ->
+                if (which == 1) {
+                    setDataSaver(true)
+                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+                    return@setItems
+                }
+                setDataSaver(false)
                 val b = p.trackSelectionParameters.buildUpon()
                 if (which == 0) b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                 else {
-                    val h = distinct[which - 1].height
-                    val best = opts.filter { it.height == h }.maxByOrNull { it.bitrate } ?: distinct[which - 1]
+                    val h = distinct[which - 2].height
+                    val best = opts.filter { it.height == h }.maxByOrNull { it.bitrate } ?: distinct[which - 2]
                     b.setOverrideForType(TrackSelectionOverride(best.group.mediaTrackGroup, best.index))
                 }
                 p.trackSelectionParameters = b.build()
@@ -1561,6 +1614,27 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         if (currentFile() != null) {
             add(AppLang.t("🖼 ذخیره در گالری", "🖼 Save to the gallery")) { saveToGallery() }
             add(AppLang.t("📤 اشتراک‌گذاری", "📤 Share")) { shareFile() }
+        }
+        // ── امکانات مشترک با پخش‌کنندهٔ ماهواره‌ای ──
+        if (cast?.available == true) {
+            add(AppLang.t("📺 ارسال به تلویزیون…", "📺 Send to the TV…")) { openCastChooser() }
+            if (castOn()) add(AppLang.t("⏹ قطع ارسال به تلویزیون", "⏹ Stop casting")) { cast?.endSession() }
+        }
+        if (recordableUrl() != null) add(recLabel()) { toggleRecord() }
+        if (streamHttpUrl() != null) add(AppLang.t("✂ کلیپ لحظه‌ای", "✂ Instant clip")) { clipNow() }
+        add(if (audioOnly) AppLang.t("🖼 برگرداندن تصویر", "🖼 Turn video back on") else AppLang.t("🎧 فقط صدا (کم‌مصرف)", "🎧 Audio only (low data)")) { toggleAudioOnly() }
+        if (streamUrl != null) {
+            add(AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link")) { copyStreamLink() }
+            add(AppLang.t("🩺 بررسی این لینک (علت مشکل)", "🩺 Check this link (find the cause)")) { runDiagnose() }
+        }
+        add(AppLang.t("⚙ صفحهٔ کامل تنظیمات ترجمه و دوبله", "⚙ Full Translation and dubbing settings")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.translate.TranslateDubSettingsActivity::class.java))
+        }
+        val followFile = currentFile()
+        if (followFile != null) {
+            add(AppLang.t("🎬 ساخت زیرنویس / دوبله از این فیلم", "🎬 Make subtitles / dubbing from this movie")) {
+                RecordFollowUp.showDialog(this, followFile, AppLang.t("زیرنویس / دوبله برای این فیلم", "Subtitles / dubbing for this movie"))
+            }
         }
         add(AppLang.t("ℹ مشخصات فیلم", "ℹ Movie info")) { showInfo() }
         AlertDialog.Builder(this)
@@ -1700,6 +1774,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
                     streamUrl = r.url
                     headersText = r.headers
                     headers = MovieFormat.parseHeaders(r.headers)
+                    live.requestHeaders = headers.takeIf { it.isNotEmpty() }
                     httpFactory?.setUserAgent(userAgentFor(headers))
                     httpFactory?.setDefaultRequestProperties(headers)
                     startSource(p, p.currentPosition)
@@ -1723,6 +1798,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     }
 
     private fun showError(e: PlaybackException) {
+        if (tryNetRetry(e)) return
         if (tryReresolve(e)) return
         val t = task
         // فایل با نسخهٔ کم‌کیفیت‌تر جایگزین شده؟ به آن برو
@@ -1768,7 +1844,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         sourceFile = f
         movieTitle = f.nameWithoutExtension
         sourceKey = "file:${f.absolutePath}"
-        titleView.text = movieTitle
+        refreshTitle()
         subLines = emptyList()
         subDelaySec = 0.0
         restoreSavedSubtitle()
@@ -1783,8 +1859,341 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         val p = player ?: return
         startSource(p, savedPosition())
         p.prepare()
-        p.playWhenReady = true
+        p.playWhenReady = !castOn()
         mixer.load() // صدای افزودهٔ هر فیلم جدا ذخیره می‌شود
+        if (castOn()) { castStartMs = p.currentPosition; sendOriginalToTv() } // در حال ارسال به تلویزیون بودیم: فیلم بعدی هم فرستاده شود
+    }
+
+    // ------------------------------------------------------------------ امکانات مشترک با پخش‌کنندهٔ ماهواره‌ای
+    // ارسال به تلویزیون (Chromecast)، ضبط و کلیپ، فقط صدا، صرفه‌جویی در داده، بررسی لینک، تلاش دوبارهٔ شبکه
+
+    /** شروع ارسال از این موقعیت (میلی‌ثانیه)؛ ‎-1 = از موقعیت فعلی. */
+    private var castStartMs = -1L
+
+    private fun castOn(): Boolean = cast?.casting == true
+
+    /** موقعیت فعلی: روی تلویزیون در حال ارسال، موقعیت تلویزیون؛ وگرنه پلیر گوشی. */
+    private fun curPos(): Long = if (castOn()) (cast?.remotePosition() ?: 0L) else (player?.currentPosition ?: 0L)
+
+    private fun curDur(): Long = if (castOn()) (cast?.remoteDuration() ?: 0L) else (player?.duration ?: C.TIME_UNSET)
+
+    /** عنوان بالای صفحه با نشان‌های 📺 (ارسال)، ⏺ (ضبط) و 🎧 (فقط صدا). */
+    private fun refreshTitle() {
+        if (!::titleView.isInitialized) return
+        val s = (if (castOn()) "📺 " else "") +
+            (if (SatRecorder.state == SatRecorder.State.RECORDING) "⏺ " else "") +
+            (if (audioOnly) "🎧 " else "") + movieTitle
+        if (titleView.text.toString() != s) titleView.text = s
+    }
+
+    private fun setupCast() {
+        val c = SatCast(this, { player }, {
+            val t = castTarget
+            if (t == null) null else Triple(t.url, t.title, "")
+        }) { on -> runOnUiThread { onCastState(on) } }
+        c.vod = true
+        c.startPositionMs = { if (castStartMs >= 0L) castStartMs else curPos() }
+        c.mimeType = { castTarget?.mime }
+        // با وصل‌شدن تلویزیون، اول از کاربر می‌پرسیم چه چیزی فرستاده شود (اصلی، یا نسخهٔ دوبله‌شده/زیرنویس‌دار)
+        c.onSessionStart = { askCastChoice(); true }
+        cast = c
+        val b = c.button() ?: return
+        val at = (topBar.indexOfChild(titleView) + 1).coerceAtLeast(1)
+        topBar.addView(b, at, LinearLayout.LayoutParams(dp(40), dp(44)))
+    }
+
+    private fun onCastState(on: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (on) {
+            toast(AppLang.t(
+                "روی تلویزیون پخش می‌شود. پخش/مکث و پرش را از همین صفحه کنترل کنید. ترجمه و دوبلهٔ زنده فقط روی گوشی کار می‌کند؛ برای دیدن آن‌ها روی تلویزیون «نسخهٔ دوبله‌شده / زیرنویس‌دار» را بفرستید.",
+                "Now casting. Control play/pause and seeking from this screen. Live translation and dubbing work on the phone only; to see them on the TV, send a dubbed / subtitled version."
+            ))
+        } else {
+            castTarget = null
+            castLan.stop()
+        }
+        refreshTitle()
+        updatePlayButton()
+    }
+
+    private fun openCastChooser() {
+        val c = cast ?: return
+        if (!c.sessionAvailable) {
+            toast(AppLang.t("اول از دکمهٔ Cast بالای صفحه، تلویزیون (Chromecast) را انتخاب کنید", "First pick your TV (Chromecast) with the Cast button at the top"))
+            return
+        }
+        askCastChoice()
+    }
+
+    /** انتخاب کاربر: فیلم اصلی، نسخهٔ دوبله‌شده/زیرنویس‌دار آماده، یا ساختن چنین نسخه‌ای؛ یا ادامه روی گوشی. */
+    private fun askCastChoice() {
+        if (isFinishing || isDestroyed) return
+        val c = cast ?: return
+        val items = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        fun add(t: String, a: () -> Unit) { items.add(t); acts.add(a) }
+        add(AppLang.t("📺 ارسال همین فیلم (تصویر و صدای اصلی)", "📺 Send this movie (original picture and sound)")) { sendOriginalToTv() }
+        add(AppLang.t("🎬 ارسال نسخهٔ دوبله‌شده / زیرنویس‌دار…", "🎬 Send a dubbed / subtitled version…")) { showReadyVersions() }
+        if (currentFile() != null || sourceUri != null) {
+            add(AppLang.t("🎙 ساخت نسخهٔ دوبله‌شده یا زیرنویس‌دار برای ارسال…", "🎙 Make a dubbed or subtitled version to send…")) { showBuildVersions() }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("📺 ارسال به تلویزیون", "📺 Send to the TV"))
+            .setMessage(AppLang.t(
+                "ترجمه و دوبلهٔ زنده فقط روی گوشی کار می‌کند. برای دیدن فیلم همراه ترجمه و دوبله روی تلویزیون، نسخهٔ ساخته‌شده (دوبله‌شده یا زیرنویس‌دار) را بفرستید، یا فیلم اصلی را بفرستید.",
+                "Live translation and dubbing work on the phone only. To watch the movie with translation and dubbing on the TV, send a finished (dubbed or subtitled) version, or send the original."
+            ))
+            .setItems(items.toTypedArray()) { _, which -> acts[which]() }
+            .setNegativeButton(AppLang.t("ادامه روی گوشی (با ترجمه و دوبلهٔ زنده)", "Keep it on the phone (with live translation and dubbing)")) { _, _ ->
+                if (c.casting) c.endSession()
+            }
+            .showStyled()
+    }
+
+    private fun mimeOfName(name: String): String = MovieStore.mimeOf(File(name))
+
+    /** فیلم فعلی را همان‌طور که هست (بدون ترجمه/دوبلهٔ زنده) می‌فرستد. */
+    private fun sendOriginalToTv() {
+        if (growing) {
+            toast(AppLang.t("این فیلم هنوز در حال دانلود است؛ بعد از کامل‌شدن دانلود بفرستید", "This movie is still downloading; send it after the download finishes"))
+            return
+        }
+        val f = currentFile()
+        val su = streamUrl
+        val uri = sourceUri
+        when {
+            f != null -> castFile(f, movieTitle)
+            uri != null -> {
+                val name = displayNameOf(uri)
+                val mime = mimeOfName(name)
+                val src = CastLanServer.uriSource(this, uri, name, mime)
+                if (src == null) {
+                    toast(AppLang.t("خواندن این فایل برای ارسال ممکن نشد؛ آن را در کتابخانهٔ برنامه کپی کنید", "Couldn't read this file for sending; copy it into the app library"))
+                    return
+                }
+                castSource(src, movieTitle, mime)
+            }
+            su != null && MovieFormat.isHttpUrl(su) -> {
+                if (headers.keys.any { !it.equals("User-Agent", true) }) {
+                    toast(AppLang.t("این لینک هدر/رمز ویژه دارد؛ تلویزیون آن را نمی‌فرستد و ممکن است باز نشود", "This link needs special headers/credentials that the TV can't send; it may not open"))
+                }
+                startCast(CastTarget(su, movieTitle, null))
+            }
+            else -> toast(AppLang.t("این منبع قابل ارسال به تلویزیون نیست", "This source can't be sent to the TV"))
+        }
+    }
+
+    private fun castFile(f: File, title: String) {
+        val mime = MovieStore.mimeOf(f)
+        castSource(CastLanServer.fileSource(f, mime), title, mime)
+    }
+
+    /** فایل را روی شبکهٔ محلی در دسترس تلویزیون می‌گذارد و می‌فرستد. */
+    private fun castSource(src: CastLanServer.Source, title: String, mime: String) {
+        val url = castLan.serve(src)
+        if (url == null) {
+            toast(AppLang.t(
+                "برای فرستادن فیلم گوشی، گوشی و تلویزیون باید به یک وای‌فای وصل باشند (شبکهٔ محلی پیدا نشد)",
+                "To send a phone movie, the phone and the TV must be on the same Wi-Fi (no local network found)"
+            ))
+            return
+        }
+        startCast(CastTarget(url, title, mime))
+    }
+
+    private fun startCast(t: CastTarget) {
+        val c = cast ?: return
+        castTarget = t
+        val ok = c.startRemote()
+        castStartMs = -1L
+        if (!ok) {
+            castTarget = null
+            toast(AppLang.t("ارسال به تلویزیون ممکن نشد", "Couldn't send to the TV"))
+            if (castOn()) c.endSession()
+        }
+    }
+
+    /** نسخه‌های ساخته‌شده: فیلم‌های دوبله‌شدهٔ «.dub.» و خروجی‌های «استودیوی زیرنویس»؛ نزدیک‌ترین به فیلم فعلی اول. */
+    private fun readyVersions(): List<File> {
+        val out = ArrayList<File>()
+        try {
+            MovieStore.list(this).filter { it.name.contains(".dub.", ignoreCase = true) }.forEach { out.add(it) }
+        } catch (_: Throwable) {
+        }
+        try {
+            getExternalFilesDir("subtitled_videos")?.listFiles()
+                ?.filter { it.isFile && it.length() > 0L && it.extension.lowercase() in MovieFormat.VIDEO_EXTS }
+                ?.forEach { out.add(it) }
+        } catch (_: Throwable) {
+        }
+        val key = movieTitle.filter { it.isLetterOrDigit() }.lowercase().take(10)
+        return out.sortedWith(
+            compareByDescending<File> { key.isNotEmpty() && it.name.filter { ch -> ch.isLetterOrDigit() }.lowercase().contains(key) }
+                .thenByDescending { it.lastModified() }
+        ).take(15)
+    }
+
+    private fun showReadyVersions() {
+        val list = readyVersions()
+        if (list.isEmpty()) {
+            toast(AppLang.t(
+                "هنوز نسخهٔ دوبله‌شده یا زیرنویس‌دار ساخته نشده؛ «ساخت نسخهٔ دوبله‌شده یا زیرنویس‌دار» را بزنید",
+                "No dubbed or subtitled version has been made yet; use “Make a dubbed or subtitled version”"
+            ))
+            return
+        }
+        val labels = list.map { it.name + "  (" + MovieFormat.bytes(it.length(), fa()) + ")" }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("نسخه‌های آمادهٔ ارسال", "Versions ready to send"))
+            .setItems(labels.toTypedArray()) { _, i -> castFile(list[i], list[i].nameWithoutExtension) }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** راه ساخت نسخه با ابزارهای خود برنامه؛ نتیجه خودکار در فهرست «نسخه‌های آمادهٔ ارسال» می‌آید. */
+    private fun showBuildVersions() {
+        val file = currentFile()
+        val items = ArrayList<String>()
+        val acts = ArrayList<() -> Unit>()
+        fun add(t: String, a: () -> Unit) { items.add(t); acts.add(a) }
+        add(AppLang.t("🎙 ساخت فیلم با صدای دوبله (صدای افزوده / دوبلهٔ ترجمه)", "🎙 Make a movie with a dub (extra audio / dub from translation)")) { dubUi.show() }
+        if (file != null) {
+            add(AppLang.t("💬 زیرنویس، ترجمه و سوزاندن روی فیلم (استودیو)", "💬 Subtitles, translation and burn-in (studio)")) {
+                RecordFollowUp.showDialog(this, file, AppLang.t("ساخت نسخه برای ارسال", "Make a version to send"))
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ساخت نسخه برای ارسال", "Make a version to send"))
+            .setMessage(AppLang.t(
+                "بعد از ساخته‌شدن، نسخه در «ارسال نسخهٔ دوبله‌شده / زیرنویس‌دار» دیده می‌شود.",
+                "When it's ready, it shows up under “Send a dubbed / subtitled version”."
+            ))
+            .setItems(items.toTypedArray()) { _, which -> acts[which]() }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ---- ضبط و کلیپ (برای لینک‌های اینترنتی؛ همان موتور پخش‌کنندهٔ ماهواره‌ای) ----
+
+    private fun streamHttpUrl(): String? {
+        val u = streamUrl ?: return null
+        return if (MovieFormat.isHttpUrl(u)) u else null
+    }
+
+    /** ضبط برای لینک‌های زنده/تطبیقی (m3u8، mpd)؛ فیلم‌های عادی را «دانلود» می‌گیرد. */
+    private fun recordableUrl(): String? {
+        val u = streamHttpUrl() ?: return null
+        return if (MovieFormat.isAdaptive(u)) u else null
+    }
+
+    private fun recLabel(): String = when (SatRecorder.state) {
+        SatRecorder.State.IDLE -> AppLang.t("⏺ ضبط این پخش", "⏺ Record this stream")
+        SatRecorder.State.FINISHING -> AppLang.t("⏳ در حال ذخیره…", "⏳ Saving…")
+        SatRecorder.State.RECORDING -> "⏹ " + AppLang.t("توقف ضبط", "Stop recording") + " · " + MovieFormat.bytes(SatRecorder.currentSize, AppLang.isPersian)
+    }
+
+    private fun toggleRecord() {
+        when (SatRecorder.state) {
+            SatRecorder.State.RECORDING -> SatRecorder.stop()
+            SatRecorder.State.FINISHING -> {}
+            SatRecorder.State.IDLE -> {
+                val u = recordableUrl() ?: return
+                val err = SatRecorder.start(this, movieTitle, u, headers, com.example.persianfontkeyboard.translate.LiveTranslateSettings.recordLimitMin(this))
+                if (err != null) {
+                    toast(err)
+                } else {
+                    recStartedHere = true
+                    toast(AppLang.t(
+                        "ضبط شروع شد؛ با بستن این صفحه هم ادامه می‌یابد. برای پایان، «توقف ضبط» را بزنید.",
+                        "Recording started; it continues even if you close this screen. Tap Stop to finish."
+                    ))
+                }
+                refreshTitle()
+            }
+        }
+    }
+
+    /** کلیپ لحظه‌ای: آخرین N ثانیه یا N ثانیهٔ بعد، بدون دوباره‌رمزگذاری. */
+    private fun clipNow() {
+        val u = streamHttpUrl() ?: return
+        SatClip.showDialog(this, movieTitle, u, headers, 6.0, { f ->
+            toast(AppLang.t("کلیپ ذخیره شد", "Clip saved"))
+            if (!isFinishing) RecordFollowUp.showDialog(this, f, AppLang.t("کلیپ ذخیره شد", "Clip saved"))
+        }, { toast(it) })
+    }
+
+    // ---- فقط صدا، صرفه‌جویی در داده، لینک ----
+
+    private fun toggleAudioOnly() {
+        val p = player ?: return
+        audioOnly = !audioOnly
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, audioOnly).build()
+        toast(
+            if (audioOnly) AppLang.t("فقط صدا روشن شد: تصویر دریافت نمی‌شود (اینترنت کمتر). با رفتن به پس‌زمینه پخش ادامه می‌یابد.", "Audio only on: no video is downloaded (less data). Playback continues in the background.")
+            else AppLang.t("تصویر دوباره روشن شد", "Video is back on")
+        )
+        refreshTitle()
+    }
+
+    /** سقف کیفیت ۳۶۰p و ۷۰۰ کیلوبیت (فقط برای همین بار پخش). */
+    private fun setDataSaver(on: Boolean) {
+        dataSaver = on
+        val p = player ?: return
+        val b = p.trackSelectionParameters.buildUpon()
+        if (on) {
+            b.setMaxVideoSize(Int.MAX_VALUE, 360)
+            b.setMaxVideoBitrate(700_000)
+        } else {
+            b.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+            b.setMaxVideoBitrate(Int.MAX_VALUE)
+        }
+        p.trackSelectionParameters = b.build()
+    }
+
+    private fun copyStreamLink() {
+        val u = streamUrl ?: return
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", u))
+        toast(AppLang.t("لینک کپی شد", "Link copied"))
+    }
+
+    /** «🩺 بررسی این لینک»: علت مشکل را مرحله‌به‌مرحله نشان می‌دهد. */
+    private fun runDiagnose() {
+        val u = streamHttpUrl() ?: return
+        SatDiagnose.show(this, movieTitle, u, headers)
+    }
+
+    /** قطعی کوتاه شبکه در پخش اینترنتی: تا دو بار خودکار دوباره امتحان می‌شود (مثل پخش‌کنندهٔ ماهواره‌ای). */
+    private fun tryNetRetry(e: PlaybackException): Boolean {
+        if (mode != MODE_STREAM || netRetries >= 2) return false
+        if (e.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&
+            e.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        ) return false
+        netRetries++
+        spinner.visibility = View.VISIBLE
+        handler.postDelayed({
+            val p = player
+            if (p != null && !isFinishing && !isDestroyed) {
+                startSource(p, p.currentPosition)
+                p.prepare()
+                p.playWhenReady = !castOn()
+            }
+        }, 2000L * netRetries)
+        return true
+    }
+
+    private fun warnIfMetered() {
+        if (mode != MODE_STREAM) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            if (cm.isActiveNetworkMetered) {
+                toast(AppLang.t(
+                    "از اینترنت سیم‌کارت استفاده می‌کنید؛ از «⋮ ← کیفیت پخش ← صرفه‌جویی در داده» یا «فقط صدا» می‌توانید مصرف را کم کنید",
+                    "You're on mobile data; use ⋮ → Playback quality → Data saver, or Audio only, to reduce usage"
+                ))
+            }
+        } catch (_: Exception) {
+        }
     }
 
     // ------------------------------------------------------------------ پیش‌نمایش تصویر روی نوار پیشرفت

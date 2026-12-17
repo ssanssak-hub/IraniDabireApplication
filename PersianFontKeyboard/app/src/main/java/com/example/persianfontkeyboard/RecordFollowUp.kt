@@ -19,8 +19,11 @@ import java.io.File
  */
 object RecordFollowUp {
 
-    /** پنجرهٔ «ضبط ذخیره شد» با چند انتخاب؛ گزینهٔ پیش‌فرضِ تنظیمات علامت می‌خورد. */
-    fun showDialog(act: Activity, file: File) {
+    /**
+     * پنجرهٔ «ضبط ذخیره شد» با چند انتخاب؛ گزینهٔ پیش‌فرضِ تنظیمات علامت می‌خورد.
+     * [title] برای وقتی است که فیلم ضبط‌شده نیست (مثلاً فیلمی که در پخش زنده فیلم باز است).
+     */
+    fun showDialog(act: Activity, file: File, title: String = AppLang.t("ضبط ذخیره شد", "Recording saved")) {
         if (act.isFinishing) return
         val def = LiveTranslateSettings.recordAfter(act)
         fun mark(mode: Int, text: String) = (if (def == mode) "✓ " else "") + text
@@ -39,7 +42,7 @@ object RecordFollowUp {
         items.add(mark(LiveTranslateSettings.REC_DUB, AppLang.t("🎙 دوبله", "🎙 Dubbing")) to { run(act, file, LiveTranslateSettings.REC_DUB) })
         items.add(mark(LiveTranslateSettings.REC_BOTH, AppLang.t("🎬 هر دو: زیرنویس و دوبله", "🎬 Both: subtitles and dubbing")) to { run(act, file, LiveTranslateSettings.REC_BOTH) })
         AlertDialog.Builder(act)
-            .setTitle(AppLang.t("ضبط ذخیره شد", "Recording saved"))
+            .setTitle(title)
             .setMessage(file.name + "\n" + MovieFormat.bytes(file.length(), AppLang.isPersian))
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

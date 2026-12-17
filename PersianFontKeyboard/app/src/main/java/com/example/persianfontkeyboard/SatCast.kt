@@ -28,9 +28,15 @@ class SatCastOptionsProvider : OptionsProvider {
 }
 
 /**
- * پخش کانال روی Chromecast. دستگاه گیرنده خودش لینک را می‌گیرد؛ پس هدرهای ویژه (Referer، رمز) ارسال نمی‌شود
- * و کانال‌هایی که به آن‌ها نیاز دارند روی تلویزیون پخش نمی‌شوند. ترجمه/دوبلهٔ زنده فقط روی گوشی است.
+ * پخش روی Chromecast؛ مشترک بین «تماشای آنلاین شبکه‌های ماهواره‌ای» (کانال زنده) و «پخش زنده فیلم» (فیلم/VOD).
+ * دستگاه گیرنده خودش لینک را می‌گیرد؛ پس هدرهای ویژه (Referer، رمز) ارسال نمی‌شود
+ * و لینک‌هایی که به آن‌ها نیاز دارند روی تلویزیون پخش نمی‌شوند. ترجمه/دوبلهٔ زنده فقط روی گوشی است؛
+ * برای دیدن فیلمِ همراه ترجمه/دوبله روی تلویزیون، نسخهٔ ساخته‌شده فرستاده می‌شود (ر.ک. پخش زنده فیلم).
  * همهٔ کارها بی‌صدا شکست می‌خورند اگر گوشی خدمات Google Play ندارد ([available] = false).
+ *
+ * تنظیمات اختیاری (پیش‌فرض‌ها همان رفتار قبلیِ کانال زنده را می‌دهند):
+ *  • [vod]: فیلم است؛ ارسال از موقعیت فعلی شروع می‌شود و با پایان ارسال، پخش گوشی از همان نقطه ادامه می‌یابد.
+ *  • [onSessionStart]: اگر true برگرداند، با شروع نشست خودکار چیزی فرستاده نمی‌شود و مالک بعد از انتخاب کاربر [startRemote] را صدا می‌زند.
  */
 class SatCast(
     private val ctx: Context,
@@ -41,14 +47,43 @@ class SatCast(
     private var cast: CastPlayer? = null
     var available = false
         private set
-    val casting: Boolean get() = cast?.isCastSessionAvailable == true
+
+    /** فیلم (VOD) است نه کانال زنده. */
+    var vod = false
+
+    /** موقعیت شروع روی تلویزیون (میلی‌ثانیه)؛ فقط برای [vod]. */
+    var startPositionMs: () -> Long = { 0L }
+
+    /** نوع فایل (MIME) اگر از روی پسوند نشانی قابل‌تشخیص نیست؛ null = تشخیص خودکار. */
+    var mimeType: () -> String? = { null }
+
+    /**
+     * با آماده‌شدن نشست Cast صدا زده می‌شود. اگر true برگرداند، ارسال خودکار انجام نمی‌شود (نشست «نگه داشته» می‌ماند)
+     * و مالک باید بعد از انتخاب کاربر [startRemote] را صدا بزند.
+     */
+    var onSessionStart: (() -> Boolean)? = null
+
+    @Volatile private var held = false
+
+    /** آخرین موقعیتِ شناخته‌شدهٔ پخش روی تلویزیون (برای ادامه از همان نقطه روی گوشی). */
+    @Volatile var lastRemotePosMs = 0L
+        private set
+
+    /** نشست Cast برقرار است (چه چیزی فرستاده شده باشد چه نه). */
+    val sessionAvailable: Boolean get() = cast?.isCastSessionAvailable == true
+
+    /** پخش واقعاً روی تلویزیون است (نشست برقرار و ارسال از سوی مالک «نگه داشته» نشده). */
+    val casting: Boolean get() = sessionAvailable && !held
 
     init {
         try {
             val cc = CastContext.getSharedInstance(ctx)
             val p = CastPlayer(cc)
             p.setSessionAvailabilityListener(object : SessionAvailabilityListener {
-                override fun onCastSessionAvailable() { startRemote() }
+                override fun onCastSessionAvailable() {
+                    val hold = try { onSessionStart?.invoke() == true } catch (_: Throwable) { false }
+                    if (hold) held = true else startRemote()
+                }
                 override fun onCastSessionUnavailable() { stopRemote() }
             })
             cast = p
@@ -79,35 +114,109 @@ class SatCast(
         }
     }
 
-    /** ارسال کانال فعلی به تلویزیون (و بی‌صدا/توقف پخش گوشی). */
-    fun startRemote() {
-        val c = cast ?: return
-        val m = currentMedia() ?: return
+    /** ارسال پخش فعلی به تلویزیون (و بی‌صدا/توقف پخش گوشی). true = ارسال شروع شد. */
+    fun startRemote(): Boolean {
+        val c = cast ?: return false
+        val m = currentMedia() ?: return false
+        held = false
         val b = MediaItem.Builder().setUri(m.first)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(m.second).also { if (m.third.startsWith("http")) it.setArtworkUri(android.net.Uri.parse(m.third)) }.build())
-        mime(m.first)?.let { b.setMimeType(it) }
-        try {
+        val mt = try { mimeType() } catch (_: Throwable) { null }
+        val mm = mt ?: mime(m.first)
+        if (mm != null) b.setMimeType(mm)
+        return try {
+            val startMs = if (vod) startPositionMs().coerceAtLeast(0L) else 0L
             currentLocal()?.pause()
-            c.setMediaItem(b.build())
+            lastRemotePosMs = startMs
+            if (startMs > 0L) c.setMediaItem(b.build(), startMs) else c.setMediaItem(b.build())
             c.prepare()
             c.playWhenReady = true
             onState(true)
+            true
         } catch (_: Throwable) {
+            false
         }
     }
 
-    /** نشست پایان یافت: پخش محلی دوباره از لبهٔ زنده ادامه می‌یابد. */
+    /** نشست پایان یافت: پخش محلی ادامه می‌یابد (کانال زنده: از لبهٔ زنده؛ فیلم: از همان نقطه‌ای که روی تلویزیون بود). */
     fun stopRemote() {
+        val pos = lastRemotePosMs
+        held = false
         try { cast?.stop() } catch (_: Throwable) { }
         try {
-            currentLocal()?.let { it.seekToDefaultPosition(); it.play() }
+            currentLocal()?.let {
+                if (vod) { if (pos > 0L) it.seekTo(pos) } else it.seekToDefaultPosition()
+                it.play()
+            }
         } catch (_: Throwable) {
         }
+        lastRemotePosMs = 0L
         onState(false)
     }
 
     /** کانال عوض شد: اگر در حال Cast هستیم، کانال جدید را بفرست. */
     fun channelChanged() { if (casting) startRemote() }
+
+    // ─── کنترل پخش روی تلویزیون (برای فیلم؛ پیام‌رسانی/اعلان سیستمی Cast خاموش است) ───
+
+    /** موقعیت فعلی روی تلویزیون (میلی‌ثانیه)؛ هر بار صدا زدن آخرین مقدار معتبر را هم نگه می‌دارد. */
+    fun remotePosition(): Long {
+        val c = cast ?: return lastRemotePosMs
+        return try {
+            val p = c.currentPosition
+            if (p >= 0L) lastRemotePosMs = p
+            lastRemotePosMs
+        } catch (_: Throwable) {
+            lastRemotePosMs
+        }
+    }
+
+    /** مدت فیلم روی تلویزیون؛ ۰ = نامعلوم. */
+    fun remoteDuration(): Long = try {
+        val d = cast?.duration ?: 0L
+        if (d < 0L) 0L else d
+    } catch (_: Throwable) {
+        0L
+    }
+
+    fun remoteIsPlaying(): Boolean = try { cast?.isPlaying == true } catch (_: Throwable) { false }
+
+    fun remoteEnded(): Boolean = try {
+        cast?.playbackState == androidx.media3.common.Player.STATE_ENDED
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** پخش/مکث روی تلویزیون؛ بعد از پایان فیلم، از ابتدا. */
+    fun remoteToggle() {
+        val c = cast ?: return
+        try {
+            if (c.isPlaying) c.pause() else {
+                if (c.playbackState == androidx.media3.common.Player.STATE_ENDED) c.seekTo(0L)
+                c.play()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun remoteSeekTo(ms: Long) {
+        try { cast?.seekTo(ms.coerceAtLeast(0L)) } catch (_: Throwable) { }
+    }
+
+    /** فقط پخش روی تلویزیون را متوقف می‌کند (نشست می‌ماند). */
+    fun stopMedia() {
+        try { cast?.stop() } catch (_: Throwable) { }
+    }
+
+    /** نشست Cast را می‌بندد؛ پخش گوشی (از طریق [stopRemote]) ادامه می‌یابد. */
+    fun endSession() {
+        try {
+            CastContext.getSharedInstance(ctx).sessionManager.endCurrentSession(true)
+        } catch (_: Throwable) {
+            // اگر بستن نشست نشد، دست‌کم پخش گوشی را برگردان
+            if (casting || held) stopRemote()
+        }
+    }
 
     fun release() {
         try { cast?.setSessionAvailabilityListener(null); cast?.release() } catch (_: Throwable) { }

@@ -73,6 +73,11 @@
 - 🔒 «قفل ابعاد کیبورد»: با روشن‌کردن قفل، ابعاد کیبورد تا وقتی خودتان قفل را باز نکنید تغییر نمی‌کند؛ نوار کنترل بالای کیبورد بعد از چند ثانیه به یک خط نازک جمع می‌شود (قابل خاموش‌کردن)، و با نگه‌داشتن دکمهٔ «بستن کیبورد اپلیکیشن» هم پنجرهٔ تنظیمات ابعاد باز می‌شود
 - 📠 افزوده شدن قابلیت ارسال انواع فایل و قابلیت تبدیل صدا به متن و ترجمه در تالار عمومی آفلاین
 - 🎵 قابلیت ترجمه و دوبله و صدا گذاری برای فیلم + تبدیل مستقیم فیلم و صدا به متن و تبدیل متن به صدا با گرفتن خروجی 
+- 📺 «پخش زنده فیلم» حالا ارسال به تلویزیون (Chromecast) دارد؛ فیلم‌های اینترنتی و فیلم‌های روی گوشی (از طریق وای‌فای مشترک) فرستاده می‌شوند، با پخش/مکث و پرش از روی گوشی و ادامه از همان نقطه پس از قطع ارسال
+- 🎬 هنگام ارسال، کاربر انتخاب می‌کند: فیلم اصلی، «نسخهٔ دوبله‌شده / زیرنویس‌دار» ساخته‌شده، یا ساخت چنین نسخه‌ای با ابزارهای برنامه؛ یا ماندن روی گوشی با ترجمه و دوبلهٔ زنده (ترجمه/دوبلهٔ زنده فقط روی گوشی کار می‌کند)
+- 📡 «تماشای آنلاین شبکه‌های ماهواره‌ای» هم هنگام ارسال به تلویزیون، اگر ترجمه/دوبلهٔ زنده روشن باشد می‌پرسد: کانال اصلی روی تلویزیون یا ماندن روی گوشی با ترجمه و دوبله
+- 🔗 امکانات مشترک بین دو پخش‌کننده: ضبط و کلیپ لحظه‌ای، فقط صدا، صرفه‌جویی در داده، کپی و بررسی لینک (🩺)، تلاش دوبارهٔ خودکار هنگام قطعی شبکه، هشدار اینترنت سیم‌کارت و صفحهٔ کامل تنظیمات ترجمه و دوبله در «پخش زنده فیلم»؛ و قفل صفحه، اندازهٔ زیرنویس زنده، مینی‌پلیر خودکار، مشخصات پخش، پرش ±۱۰ ثانیه در «شبکه‌های ماهواره‌ای»
+- 🎙 «پخش زنده فیلم»: هدرهای لینک (Referer و …) حالا به موتور ترجمه و دوبله هم داده می‌شود و «ساخت زیرنویس / دوبله از این فیلم» در منوی ⋮ هست
   
 ### 🐛 رفع باگ ها
 - 🐛 واژه‌نامه‌هایی که هر فایلشان «واژه ← معنی» است (مثل A.json تا Z.json) دیگر با پیام «زبانش مشخص نشد و جفتی ندارد» رد نمی‌شوند؛ می‌توان همه را در یک بسته یا هرکدام را جدا اضافه کرد
@@ -128,6 +133,11 @@ Changes in App Version 2.6.5
 - 🔒 “Lock keyboard size”: when the lock is on, the keyboard size won't change until you unlock it yourself; the control bar above the keyboard collapses into a thin line after a few seconds (can be turned off), and long-pressing the “Close app keyboard” button also opens the size settings
 - 📠 Added support for sending file types, translation, text-to-speech, speech-to-text, music, and voice features.
 - 🎵 Added video translation, dubbing, and voice-over, plus direct video/audio-to-text transcription and text-to-speech with export support.
+- 📺 “Live movie player” can now send to the TV (Chromecast): internet movies and phone movies (over the shared Wi-Fi), with play/pause and seeking from the phone, and playback resumes from the same point when casting stops
+- 🎬 When sending, you choose: the original movie, a finished “dubbed / subtitled version”, or make such a version with the app's tools; or stay on the phone with live translation and dubbing (live translation/dubbing works on the phone only)
+- 📡 “Online satellite channels” also asks when you cast with live translation/dubbing on: original channel on the TV, or stay on the phone with translation and dubbing
+- 🔗 Shared between both players: recording and instant clips, audio only, data saver, copy and check the link (🩺), automatic retry on network drops, mobile-data warning, and the full Translation and dubbing settings page in “Live movie player”; and screen lock, live subtitle size, auto picture-in-picture, stream info and ±10 s seek in “Satellite channels”
+- 🎙 “Live movie player”: link headers (Referer etc.) now also reach the translation and dubbing engine, and “Make subtitles / dubbing from this movie” is in the ⋮ menu
   
 🐛 Bug Fixes
 
