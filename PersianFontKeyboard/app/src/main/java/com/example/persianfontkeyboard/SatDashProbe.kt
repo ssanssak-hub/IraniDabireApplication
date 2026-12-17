@@ -18,6 +18,11 @@ object SatDashProbe {
     private const val TIMEOUT_MS = 10_000
     private const val CLOCK_SKEW_WARN_SEC = 20L
 
+    /** Set by the last [run]: the phone clock is off by more than [CLOCK_SKEW_WARN_SEC] seconds. */
+    @Volatile
+    var clockSkewDetected: Boolean = false
+        private set
+
     private class Probe(val code: Int, val dateMs: Long, val error: String)
 
     private fun request(url: String, headers: Map<String, String>): Probe {
@@ -75,17 +80,20 @@ object SatDashProbe {
         headers: Map<String, String>,
         emit: (SatDiagLevel, String, String) -> Unit
     ) {
+        clockSkewDetected = false
+
         // 1) phone clock vs server clock
         val srv = request(mpdUrl, headers)
         if (srv.dateMs > 0L) {
             val diffSec = (System.currentTimeMillis() - srv.dateMs) / 1000L
             if (abs(diffSec) > CLOCK_SKEW_WARN_SEC) {
+                clockSkewDetected = true
                 emit(
                     SatDiagLevel.WARN,
                     AppLang.t("ساعت گوشی ${abs(diffSec)} ثانیه با سرور اختلاف دارد",
                         "Phone clock differs from the server by ${abs(diffSec)}s"),
-                    AppLang.t("در پخش زندهٔ DASH شمارهٔ قطعه از ساعت گوشی حساب می‌شود؛ با اختلاف زیاد قطعه‌ها ۴۰۴ می‌دهند. تاریخ و ساعت را روی «خودکار» بگذارید.",
-                        "Live DASH derives segment numbers from the device clock; a big skew gives 404 on segments. Set date & time to automatic.")
+                    AppLang.t("در پخش زندهٔ DASH شمارهٔ قطعه از ساعت گوشی حساب می‌شود؛ با اختلاف زیاد قطعه‌ها ۴۰۴ می‌دهند. تاریخ و ساعت را روی «خودکار» بگذارید (دکمهٔ «تنظیمات ساعت» پایین همین پنجره).",
+                        "Live DASH derives segment numbers from the device clock; a big skew gives 404 on segments. Set date & time to automatic (see the “Clock settings” button below).")
                 )
             } else {
                 emit(SatDiagLevel.OK, AppLang.t("ساعت گوشی با سرور هم‌خوان است", "Phone clock matches the server"), "")
@@ -139,7 +147,7 @@ object SatDashProbe {
             return
         }
         val r = request(segUrl, headers)
-        val name = segUrl.substringAfterLast('/').take(40)
+        val name = segUrl.substringAfterLast('/').substringBefore('?').take(40)
         when {
             r.code in 200..299 ->
                 emit(SatDiagLevel.OK, AppLang.t("قطعهٔ آغازین خوانده شد", "First segment fetched"), "HTTP ${r.code} · $name")
