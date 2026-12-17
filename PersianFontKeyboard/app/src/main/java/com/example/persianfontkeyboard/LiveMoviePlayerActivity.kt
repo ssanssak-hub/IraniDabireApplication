@@ -155,6 +155,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private var dataSaver = false
     private var netRetries = 0
     private var recStartedHere = false
+    private var lastHighlightStamp = 0
 
     /** پایان ضبط (ضبط از همین پخش‌کننده): پیشنهاد «ساخت زیرنویس / دوبله». */
     private val recListener = object : SatRecorder.Listener {
@@ -1227,7 +1228,12 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         if (shown == null) {
             if (subtitleView.visibility != View.GONE) subtitleView.visibility = View.GONE
         } else {
-            if (subtitleView.text.toString() != shown.toString()) subtitleView.text = shown
+            // با عوض‌شدن کلمهٔ هایلایت‌شده فقط رنگ‌ها عوض می‌شوند و رشته همان است؛ پس نشانه هم سنجیده می‌شود
+            val hl = live.highlightStamp
+            if (subtitleView.text.toString() != shown.toString() || hl != lastHighlightStamp) {
+                subtitleView.text = shown
+                lastHighlightStamp = hl
+            }
             if (subtitleView.visibility != View.VISIBLE) subtitleView.visibility = View.VISIBLE
         }
     }

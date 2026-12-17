@@ -172,6 +172,11 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
         choice(sub, AppLang.t("نمایش (وقتی «فقط همان زبان» خاموش است)", "Display (when “Show only that language” is off)"),
             listOf(AppLang.t("فقط ترجمه", "Translation only"), AppLang.t("دوزبانه (ترجمه + متن اصلی)", "Bilingual (translation + original)"), AppLang.t("فقط متن اصلی", "Original only")),
             LiveTranslateSettings.display(c)) { LiveTranslateSettings.setDisplay(c, it) }
+        switchRow(sub, AppLang.t("✨ هایلایت کلمهٔ در حال گفته‌شدن (مثل تلگرام)", "✨ Highlight the word being spoken (like Telegram)"),
+            LiveTranslateSettings.highlightEnabled(c)) { LiveTranslateSettings.setHighlightEnabled(c, it) }
+        choice(sub, AppLang.t("هایلایت روی چه چیزی باشد", "What to highlight"),
+            listOf(AppLang.t("فقط ترجمه", "Translation only"), AppLang.t("فقط متنِ تبدیل‌شدهٔ صدا (متن اصلی)", "Speech-to-text (original) only"), AppLang.t("هر دو", "Both")),
+            LiveTranslateSettings.highlightMode(c)) { LiveTranslateSettings.setHighlightMode(c, it) }
         choice(sub, AppLang.t("فونت زیرنویس", "Subtitle font"),
             listOf(AppLang.t("فونت پیش‌فرض اپلیکیشن", "App's default font"), AppLang.t("فونت پیش‌فرض گوشی", "Phone's default font")),
             LiveTranslateSettings.fontMode(c)) { LiveTranslateSettings.setFontMode(c, it) }

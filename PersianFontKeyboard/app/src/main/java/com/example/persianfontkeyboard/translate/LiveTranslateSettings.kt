@@ -50,6 +50,14 @@ object LiveTranslateSettings {
     fun display(c: Context): Int = p(c).getInt("display", CaptionMix.SHOW_TRANSLATED).coerceIn(0, 2)
     fun setDisplay(c: Context, v: Int) = p(c).edit().putInt("display", v).apply()
 
+    /** هایلایت کلمهٔ در حال گفته‌شدن روی زیرنویس زنده (مثل تلگرام). */
+    fun highlightEnabled(c: Context): Boolean = p(c).getBoolean("hl_on", true)
+    fun setHighlightEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("hl_on", v).apply()
+
+    /** هایلایت روی چه چیزی باشد: [WordHighlight.MODE_TRANSLATION]، [WordHighlight.MODE_ORIGINAL] یا [WordHighlight.MODE_BOTH]. */
+    fun highlightMode(c: Context): Int = p(c).getInt("hl_mode", WordHighlight.MODE_BOTH).coerceIn(0, 2)
+    fun setHighlightMode(c: Context, v: Int) = p(c).edit().putInt("hl_mode", v.coerceIn(0, 2)).apply()
+
     /** زبان زیرنویسِ فایل (یا [TranslateLangs.AUTO]) */
     fun fileFrom(c: Context): String = p(c).getString("file_from", TranslateLangs.AUTO) ?: TranslateLangs.AUTO
     fun setFileFrom(c: Context, v: String) = p(c).edit().putString("file_from", v).apply()

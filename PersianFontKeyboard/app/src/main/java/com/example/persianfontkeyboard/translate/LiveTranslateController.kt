@@ -330,7 +330,7 @@ class LiveTranslateController(
                 val c = SubtitleLangPolicy.pick(
                     cue.original, cue.translated, src, target, anyLang(), strict(), LiveTranslateSettings.display(app)
                 )
-                if (c != null) return styled(build(c))
+                if (c != null) return styled(buildLive(c, cue, posSec))
             } else {
                 val p = e.partial
                 if (p.isNotBlank() && SubtitleLangPolicy.canShowPartial(src, target, anyLang(), strict())) {
@@ -359,6 +359,72 @@ class LiveTranslateController(
     }
 
     // ─────────── ساختن متن ───────────
+
+    /**
+     * نشانهٔ کلمه‌های هایلایت‌شدهٔ آخرین زیرنویس زنده؛ ۰ = بدون هایلایت.
+     * با عوض‌شدن کلمه فقط رنگ‌ها (span) تغییر می‌کند و متن همان است؛ پس بیننده‌ای که متن را با مقایسهٔ رشته
+     * به‌روز می‌کند باید این نشانه را هم بسنجد.
+     */
+    @Volatile var highlightStamp: Int = 0
+        private set
+
+    /** مثل [build]، ولی کلمهٔ در حال گفته‌شده پررنگ (کهربایی)، کلمه‌های گفته‌شده سفید و کلمه‌های بعدی کم‌رنگ می‌شوند. */
+    private fun buildLive(c: CaptionText, cue: LiveCue, posSec: Double): CharSequence {
+        if (!LiveTranslateSettings.highlightEnabled(app)) {
+            highlightStamp = 0
+            return build(c)
+        }
+        val mode = LiveTranslateSettings.highlightMode(app)
+        val orig = cue.original.trim()
+        val tr = cue.translated?.trim().orEmpty()
+        // این بخش متن اصلی است یا ترجمه؟ (null = نامعلوم؛ هایلایت نمی‌شود)
+        fun roleOf(t: String): Boolean? {
+            val x = t.trim()
+            return when {
+                x == orig -> true
+                tr.isNotEmpty() && x == tr -> false
+                else -> null
+            }
+        }
+        val pRole = roleOf(c.primary)
+        val second = c.secondary
+        val sRole = if (second != null) roleOf(second) else null
+        val pHl = pRole != null && WordHighlight.applies(mode, pRole)
+        val sHl = sRole != null && WordHighlight.applies(mode, sRole)
+        if (!pHl && !sHl) {
+            highlightStamp = 0
+            return build(c)
+        }
+        val prog = WordHighlight.progress(posSec, cue.start, cue.end)
+        val sb = SpannableStringBuilder(c.primary)
+        var pi = -1
+        var si = -1
+        if (pHl) pi = paintWords(sb, 0, c.primary, prog, 0xFFFFFFFF.toInt(), 0x88FFFFFF.toInt())
+        if (second != null) {
+            val from = sb.length + 1
+            sb.append('\n').append(second)
+            sb.setSpan(RelativeSizeSpan(0.78f), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (sHl) {
+                si = paintWords(sb, from, second, prog, 0xCCFFFFFF.toInt(), 0x66FFFFFF.toInt())
+            } else {
+                sb.setSpan(ForegroundColorSpan(0xCCFFFFFF.toInt()), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        highlightStamp = (pi + 2) * 1000 + (si + 2)
+        return sb
+    }
+
+    /** رنگ هر کلمه را می‌گذارد و نمایهٔ کلمهٔ فعلی را برمی‌گرداند. */
+    private fun paintWords(sb: SpannableStringBuilder, offset: Int, text: String, progress: Double, spoken: Int, upcoming: Int): Int {
+        val ranges = WordHighlight.wordRanges(text)
+        val cur = WordHighlight.currentWord(ranges, progress)
+        val now = 0xFFFFD54F.toInt()
+        for (i in ranges.indices) {
+            val color = if (i < cur) spoken else if (i == cur) now else upcoming
+            sb.setSpan(ForegroundColorSpan(color), offset + ranges[i][0], offset + ranges[i][1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return cur
+    }
 
     private fun build(c: CaptionText): CharSequence {
         val second = c.secondary ?: return c.primary
@@ -1221,6 +1287,21 @@ class LiveTranslateController(
         )
         box.addView(spDisplay)
 
+        val swHl = switch(
+            AppLang.t("✨ هایلایت کلمهٔ در حال گفته‌شدن (مثل تلگرام)", "✨ Highlight the word being spoken (like Telegram)"),
+            LiveTranslateSettings.highlightEnabled(app)
+        )
+        box.addView(swHl)
+        val spHl = spinner(
+            listOf(
+                AppLang.t("هایلایت: فقط روی ترجمه", "Highlight: translation only"),
+                AppLang.t("هایلایت: فقط روی متنِ تبدیل‌شدهٔ صدا (متن اصلی)", "Highlight: speech-to-text (original) only"),
+                AppLang.t("هایلایت: روی هر دو", "Highlight: both")
+            ),
+            LiveTranslateSettings.highlightMode(app)
+        )
+        box.addView(spHl)
+
         val status = label(statusText(translator.progress()), 11.5f, top = 12)
         statusView = status
         box.addView(status)
@@ -1271,6 +1352,8 @@ class LiveTranslateController(
                 LiveTranslateSettings.setFileFrom(app, sources[spFrom.selectedItemPosition.coerceIn(0, sources.size - 1)])
                 LiveTranslateSettings.setSpeechLang(app, speechLangs[spSpeech.selectedItemPosition.coerceIn(0, speechLangs.size - 1)])
                 LiveTranslateSettings.setDisplay(app, spDisplay.selectedItemPosition)
+                LiveTranslateSettings.setHighlightEnabled(app, swHl.isChecked)
+                LiveTranslateSettings.setHighlightMode(app, spHl.selectedItemPosition)
                 spModel?.let { LiveTranslateSettings.setModelId(app, modelIds[it.selectedItemPosition.coerceIn(0, modelIds.size - 1)]) }
                 LiveTranslateSettings.setFileEnabled(app, swFile.isChecked)
                 LiveTranslateSettings.setAudioEnabled(app, swAudio.isChecked)

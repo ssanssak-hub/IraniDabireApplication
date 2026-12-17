@@ -78,6 +78,7 @@
 - 📡 «تماشای آنلاین شبکه‌های ماهواره‌ای» هم هنگام ارسال به تلویزیون، اگر ترجمه/دوبلهٔ زنده روشن باشد می‌پرسد: کانال اصلی روی تلویزیون یا ماندن روی گوشی با ترجمه و دوبله
 - 🔗 امکانات مشترک بین دو پخش‌کننده: ضبط و کلیپ لحظه‌ای، فقط صدا، صرفه‌جویی در داده، کپی و بررسی لینک (🩺)، تلاش دوبارهٔ خودکار هنگام قطعی شبکه، هشدار اینترنت سیم‌کارت و صفحهٔ کامل تنظیمات ترجمه و دوبله در «پخش زنده فیلم»؛ و قفل صفحه، اندازهٔ زیرنویس زنده، مینی‌پلیر خودکار، مشخصات پخش، پرش ±۱۰ ثانیه در «شبکه‌های ماهواره‌ای»
 - 🎙 «پخش زنده فیلم»: هدرهای لینک (Referer و …) حالا به موتور ترجمه و دوبله هم داده می‌شود و «ساخت زیرنویس / دوبله از این فیلم» در منوی ⋮ هست
+- ✨ زیرنویس زنده در هر دو پخش‌کننده کلمهٔ در حال گفته‌شدن را مثل تلگرام پررنگ می‌کند: کلمه‌های گفته‌شده روشن، کلمهٔ فعلی کهربایی و کلمه‌های بعدی کم‌رنگ؛ قابل خاموش/روشن و انتخاب «فقط ترجمه»، «فقط متنِ تبدیل‌شدهٔ صدا» یا «هر دو»
   
 ### 🐛 رفع باگ ها
 - 🐛 واژه‌نامه‌هایی که هر فایلشان «واژه ← معنی» است (مثل A.json تا Z.json) دیگر با پیام «زبانش مشخص نشد و جفتی ندارد» رد نمی‌شوند؛ می‌توان همه را در یک بسته یا هرکدام را جدا اضافه کرد
@@ -138,6 +139,7 @@ Changes in App Version 2.6.5
 - 📡 “Online satellite channels” also asks when you cast with live translation/dubbing on: original channel on the TV, or stay on the phone with translation and dubbing
 - 🔗 Shared between both players: recording and instant clips, audio only, data saver, copy and check the link (🩺), automatic retry on network drops, mobile-data warning, and the full Translation and dubbing settings page in “Live movie player”; and screen lock, live subtitle size, auto picture-in-picture, stream info and ±10 s seek in “Satellite channels”
 - 🎙 “Live movie player”: link headers (Referer etc.) now also reach the translation and dubbing engine, and “Make subtitles / dubbing from this movie” is in the ⋮ menu
+- ✨ Live subtitles now highlight the word being spoken (like Telegram) in both players: spoken words turn bright, the current word is amber, upcoming words are dim; on/off, and choose translation only, speech-to-text (original) only, or both
   
 🐛 Bug Fixes
 
