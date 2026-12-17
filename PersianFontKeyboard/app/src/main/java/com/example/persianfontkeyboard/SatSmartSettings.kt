@@ -33,6 +33,13 @@ object SatSmartSettings {
     fun healthyAuto(c: Context): Boolean = p(c).getBoolean("healthy_auto", false)
     fun setHealthyAuto(c: Context, v: Boolean) = p(c).edit().putBoolean("healthy_auto", v).apply()
 
+    /**
+     * کانالی که هم لینک HLS دارد و هم لینک دیگر (مثل DASH)، اول با HLS امتحان شود؛ ترجمه و دوبلهٔ زنده فقط روی HLS کار می‌کند.
+     * هم هنگام شروع پخش و هم در «لینک بعدی» اعمال می‌شود؛ انتخاب دستیِ کاربر از «لینک دیگر» همیشه محترم است.
+     */
+    fun preferHls(c: Context): Boolean = p(c).getBoolean("prefer_hls", true)
+    fun setPreferHls(c: Context, v: Boolean) = p(c).edit().putBoolean("prefer_hls", v).apply()
+
     /** پیش‌فرض زمان یادآور برنامه: چند دقیقه پیش از شروع. */
     fun reminderLeadMin(c: Context): Int = p(c).getInt("reminder_lead", 5).coerceIn(0, 120)
     fun setReminderLeadMin(c: Context, v: Int) = p(c).edit().putInt("reminder_lead", v.coerceIn(0, 120)).apply()
@@ -44,9 +51,10 @@ object SatSmartSettings {
             AppLang.t("⚡ پخش خودکار از بهترین لینک هنگام باز کردن کانال", "⚡ Auto-play from the best link when opening a channel"),
             AppLang.t("📺 حالت شبیه تلویزیون (شماره‌گیری، صدا/روشنایی با کشیدن، ±۱۰ ثانیه با دوبار ضربه)", "📺 TV-like mode (number entry, volume/brightness swipes, ±10 s double-tap)"),
             AppLang.t("💬 ذخیرهٔ خودکار زیرنویس زنده هنگام ضبط", "💬 Auto-save live subtitles while recording"),
-            AppLang.t("🔗 نوشتن خودکار فایل «کانال‌های سالم من» بعد از هر به‌روزرسانی", "🔗 Rewrite the “My healthy channels” file after each update")
+            AppLang.t("🔗 نوشتن خودکار فایل «کانال‌های سالم من» بعد از هر به‌روزرسانی", "🔗 Rewrite the “My healthy channels” file after each update"),
+            AppLang.t("🌐 اگر کانال لینک HLS هم دارد، اول آن امتحان شود (ترجمه و دوبلهٔ زنده فقط روی HLS کار می‌کند)", "🌐 Try the HLS link first when a channel has one (live translation & dubbing only work on HLS)")
         )
-        val checked = booleanArrayOf(autoFavCheck(act), bestLink(act), tvMode(act), saveLiveSubs(act), healthyAuto(act))
+        val checked = booleanArrayOf(autoFavCheck(act), bestLink(act), tvMode(act), saveLiveSubs(act), healthyAuto(act), preferHls(act))
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("⚙ امکانات هوشمند ماهواره‌ای", "⚙ Smart satellite features"))
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
@@ -56,6 +64,7 @@ object SatSmartSettings {
                 setTvMode(act, checked[2])
                 setSaveLiveSubs(act, checked[3])
                 setHealthyAuto(act, checked[4])
+                setPreferHls(act, checked[5])
                 onChanged()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
