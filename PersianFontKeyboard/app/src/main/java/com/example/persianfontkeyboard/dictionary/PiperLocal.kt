@@ -279,7 +279,7 @@ object PiperLocal {
         val sb = StringBuilder()
         sb.append(
             if (lib) AppLang.t("✅ کتابخانهٔ موتور آفلاین (sherpa-onnx) همراه برنامه است.", "✅ The offline engine library (sherpa-onnx) is bundled.")
-            else AppLang.t("❌ کتابخانهٔ موتور آفلاین (sherpa-onnx) در این نسخه نیست؛ فقط حالت سرور کار می‌کند.", "❌ The offline engine library (sherpa-onnx) isn't in this build; only server mode works.")
+            else AppLang.t("❌ کتابخانهٔ موتور آفلاین (sherpa-onnx) در این نسخه نیست؛ فقط حالت سرور کار می‌کند. (علت دقیق: «جداسازی صدا برای دوبلهٔ پیشرفته ← عیب‌یابی موتور گفتار»)", "❌ The offline engine library (sherpa-onnx) isn't in this build; only server mode works. (Exact reason: “Voice separation for advanced dubbing → Diagnose the speech engine”)")
         )
         sb.append('\n')
         sb.append(

@@ -195,9 +195,10 @@ dependencies {
     // نکته: fileTree برای aar کار نمی‌کند (کلاس‌ها دیده نمی‌شوند)؛ پس aarها صریح معرفی می‌شوند.
     implementation files('libs/sdk-v1.0.0.aar')
     implementation files('libs/spenremote-v1.0.1.aar')
-    // Piper روی گوشی: فایل sherpa-onnx-*.aar را در app/libs بگذارید تا همراه برنامه شود (با بازتاب صدا زده می‌شود؛
-    // اگر نباشد، برنامه بدون آن ساخته می‌شود و فقط گزینهٔ «Piper روی گوشی» پیام «کتابخانه نیست» می‌دهد).
-    file('libs').listFiles()?.findAll { it.name.startsWith('sherpa-onnx') && it.name.endsWith('.aar') }?.each { implementation files(it) }
+    // Piper روی گوشی و موتور گفتار: اگر فایل sherpa-onnx-*.aar (کامل) در app/libs باشد همراه برنامه می‌شود؛
+    // فهرست AARهای قابل‌استفاده را sherpa.gradle می‌سازد (AAR قدیمی/ناقص نادیده گرفته می‌شود و مسیر سبک جایش می‌آید).
+    // اگر هیچ‌کدام نباشد برنامه بدون آن ساخته می‌شود و بخش‌های وابسته پیام «موتور در این بیلد نیست» می‌دهند.
+    (project.findProperty('sherpaAarFiles') ?: []).each { implementation files(it) }
     // باز کردن بستهٔ مدل‌های .tar.bz2 / .tar.gz
     implementation 'org.apache.commons:commons-compress:1.26.1'
     // jarهای احتمالی دیگر

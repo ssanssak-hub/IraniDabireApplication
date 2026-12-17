@@ -143,6 +143,8 @@ Changes in App Version 2.6.5
   
 🐛 Bug Fixes
 
+- 🎙 Fixed “Speech engine” (sherpa-onnx): the engine bridges and Kotlin classes were never compiled into the APK, so “Advanced dubbing” said “ClassNotFoundException: SherpaDenoiseBridge”, Piper said “library not in this version”, and DPDFNet never worked. They are now always built in; an old/incomplete engine AAR is skipped automatically and the light 2.0.3 engine is used instead
+
 - 🛠 Fixed breaks and unevenness in fixed 3D fonts
 - 💥 Fixed bug a crash of handwriting in main editor
 - 🧾 Fixed the converter's PDF export: words keep the order you typed (no more alphabetical re-sorting or letter headings), the word count is printed once, and very tall rows are trimmed to fit the page instead of running off it
@@ -150,6 +152,8 @@ Changes in App Version 2.6.5
 - 🖼 Fixed the old background staying on the main editor after “Remove background”; the original look now returns and the design, effect and strength are cleared too
 
 🔧 Improvements
+
+- 🔍 “Speech engine → Voice separation”: new “Diagnose the speech engine” (phone ABI, bridges, classes, native library, DPDFNet, installed models; copyable report) and “Test the active model” buttons; clear plain-language error messages instead of raw Java errors
 
 - ✅ Improved app structure, UX, and default app font
 - 📖 improved and added new options to pdf reader in library

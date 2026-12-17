@@ -67,8 +67,11 @@ class AdvancedDub(private val app: Context, private val swap: AmbienceSwapProces
         }
         if (!SpeechDenoiserFactory.available()) {
             problem = AppLang.t(
-                "موتور sherpa-onnx (با پشتیبانی جداسازی گفتار) در این نسخهٔ برنامه نیست. فعلاً دوبلهٔ معمولی کار می‌کند.",
-                "The sherpa-onnx engine (with speech separation) isn't in this build. Regular dubbing works for now."
+                "جداسازی گفتار در این نسخه کار نمی‌کند: ",
+                "Speech separation can't run in this build: "
+            ) + (SpeechDenoiserFactory.unavailableReason() ?: "") + AppLang.t(
+                " فعلاً دوبلهٔ معمولی کار می‌کند. (جزئیات: موتور گفتار ← عیب‌یابی)",
+                " Regular dubbing works for now. (Details: Speech engine → Diagnose)"
             )
             stop(keepProblem = true)
             return

@@ -1,57 +1,145 @@
-// موتور sherpa-onnx (Shenava، Moonshine، SenseVoice، Parakeet، Canary، Qwen3-ASR و …) برای تشخیص گفتار روی گوشی.
+// موتور sherpa-onnx (Shenava، Moonshine، SenseVoice، Parakeet، Canary، Qwen3-ASR، Piper، جداسازی گفتار و …) برای گوشی.
+//
+// ┌─ چه چیزی در این فایل عوض شد (رفع «موتور گفتار» خراب) ──────────────────────────────────────────────────────────┐
+// │ علت خرابی: پل‌های اتصال (SherpaAsrBridge / SherpaDenoiseBridge) و فایل‌های Kotlin دانلودشدهٔ sherpa با                │
+// │ `sourceSets.main.java.srcDir(...)` معرفی می‌شدند؛ در AGP 9 (Kotlin داخلی) فایل‌های .kt داخل چنین پوشه‌ای کامپایل     │
+// │ نمی‌شوند. نتیجه: داخل APK نه پل بود نه کلاس‌های OfflineSpeechDenoiser / OfflineTts و برنامه می‌نوشت                  │
+// │ «ClassNotFoundException: …SherpaDenoiseBridge» و «کتابخانهٔ موتور آفلاین در این نسخه نیست».                         │
+// │ راه‌حل:                                                                                                             │
+// │  ۱) پل‌ها (که فقط با بازتاب کار می‌کنند) به پوشهٔ استاندارد src/main/java/.../translate منتقل شدند؛ همیشه کامپایل    │
+// │     می‌شوند و دیگر به دانلود یا AAR وابسته نیستند.                                                                   │
+// │  ۲) ۱۰ فایل Kotlin رسمی sherpa هنگام بیلد داخل src/main/java/com/k2fsa/sherpa/onnx دانلود می‌شوند (پوشهٔ استاندارد؛ │
+// │     در .gitignore است)، با چند تلاش و چند آینه (raw.githubusercontent، github.com/raw، jsDelivr).                  │
+// │  ۳) AAR فقط وقتی استفاده می‌شود که کلاس‌های لازم را داشته باشد (جداسازی گفتار + DPDFNet + Piper + تشخیص)؛ AAR قدیمی  │
+// │     نادیده گرفته می‌شود و مسیر سبک ۲٫۰٫۳ جایش می‌آید (دیگر لازم نیست use_sherpa_aar را دستی خاموش کنید).            │
+// └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 //
 // برای کم‌ماندن حجم APK:
 //  • فقط arm64-v8a و فقط دو فایل لازم (libonnxruntime.so و libsherpa-onnx-jni.so) از بستهٔ رسمی برداشته می‌شود
 //    (بقیه ABIها و کتابخانه‌های c-api/cxx-api حذف می‌شوند). در APK هم فشرده ذخیره می‌شوند
 //    (packaging.jniLibs.useLegacyPackaging = true در build.gradle)؛ حدود ۲۸ مگابایت خام ≈ ۱۰ مگابایت داخل APK.
 //  • از کدهای Kotlin رسمی فقط ۱۰ فایل لازم گرفته می‌شود.
-//  • همه‌چیز هنگام بیلد از GitHub (k2-fsa/sherpa-onnx) دانلود و در app/build/sherpa کش می‌شود؛
-//    چیزی داخل مخزن commit نمی‌شود.
+//  • کتابخانه‌های بومی هنگام بیلد از GitHub (k2-fsa/sherpa-onnx) دانلود و در app/build/sherpa کش می‌شوند؛ چیزی داخل
+//    مخزن commit نمی‌شود.
 //
-// تنظیم (gradle.properties):
-//   withSherpa=false     خاموش‌کردن کامل (برنامه بدون موتور sherpa ساخته می‌شود)
-//   sherpaVersion=2.0.3  نسخهٔ sherpa-onnx
-// اگر فایل sherpa-onnx-*.aar در app/libs باشد، همان استفاده می‌شود و این دانلود انجام نمی‌شود
-// (پل اتصال src/sherpa/SherpaAsrBridge.kt در هر دو حالت کامپایل می‌شود؛ پایین‌ترین بخش همین فایل).
-// پیش‌فرض بیلد گیت‌هاب AAR نمی‌گذارد؛ پس همین مسیر سبک (فقط arm64، ≈۱۰ مگابایت) استفاده می‌شود.
+// تنظیم (gradle.properties یا -P):
+//   withSherpa=false        خاموش‌کردن کامل (برنامه بدون موتور sherpa ساخته می‌شود)
+//   sherpaVersion=2.0.3     نسخهٔ sherpa-onnx
+//   sherpaStrict=true       اگر دانلود ناموفق بود، بیلد را متوقف کن (پیش‌فرض: فقط هشدار و ساخت بدون موتور)
+//   sherpaAllowOldAar=true  AAR ناقص (بدون جداسازی گفتار/DPDFNet) را هم قبول کن (پیش‌فرض: خیر)
+// اگر فایل sherpa-onnx-*.aar در app/libs باشد و کلاس‌های لازم را داشته باشد، همان استفاده می‌شود.
 
 def sherpaVersion = (project.findProperty('sherpaVersion') ?: '2.0.3').toString().trim()
 def sherpaEnabled = (project.findProperty('withSherpa') ?: 'true').toString().trim() == 'true'
-def sherpaAarPresent = (file('libs').listFiles() ?: [] as File[]).any { it.name.startsWith('sherpa-onnx') && it.name.endsWith('.aar') }
+def sherpaStrict = (project.findProperty('sherpaStrict') ?: 'false').toString().trim() == 'true'
+def sherpaAllowOldAar = (project.findProperty('sherpaAllowOldAar') ?: 'false').toString().trim() == 'true'
+
+// ───── بررسی AAR: کلاس‌هایی که برنامه لازم دارد داخل classes.jar هست؟ ─────
+def requiredAarClasses = [
+        'com/k2fsa/sherpa/onnx/OfflineRecognizer.class',
+        'com/k2fsa/sherpa/onnx/OfflineTts.class',
+        'com/k2fsa/sherpa/onnx/OfflineSpeechDenoiser.class',
+        'com/k2fsa/sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig.class'
+]
+def missingInAar = { File aar ->
+    def seen = [] as Set
+    try {
+        def zf = new java.util.zip.ZipFile(aar)
+        try {
+            def entry = zf.getEntry('classes.jar')
+            if (entry != null) {
+                def zin = new java.util.zip.ZipInputStream(zf.getInputStream(entry))
+                try {
+                    def e
+                    while ((e = zin.getNextEntry()) != null) {
+                        if (requiredAarClasses.contains(e.name)) seen << e.name
+                    }
+                } finally {
+                    zin.close()
+                }
+            }
+        } finally {
+            zf.close()
+        }
+    } catch (Throwable t) {
+        logger.warn("sherpa: could not inspect ${aar.name}: ${t.message}")
+        return requiredAarClasses
+    }
+    return requiredAarClasses.findAll { !seen.contains(it) }
+}
+
+def allAars = ((file('libs').listFiles() ?: [] as File[]) as List)
+        .findAll { it.name.startsWith('sherpa-onnx') && it.name.endsWith('.aar') }
+        .sort { it.name }
+def usableAars = []
+if (!sherpaEnabled) {
+    // موتور خاموش است: هر AAR که کاربر گذاشته مثل قبل به برنامه اضافه می‌شود
+    usableAars = allAars
+} else if (!allAars.isEmpty()) {
+    def best = allAars.last()   // فقط یک نسخه (چند AAR هم‌زمان کلاس تکراری می‌سازد)
+    def missing = missingInAar(best)
+    if (missing.isEmpty() || sherpaAllowOldAar) {
+        usableAars = [best]
+        if (!missing.isEmpty()) {
+            logger.warn("sherpa: ${best.name} is missing ${missing.collect { it.tokenize('/').last() - '.class' }} (accepted because sherpaAllowOldAar=true)")
+        }
+    } else {
+        logger.warn("sherpa: ${best.name} is too old / incomplete (missing ${missing.collect { it.tokenize('/').last() - '.class' }}); " +
+                "ignoring it and using the light path (sherpa-onnx ${sherpaVersion}) instead")
+    }
+}
+// build.gradle این فهرست را در dependencies می‌خواند
+ext.sherpaAarFiles = usableAars
+def sherpaAarPresent = !usableAars.isEmpty()
+ext.sherpaMode = !sherpaEnabled ? 'off' : (sherpaAarPresent ? 'aar' : 'light')
+logger.lifecycle("sherpa: mode=${ext.sherpaMode} version=${sherpaVersion}")
+
+// پوشهٔ Kotlin دانلودشده: پوشهٔ استاندارد منبع (همیشه کامپایل می‌شود؛ بدون وابستگی به DSL ثبت پوشهٔ منبع در AGP 9)
+def sherpaGenSrc = new File(projectDir, 'src/main/java/com/k2fsa/sherpa/onnx')
 
 if (sherpaEnabled && !sherpaAarPresent) {
     def sherpaRoot = new File(layout.buildDirectory.get().asFile, 'sherpa')
     def sherpaJni = new File(sherpaRoot, 'jniLibs')
-    def sherpaSrc = new File(sherpaRoot, 'kotlin')
     def sherpaTar = new File(sherpaRoot, "sherpa-onnx-v${sherpaVersion}-android.tar.bz2")
-    // همهٔ فایل‌های پل اتصال (تشخیص گفتار + جداسازی گفتار برای دوبلهٔ پیشرفته)
-    def bridgeFiles = (file('src/sherpa').listFiles() ?: [] as File[]).findAll { it.name.endsWith('.kt') }.sort { it.name }
-    def bridgeHash = bridgeFiles.collect { it.text }.join('\n').hashCode()
-    def apiMark = new File(sherpaSrc, "ok-${sherpaVersion}-${bridgeHash}")
+    def apiMark = new File(sherpaGenSrc, ".ok-${sherpaVersion}")
     def libMark = new File(sherpaRoot, "libs-${sherpaVersion}.ok")
 
     android {
         sourceSets {
             main {
                 jniLibs.srcDir(sherpaJni)
-                java.srcDir(sherpaSrc)
             }
         }
     }
 
-    def download = { String url, File dest ->
+    // دانلود با چند تلاش؛ خروجی true = موفق
+    def downloadTo = { String url, File dest, int attempts ->
         dest.parentFile.mkdirs()
-        def conn = new URL(url).openConnection()
-        conn.connectTimeout = 20000
-        conn.readTimeout = 120000
-        conn.setRequestProperty('User-Agent', 'persian-keyboard-build')
-        conn.inputStream.withStream { ins -> dest.withOutputStream { out -> out << ins } }
+        for (int i = 1; i <= attempts; i++) {
+            def part = new File(dest.parentFile, dest.name + '.part')
+            try {
+                def conn = new URL(url).openConnection()
+                conn.connectTimeout = 20000
+                conn.readTimeout = 180000
+                conn.setRequestProperty('User-Agent', 'persian-keyboard-build')
+                conn.inputStream.withStream { ins -> part.withOutputStream { out -> out << ins } }
+                if (part.length() > 0) {
+                    dest.delete()
+                    if (part.renameTo(dest)) return true
+                }
+            } catch (Throwable t) {
+                logger.warn("sherpa: download attempt ${i}/${attempts} failed for ${url} (${t.message})")
+            }
+            part.delete()
+            if (i < attempts) Thread.sleep(2000L * i)
+        }
+        return false
     }
 
-    // ۱۰ فایل Kotlin لازم برای تشخیص گفتار (و Piper) و جداسازی گفتار + پل اتصال برنامه
+    // ۱۰ فایل Kotlin لازم برای تشخیص گفتار (و Piper) و جداسازی گفتار
     tasks.register('fetchSherpaApi') {
         group = 'sherpa'
-        outputs.upToDateWhen { apiMark.exists() }
+        outputs.upToDateWhen { apiMark.exists() && new File(sherpaGenSrc, 'OfflineSpeechDenoiser.kt').isFile() }
         doLast {
             def names = ['FeatureConfig', 'HomophoneReplacerConfig', 'OfflineRecognizer', 'OfflineStream',
                          'OnlineRecognizer', 'OnlineStream', 'QnnConfig', 'Tts',
@@ -59,24 +147,38 @@ if (sherpaEnabled && !sherpaAarPresent) {
                          'OfflineSpeechDenoiser', 'DenoisedAudio']
             def tmp = new File(sherpaRoot, 'kotlin.tmp')
             tmp.deleteDir()
-            def pkg = new File(tmp, 'com/k2fsa/sherpa/onnx')
-            pkg.mkdirs()
-            try {
-                names.each { n ->
-                    download("https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt".toString(), new File(pkg, n + '.kt'))
+            tmp.mkdirs()
+            def failed = []
+            names.each { n ->
+                def mirrors = [
+                        "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt",
+                        "https://github.com/k2-fsa/sherpa-onnx/raw/v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt",
+                        "https://cdn.jsdelivr.net/gh/k2-fsa/sherpa-onnx@v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt"
+                ]
+                def target = new File(tmp, n + '.kt')
+                def ok = false
+                for (String u : mirrors) {
+                    if (downloadTo(u.toString(), target, 2) && target.getText('UTF-8').contains('package com.k2fsa.sherpa.onnx')) {
+                        ok = true
+                        break
+                    }
+                    target.delete()
                 }
-                bridgeFiles.each { bf ->
-                    new File(tmp, bf.name).setText(bf.getText('UTF-8'), 'UTF-8')
-                }
-                sherpaSrc.deleteDir()
-                if (!tmp.renameTo(sherpaSrc)) {
-                    throw new GradleException('could not move the sherpa sources into place')
-                }
-                apiMark.setText('ok')
-            } catch (Throwable t) {
-                tmp.deleteDir()
-                logger.warn('sherpa: the Kotlin API could not be downloaded (' + t.message + '); building without the sherpa engine')
+                if (!ok) failed << n
             }
+            if (!failed.isEmpty()) {
+                tmp.deleteDir()
+                def msg = "sherpa: the Kotlin API files could not be downloaded (${failed.join(', ')}); building without the sherpa engine"
+                if (sherpaStrict) throw new GradleException(msg)
+                logger.warn(msg)
+                return
+            }
+            sherpaGenSrc.mkdirs()
+            sherpaGenSrc.listFiles()?.each { if (it.name.endsWith('.kt') || it.name.startsWith('.ok-')) it.delete() }
+            names.each { n -> new File(tmp, n + '.kt').renameTo(new File(sherpaGenSrc, n + '.kt')) }
+            tmp.deleteDir()
+            apiMark.setText('ok')
+            logger.lifecycle("sherpa: Kotlin API ${sherpaVersion} ready in ${sherpaGenSrc}")
         }
     }
 
@@ -84,10 +186,11 @@ if (sherpaEnabled && !sherpaAarPresent) {
         group = 'sherpa'
         outputs.upToDateWhen { libMark.exists() }
         doLast {
-            try {
-                download("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-v${sherpaVersion}-android.tar.bz2".toString(), sherpaTar)
-            } catch (Throwable t) {
-                logger.warn('sherpa: the native libraries could not be downloaded (' + t.message + '); building without them')
+            def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-v${sherpaVersion}-android.tar.bz2".toString()
+            if (!downloadTo(url, sherpaTar, 3)) {
+                def msg = 'sherpa: the native libraries could not be downloaded; building without them'
+                if (sherpaStrict) throw new GradleException(msg)
+                logger.warn(msg)
             }
         }
     }
@@ -104,8 +207,16 @@ if (sherpaEnabled && !sherpaAarPresent) {
         eachFile { it.relativePath = new RelativePath(true, it.name) }
         includeEmptyDirs = false
         doLast {
+            def dir = new File(sherpaJni, 'arm64-v8a')
+            def both = new File(dir, 'libonnxruntime.so').isFile() && new File(dir, 'libsherpa-onnx-jni.so').isFile()
             sherpaTar.delete()
-            libMark.setText(sherpaVersion)
+            if (both) {
+                libMark.setText(sherpaVersion)
+            } else {
+                def msg = 'sherpa: the native libraries archive did not contain libonnxruntime.so + libsherpa-onnx-jni.so for arm64-v8a'
+                if (sherpaStrict) throw new GradleException(msg)
+                logger.warn(msg)
+            }
         }
     }
 
@@ -113,19 +224,14 @@ if (sherpaEnabled && !sherpaAarPresent) {
 }
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
-// حالت دوم: فایل sherpa-onnx-*.aar در app/libs هست (مثلاً با گزینهٔ use_sherpa_aar در بیلد گیت‌هاب).
-// ⚠ باگ قبلی: در این حالت هیچ‌کدام از کارهای بالا انجام نمی‌شد و «پل اتصال» (src/sherpa/SherpaAsrBridge.kt) هرگز
-//   کامپایل نمی‌شد؛ برنامه Class.forName(SherpaAsrBridge) را پیدا نمی‌کرد و می‌نوشت «موتور sherpa در این بیلد نیست».
-// حالا: پل اتصال در این حالت هم کامپایل می‌شود، و کتابخانه‌های بومی ABIهای غیر از arm64 (که فقط حجم اضافه می‌کردند
-// و پل روی آن‌ها اجرا نمی‌شود) از APK حذف می‌شوند. (نسخهٔ AAR باید با API پل هم‌خوان باشد: ۲٫۰٫۳)
+// حالت دوم: فایل sherpa-onnx-*.aar (کامل) در app/libs هست (مثلاً با گزینهٔ use_sherpa_aar در بیلد گیت‌هاب).
+// پل‌ها همیشه کامپایل می‌شوند (نگاه کنید به src/main/java/.../translate/Sherpa*Bridge.kt)؛ اینجا فقط
+// کتابخانه‌های بومی ABIهای غیر از arm64 (که فقط حجم اضافه می‌کردند و پل روی آن‌ها اجرا نمی‌شود) از APK حذف می‌شوند.
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 if (sherpaEnabled && sherpaAarPresent) {
+    // کلاس‌های Kotlin دانلودشدهٔ مسیر سبک با کلاس‌های AAR تکراری می‌شدند؛ بقایای بیلد قبلی پاک می‌شود
+    if (sherpaGenSrc.isDirectory()) sherpaGenSrc.deleteDir()
     android {
-        sourceSets {
-            main {
-                java.srcDir('src/sherpa')
-            }
-        }
         packaging {
             jniLibs {
                 excludes += [
@@ -137,3 +243,6 @@ if (sherpaEnabled && sherpaAarPresent) {
         }
     }
 }
+
+// موتور خاموش است: بقایای Kotlin دانلودشدهٔ بیلد قبلی نباید در بیلد بیایند
+if (!sherpaEnabled && sherpaGenSrc.isDirectory()) sherpaGenSrc.deleteDir()

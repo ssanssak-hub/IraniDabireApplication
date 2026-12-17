@@ -19,6 +19,7 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.translate.DubSepModels
 import com.example.persianfontkeyboard.translate.LiveTranslateSettings
+import com.example.persianfontkeyboard.translate.SherpaDiagnostics
 import com.example.persianfontkeyboard.translate.SpeechDenoiserFactory
 import kotlin.concurrent.thread
 
@@ -92,6 +93,8 @@ class DubSepPanel(
         view.addView(button(AppLang.t("⬇ دانلود از نشانی دلخواه (onnx)", "⬇ Download from a custom link (onnx)"), false) { askUrl() }, lp(4))
         cancelBtn = button(AppLang.t("لغو دانلود", "Cancel download"), false) { cancel = true }.apply { visibility = View.GONE }
         view.addView(cancelBtn, lp(4))
+        view.addView(button(AppLang.t("🧪 آزمایش مدل فعال", "🧪 Test the active model"), false) { testActive() }, lp(4))
+        view.addView(button(AppLang.t("🔍 عیب‌یابی موتور گفتار", "🔍 Diagnose the speech engine"), false) { showDiagnostics() }, lp(4))
         refresh()
     }
 
@@ -100,19 +103,20 @@ class DubSepPanel(
         val have = DubSepModels.installed(act)
         val sel = DubSepModels.selected(act)
         val engineOk = SpeechDenoiserFactory.available()
-        // علت واقعی (مثلاً UnsatisfiedLinkError برای معماری گوشی یا ClassNotFound) تا عیب‌یابی ممکن باشد
-        val why = SpeechDenoiserFactory.unavailableReason()?.let { "\n[$it]" } ?: ""
+        // علت به زبان ساده (جزئیات فنی در «عیب‌یابی موتور گفتار»)
+        val why = SpeechDenoiserFactory.unavailableReason() ?: ""
         status.text = when {
             !engineOk -> AppLang.t(
-                "⚠ بخش جداسازی گفتار (OfflineSpeechDenoiser از موتور sherpa-onnx) در این بیلد برنامه نیست یا روی این گوشی بار نشد. موتور گفتار خودش ممکن است همراه برنامه باشد (مثلاً Piper کار می‌کند)، ولی تا بیلدی که این بخش را دارد نصب نشود، مدل‌های جداسازی اجرا نمی‌شوند. مدل را می‌توانید همین حالا نصب کنید.$why",
-                "⚠ The speech-separation part (OfflineSpeechDenoiser of the sherpa-onnx engine) isn't in this build or failed to load on this phone. The speech engine itself may be bundled (e.g. Piper works), but separation models won't run until a build that includes this part is installed. You can install a model now.$why"
+                "⚠ بخش جداسازی گفتار روی این نصب کار نمی‌کند: ",
+                "⚠ Speech separation can't run on this install: "
+            ) + why + "\n" + AppLang.t(
+                "تشخیص گفتار و صدای گوشی ممکن است جداگانه کار کنند. مدل را می‌توانید همین حالا نصب کنید؛ برای دیدن دلیل دقیق «عیب‌یابی موتور گفتار» را بزنید.",
+                "Recognition and the phone voice may still work separately. You can install a model now; tap “Diagnose the speech engine” for the exact reason."
             )
             !SpeechDenoiserFactory.dpdfnetSupported() -> AppLang.t(
-                "⚠ نسخهٔ sherpa-onnx همراه این بیلد مدل‌های DPDFNet را پشتیبانی نمی‌کند؛ فقط مدل GTCRN (سبک) کار می‌کند. برای DPDFNet بیلد را با نسخهٔ جدیدتر (مسیر سبک ۲٫۰٫۳) بسازید." +
-                    (if (sel != null) "\n" + "مدل فعال: " + sel.title else ""),
-                "⚠ The sherpa-onnx version bundled in this build doesn't support DPDFNet models; only the light GTCRN model works. Build with a newer version (the light 2.0.3 path) for DPDFNet." +
-                    (if (sel != null) "\nActive model: " + sel.title else "")
-            )
+                "⚠ نسخهٔ sherpa-onnx همراه این بیلد مدل‌های DPDFNet را پشتیبانی نمی‌کند؛ فقط مدل GTCRN (سبک) کار می‌کند. برای DPDFNet نسخهٔ جدیدتر برنامه را نصب کنید.",
+                "⚠ The sherpa-onnx version bundled in this build doesn't support DPDFNet models; only the light GTCRN model works. Install a newer app version for DPDFNet."
+            ) + (if (sel != null) "\n" + AppLang.t("مدل فعال: ", "Active model: ") + sel.title else "")
             sel == null -> AppLang.t("هنوز مدلی نصب نیست.", "No model is installed yet.")
             else -> AppLang.t("مدل فعال: ", "Active model: ") + sel.title
         }
@@ -240,6 +244,42 @@ class DubSepPanel(
                 status.text = err ?: AppLang.t("مدل وارد شد.", "The model was imported.")
             }
         }
+    }
+
+    /** مدل فعال را بار می‌کند و روی یک ثانیه صدای آزمایشی اجرا می‌کند. */
+    private fun testActive() {
+        if (busy) return
+        val sel = DubSepModels.selected(act)
+        if (sel == null) {
+            status.text = AppLang.t("ابتدا یک مدل نصب کنید.", "Install a model first.")
+            return
+        }
+        busy = true
+        status.text = AppLang.t("در حال آزمایش مدل…", "Testing the model…")
+        thread(isDaemon = true) {
+            val r = SpeechDenoiserFactory.selfTest(sel.file, sel.kind, 2)
+            act.runOnUiThread {
+                busy = false
+                status.text = (if (r.ok) "✅ " else "❌ ") + sel.title + "\n" + r.message
+            }
+        }
+    }
+
+    /** گزارش بخش‌به‌بخش: معماری گوشی، پل‌ها، کلاس‌های sherpa، کتابخانهٔ بومی، DPDFNet، مدل‌های نصب‌شده. */
+    private fun showDiagnostics() {
+        val text = SherpaDiagnostics.report(act)
+        AlertDialog.Builder(act)
+            .setTitle(AppLang.t("عیب‌یابی موتور گفتار", "Speech engine diagnostics"))
+            .setMessage(text)
+            .setPositiveButton(AppLang.t("باشه", "OK"), null)
+            .setNeutralButton(AppLang.t("کپی گزارش", "Copy report")) { _, _ ->
+                try {
+                    val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("speech-engine-report", text))
+                } catch (_: Throwable) {
+                }
+            }
+            .showStyled()
     }
 
     private fun showHelp() {
