@@ -588,11 +588,15 @@ class SatelliteTvActivity : AppCompatActivity() {
         val app = applicationContext
         Thread {
             val r = try {
-                SatHealth.check(app, items, false, { healthCancel || isFinishing }) { d, t ->
-                    runOnUiThread {
-                        if (!isFinishing) statusText.text = AppLang.t("در حال بررسی لینک‌ها… ${n(d)} از ${n(t)}", "Checking links… ${n(d)} of ${n(t)}")
+                SatHealth.check(
+                    app, items, false,
+                    cancelled = { healthCancel || isFinishing },
+                    onProgress = { d, t ->
+                        runOnUiThread {
+                            if (!isFinishing) statusText.text = AppLang.t("در حال بررسی لینک‌ها… ${n(d)} از ${n(t)}", "Checking links… ${n(d)} of ${n(t)}")
+                        }
                     }
-                }
+                )
             } catch (_: Throwable) { null }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
