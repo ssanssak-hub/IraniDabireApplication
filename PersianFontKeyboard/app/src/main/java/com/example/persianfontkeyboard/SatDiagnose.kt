@@ -143,6 +143,10 @@ object SatDiagnose {
 
         val isHls = MovieFormat.isHls(url) || first.text.trimStart('\uFEFF', ' ', '\n', '\r').startsWith("#EXTM3U")
         var mediaUrl: String? = null
+        // DASH (.mpd): علاوه بر خود مانیفست، ساعت گوشی، UTCTiming و اولین قطعه هم آزموده می‌شود
+        if (!isHls && first.text.contains("<MPD")) {
+            SatDashProbe.run(first.text, first.finalUrl, headers) { lvl, title, detail -> emit(lvl, title, detail) }
+        }
         if (!isHls) {
             emit(SatDiagLevel.INFO, AppLang.t("این لینک HLS نیست", "This link isn't HLS"),
                 AppLang.t("پخش عادی ممکن است کار کند، ولی ترجمه/دوبلهٔ لبهٔ زنده فقط روی کانال‌های HLS کار می‌کند.", "Normal playback may work, but live-edge translation/dubbing only works on HLS channels."))
