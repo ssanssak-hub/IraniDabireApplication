@@ -99,10 +99,19 @@ class DubSepPanel(
         list.removeAllViews()
         val have = DubSepModels.installed(act)
         val sel = DubSepModels.selected(act)
+        val engineOk = SpeechDenoiserFactory.available()
+        // علت واقعی (مثلاً UnsatisfiedLinkError برای معماری گوشی یا ClassNotFound) تا عیب‌یابی ممکن باشد
+        val why = SpeechDenoiserFactory.unavailableReason()?.let { "\n[$it]" } ?: ""
         status.text = when {
-            !SpeechDenoiserFactory.available() -> AppLang.t(
-                "⚠ بخش جداسازی گفتار (OfflineSpeechDenoiser از موتور sherpa-onnx) در این بیلد برنامه نیست. موتور گفتار خودش ممکن است همراه برنامه باشد (مثلاً Piper کار می‌کند)، ولی تا بیلدی که این بخش را دارد نصب نشود، مدل‌های جداسازی اجرا نمی‌شوند. مدل را می‌توانید همین حالا نصب کنید.",
-                "⚠ The speech-separation part (OfflineSpeechDenoiser of the sherpa-onnx engine) isn't in this build. The speech engine itself may be bundled (e.g. Piper works), but separation models won't run until a build that includes this part is installed. You can install a model now."
+            !engineOk -> AppLang.t(
+                "⚠ بخش جداسازی گفتار (OfflineSpeechDenoiser از موتور sherpa-onnx) در این بیلد برنامه نیست یا روی این گوشی بار نشد. موتور گفتار خودش ممکن است همراه برنامه باشد (مثلاً Piper کار می‌کند)، ولی تا بیلدی که این بخش را دارد نصب نشود، مدل‌های جداسازی اجرا نمی‌شوند. مدل را می‌توانید همین حالا نصب کنید.$why",
+                "⚠ The speech-separation part (OfflineSpeechDenoiser of the sherpa-onnx engine) isn't in this build or failed to load on this phone. The speech engine itself may be bundled (e.g. Piper works), but separation models won't run until a build that includes this part is installed. You can install a model now.$why"
+            )
+            !SpeechDenoiserFactory.dpdfnetSupported() -> AppLang.t(
+                "⚠ نسخهٔ sherpa-onnx همراه این بیلد مدل‌های DPDFNet را پشتیبانی نمی‌کند؛ فقط مدل GTCRN (سبک) کار می‌کند. برای DPDFNet بیلد را با نسخهٔ جدیدتر (مسیر سبک ۲٫۰٫۳) بسازید." +
+                    (if (sel != null) "\n" + "مدل فعال: " + sel.title else ""),
+                "⚠ The sherpa-onnx version bundled in this build doesn't support DPDFNet models; only the light GTCRN model works. Build with a newer version (the light 2.0.3 path) for DPDFNet." +
+                    (if (sel != null) "\nActive model: " + sel.title else "")
             )
             sel == null -> AppLang.t("هنوز مدلی نصب نیست.", "No model is installed yet.")
             else -> AppLang.t("مدل فعال: ", "Active model: ") + sel.title
