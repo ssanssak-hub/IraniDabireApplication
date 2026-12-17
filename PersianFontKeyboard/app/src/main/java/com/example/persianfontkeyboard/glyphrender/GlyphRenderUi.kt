@@ -278,7 +278,7 @@ object GlyphRenderUi {
                 if (from >= 0) legend.setSpan(android.text.style.ForegroundColorSpan(c), from, from + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             val ovBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            ovBox.addView(small(act, AppLang.t("🔀 همپوشانی (هر شکل به یک کادر کشیده شده)", "🔀 Overlay (each shape fitted to one frame)")))
+            ovBox.addView(small(act, AppLang.t("🔀 همپوشانی (هر شکل با نسبت واقعی خودش)", "🔀 Overlay (each shape keeps its own proportions)")))
             ovBox.addView(ov, LinearLayout.LayoutParams(-1, dp(act, 84)))
             ovBox.addView(TextView(act).apply { text = legend; textSize = 11.5f })
             col.addView(ovBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(act, 6) })
@@ -297,22 +297,23 @@ object GlyphRenderUi {
                 setOnClickListener { GlyphPractice.showAgainstHandwriting(act, r.text, hand) }
             })
         }
-        val sb = StringBuilder()
-        sb.append(AppLang.t("شباهت اسکن با رندر خودکار: ", "Scan vs auto render: ")).append(pct(r.scanVsAuto))
+        // درصد حفظ می‌شود و کنارش برچسب اطمینان (قوی / متوسط / ضعیف) می‌آید
+        val sb = android.text.SpannableStringBuilder()
+        sb.append(AppLang.t("شباهت اسکن با رندر خودکار: ", "Scan vs auto render: ")).append(pct(r.scanVsAuto)).append(Confidence.span(act, r.scanVsAuto))
         if (hand != null) {
-            sb.append('\n').append(AppLang.t("شباهت اسکن با دست‌خط من: ", "Scan vs my handwriting: ")).append(pct(r.scanVsHand))
-            sb.append('\n').append(AppLang.t("شباهت رندر خودکار با دست‌خط من: ", "Auto render vs my handwriting: ")).append(pct(r.autoVsHand))
+            sb.append('\n').append(AppLang.t("شباهت اسکن با دست‌خط من: ", "Scan vs my handwriting: ")).append(pct(r.scanVsHand)).append(Confidence.span(act, r.scanVsHand))
+            sb.append('\n').append(AppLang.t("شباهت رندر خودکار با دست‌خط من: ", "Auto render vs my handwriting: ")).append(pct(r.autoVsHand)).append(Confidence.span(act, r.autoVsHand))
         } else {
             sb.append('\n').append(AppLang.t("برای این واژه دست‌خطی ثبت نکرده‌اید؛ مقایسه با دست‌خط ندارد.", "You haven't saved handwriting for this word; no handwriting comparison."))
         }
-        col.addView(small(act, sb.toString(), secondary = false).apply { setPadding(0, dp(act, 6), 0, 0) })
+        col.addView(small(act, sb, secondary = false).apply { setPadding(0, dp(act, 6), 0, 0) })
         if (r.letters.isNotEmpty()) {
             val flow = WrapLayout(act).apply { hSpacing = dp(act, 6); vSpacing = dp(act, 4) }
             for (l in r.letters) {
                 flow.addView(TextView(act).apply {
-                    text = "${l.text} ${pct(l.score)}"
+                    // حرف با فونت پیش‌فرض اپلیکیشن، درصد با فونت عادی (تا رقم‌ها خراب نشوند)
+                    text = android.text.SpannableStringBuilder(RenderFont.style(act, l.text)).append(" ${pct(l.score)}").append(Confidence.span(act, l.score))
                     textSize = 12.5f
-                    typeface = input.script.typeface(act, input.typeface)
                     setTextColor(if (l.score < cal.scanWeak) 0xFFE53935.toInt() else ThemeManager.themeColor(act, R.attr.appText))
                     background = bg(act, 8)
                     setPadding(dp(act, 8), dp(act, 2), dp(act, 8), dp(act, 2))
@@ -328,16 +329,23 @@ object GlyphRenderUi {
             for (l in withSug) {
                 val rowFlow = WrapLayout(act).apply { hSpacing = dp(act, 6); vSpacing = dp(act, 4) }
                 rowFlow.addView(TextView(act).apply {
-                    text = AppLang.t("حرف ${l.index + 1} «${l.text}» ${pct(l.score)} ←", "Letter ${l.index + 1} “${l.text}” ${pct(l.score)} →")
+                    // متنِ داخل «» با فونت پیش‌فرض اپلیکیشن
+                    text = android.text.SpannableStringBuilder()
+                        .append(AppLang.t("حرف ${l.index + 1} «", "Letter ${l.index + 1} “"))
+                        .append(RenderFont.style(act, l.text))
+                        .append(AppLang.t("» ${pct(l.score)}", "” ${pct(l.score)}")).append(Confidence.span(act, l.score)).append(AppLang.t(" ←", " →"))
                     textSize = 12.5f
                     setTextColor(ThemeManager.themeColor(act, R.attr.appText))
                 })
                 for (sg in l.suggestions) {
                     val lat = latinOf(sg.text, input.script)
                     rowFlow.addView(android.widget.Button(act).apply {
-                        text = "${sg.text}${if (lat.isNotBlank() && lat != sg.text) " ($lat)" else ""} ${pct(sg.score)}"
+                        text = android.text.SpannableStringBuilder(RenderFont.style(act, sg.text))
+                            .append(if (lat.isNotBlank() && lat != sg.text) " (" else "")
+                            .append(if (lat.isNotBlank() && lat != sg.text) RenderFont.style(act, lat) else "")
+                            .append(if (lat.isNotBlank() && lat != sg.text) ")" else "")
+                            .append(" ${pct(sg.score)}")
                         isAllCaps = false; textSize = 12.5f
-                        typeface = input.script.typeface(act, input.typeface)
                         minWidth = 0; minimumWidth = 0
                         setOnClickListener {
                             if (onReplace != null) onReplace(l.index, sg.text)

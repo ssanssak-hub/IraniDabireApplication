@@ -42,6 +42,7 @@ object ScanPrefs {
     private const val PREFS = "dictionary_prefs"
     private const val K_USE_APP_FONT = "scan_use_app_font"
     private const val K_AR_TARGET = "scan_ar_target"
+    private const val K_ENHANCE = "scan_enhance_photo"
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -57,6 +58,13 @@ object ScanPrefs {
 
     fun setUseAppFont(c: Context, on: Boolean) {
         p(c).edit().putBoolean(K_USE_APP_FONT, on).apply()
+    }
+
+    /** «بهبود عکس» پیش از خواندن نشانه‌ها (روشنایی یکنواخت، کنتراست، صاف‌کردن کجی). */
+    fun enhancePhoto(c: Context): Boolean = p(c).getBoolean(K_ENHANCE, false)
+
+    fun setEnhancePhoto(c: Context, on: Boolean) {
+        p(c).edit().putBoolean(K_ENHANCE, on).apply()
     }
 
     fun arTarget(c: Context): String? = p(c).getString(K_AR_TARGET, null)

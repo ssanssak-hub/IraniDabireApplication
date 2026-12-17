@@ -54,7 +54,13 @@ object InscriptionReader {
 
     /** null = عکس خوانده نشد. روی نخ پس‌زمینه صدا بزنید. */
     fun read(ctx: Context, uri: Uri, typeface: Typeface, script: AncientScript, topK: Int = 8): Result? {
-        val photo = decode(ctx, uri) ?: return null
+        val decoded = decode(ctx, uri) ?: return null
+        // «بهبود عکس» (اختیاری): روشنایی یکنواخت، کنتراست و صاف‌کردن کجی پیش از خواندن
+        val photo = if (com.example.persianfontkeyboard.dictionary.ScanPrefs.enhancePhoto(ctx)) {
+            try {
+                com.example.persianfontkeyboard.glyphrender.ImageEnhance.enhance(decoded).also { if (it !== decoded) decoded.recycle() }
+            } catch (_: Throwable) { decoded }
+        } else decoded
         val res = analyze(ctx, photo, typeface, script, topK, makePreview = true)
         if (res.preview !== photo) photo.recycle()
         return res
@@ -114,6 +120,96 @@ object InscriptionReader {
         return Result(preview, items, w, h)
     }
 
+    // ───────────────────────── پیشنهاد تقسیم نشانه (فقط دبیره‌های منفصل) ─────────────────────────
+
+    /** یک پیشنهاد برای تقسیم یک نشانهٔ پهن به دو حرف؛ [gain] = میانگین امتیاز دو نیمه منهای امتیاز نشانهٔ کامل. */
+    class SplitOption(val left: Item, val right: Item, val avg: Float, val gain: Float)
+
+    private fun candidatesFor(
+        feat: Feat, index: List<Pair<AlphaEntry, Feat>>, learned: Map<String, List<GlyphLearning.Sample>>, topK: Int
+    ): List<Cand> = index.map { (e, f) ->
+        var sc = similarity(feat, f)
+        val ls = learned[e.text]
+        if (ls != null) for (smp in ls) {
+            val s2 = similarityRaw(feat.grid, feat.aspect, smp.grid, smp.aspect) + GlyphLearning.bonus(smp.count)
+            if (s2 > sc) sc = s2
+        }
+        Cand(e, sc.coerceIn(0f, 1f))
+    }.sortedByDescending { it.score }.take(topK)
+
+    /**
+     * اگر نشانه شاید دو حرفِ چسبیده باشد، برش‌های ممکن (روی «گلوگاه» ستون جوهر) و امتیاز هر دو نیمه را می‌دهد.
+     * فقط پیشنهاد است و هیچ‌چیز خودکار تقسیم نمی‌شود. برای دبیره‌های متصل (مثل پهلوی کتابی) همیشه خالی برمی‌گردد
+     * تا اتصال حرف‌ها خراب نشود ([com.example.persianfontkeyboard.glyphrender.ScriptJoining]).
+     */
+    fun splitOptions(ctx: Context, item: Item, tf: Typeface, script: AncientScript, topK: Int = 6): List<SplitOption> {
+        if (com.example.persianfontkeyboard.glyphrender.ScriptJoining.isJoined(script)) return emptyList()
+        val bmp = item.crop
+        val w = bmp.width
+        val h = bmp.height
+        if (w < 10 || h < 8 || w.toFloat() / h < 1.1f) return emptyList()
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val mask = BooleanArray(w * h) { Color.red(px[it]) < 128 }
+        val col = IntArray(w)
+        for (y in 0 until h) for (x in 0 until w) if (mask[y * w + x]) col[x]++
+        val maxCol = col.maxOrNull() ?: 0
+        if (maxCol <= 0) return emptyList()
+
+        val lo = (w * 0.25f).toInt().coerceAtLeast(1)
+        val hi = (w * 0.75f).toInt().coerceAtMost(w - 2)
+        val thr = max(1, (maxCol * 0.30f).toInt())
+        val valleys = ArrayList<Int>()
+        var x = lo
+        while (x <= hi) {
+            if (col[x] <= thr) {
+                var best = x
+                while (x <= hi && col[x] <= thr) { if (col[x] < col[best]) best = x; x++ }
+                valleys.add(best)
+            } else x++
+        }
+        val cuts = ArrayList<Int>()
+        for (c in valleys.sortedBy { col[it] }) if (cuts.none { abs(it - c) < w * 0.15f }) cuts.add(c)
+
+        val index = indexFor(script, tf)
+        val learned = GlyphLearning.samplesFor(ctx, script)
+        val base = item.cands.firstOrNull()?.score ?: 0f
+
+        fun half(x0: Int, x1: Int, gap: Boolean): Item? {
+            var xx0 = x1; var xx1 = x0 - 1; var yy0 = h; var yy1 = -1; var n = 0
+            for (y in 0 until h) for (xi in x0 until x1) if (mask[y * w + xi]) {
+                n++
+                if (xi < xx0) xx0 = xi; if (xi > xx1) xx1 = xi
+                if (y < yy0) yy0 = y; if (y > yy1) yy1 = y
+            }
+            if (n < 12 || xx1 < xx0 || yy1 < yy0) return null
+            val bw = xx1 - xx0 + 1
+            val bh = yy1 - yy0 + 1
+            val sub = BooleanArray(bw * bh)
+            for (y in 0 until bh) for (xi in 0 until bw) sub[y * bw + xi] = mask[(yy0 + y) * w + (xx0 + xi)]
+            val feat = featOf(sub, bw, bh) ?: return null
+            val cands = candidatesFor(feat, index, learned, topK)
+            if (cands.isEmpty()) return null
+            return Item(
+                maskBitmap(sub, bw, bh), item.line, gap, cands,
+                Rect(item.box.left + xx0, item.box.top + yy0, item.box.left + xx1 + 1, item.box.top + yy1 + 1),
+                feat.grid, feat.aspect
+            )
+        }
+
+        val out = ArrayList<SplitOption>()
+        for (c in cuts.take(2)) {
+            val l = half(0, c, item.gapBefore) ?: continue
+            val r = half(c + 1, w, false) ?: continue
+            val ls = l.cands[0].score
+            val rs = r.cands[0].score
+            val avg = (ls + rs) / 2f
+            if (min(ls, rs) < 0.35f || avg - base < 0.04f) continue
+            out.add(SplitOption(l, r, avg, avg - base))
+        }
+        return out.sortedByDescending { it.gain }
+    }
+
     // ───────────────────────── خواندن و دودویی‌سازی ─────────────────────────
 
     private fun decode(ctx: Context, uri: Uri): Bitmap? = try {
@@ -156,68 +252,21 @@ object InscriptionReader {
         return Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)
     }
 
-    /** آستانهٔ محلی (میانگین پنجره) تا نور ناهمگون سنگ خراب نکند؛ قطبیت (تیره/روشن) خودکار. */
+    /**
+     * جداسازی جوهر: آستانهٔ محلی با پنجرهٔ بزرگ + آستانهٔ سراسری ([InscriptionReader] پیشین با پنجرهٔ کوچک فقط
+     * لبهٔ حرف‌های ضخیم را برمی‌داشت و شکل توخالی می‌شد)؛ قطبیت (تیره/روشن) خودکار.
+     */
     private fun binarize(bmp: Bitmap, w: Int, h: Int): BooleanArray {
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         val gray = IntArray(w * h)
-        val hist = IntArray(256)
         for (i in px.indices) {
             val c = px[i]
-            val g = (Color.red(c) * 30 + Color.green(c) * 59 + Color.blue(c) * 11) / 100
-            gray[i] = g
-            hist[g]++
+            gray[i] = (Color.red(c) * 30 + Color.green(c) * 59 + Color.blue(c) * 11) / 100
         }
-        // Otsu برای تشخیص قطبیت
-        val total = w * h
-        var sumAll = 0L
-        for (t in 0..255) sumAll += t.toLong() * hist[t]
-        var wB = 0
-        var sumB = 0L
-        var best = 0.0
-        var thr = 128
-        for (t in 0..255) {
-            wB += hist[t]
-            if (wB == 0) continue
-            val wF = total - wB
-            if (wF == 0) break
-            sumB += t.toLong() * hist[t]
-            val mB = sumB.toDouble() / wB
-            val mF = (sumAll - sumB).toDouble() / wF
-            val v = wB.toDouble() * wF * (mB - mF) * (mB - mF)
-            if (v > best) { best = v; thr = t }
-        }
-        var darkCount = 0
-        for (t in 0..thr) darkCount += hist[t]
-        val inkIsDark = darkCount <= total - darkCount
-
-        // تصویر انتگرالی برای میانگین محلی
-        val iw = w + 1
-        val integral = LongArray(iw * (h + 1))
-        for (y in 0 until h) {
-            var rowSum = 0L
-            for (x in 0 until w) {
-                rowSum += gray[y * w + x]
-                integral[(y + 1) * iw + (x + 1)] = integral[y * iw + (x + 1)] + rowSum
-            }
-        }
-        val win = (min(w, h) / 12).coerceIn(15, 101) / 2
-        val ink = BooleanArray(w * h)
-        for (y in 0 until h) {
-            val y0 = max(0, y - win)
-            val y1 = min(h - 1, y + win)
-            for (x in 0 until w) {
-                val x0 = max(0, x - win)
-                val x1 = min(w - 1, x + win)
-                val area = (x1 - x0 + 1) * (y1 - y0 + 1)
-                val sum = integral[(y1 + 1) * iw + (x1 + 1)] - integral[y0 * iw + (x1 + 1)] -
-                    integral[(y1 + 1) * iw + x0] + integral[y0 * iw + x0]
-                val mean = (sum / area).toInt()
-                val g = gray[y * w + x]
-                ink[y * w + x] = if (inkIsDark) g < mean - 12 else g > mean + 12
-            }
-        }
-        return ink
+        return com.example.persianfontkeyboard.glyphrender.InkExtract.closeSpecks(
+            com.example.persianfontkeyboard.glyphrender.InkExtract.mask(gray, w, h), w, h
+        )
     }
 
     // ───────────────────────── شکستن به سطر و نشانه ─────────────────────────

@@ -154,6 +154,16 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         content.addView(scriptBtn, lp(8))
         content.addView(buildSourceButton { onSourceChanged() }, lp(4))
         content.addView(buildFontToggle { if (result != null || textRead != null) render() }, lp(2))
+        content.addView(android.widget.CheckBox(this).apply {
+            text = AppLang.t("🪄 بهبود عکس پیش از خواندن (روشنایی یکنواخت، کنتراست، صاف‌کردن کجی)", "🪄 Enhance the photo before reading (even light, contrast, straighten)")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = ScanPrefs.enhancePhoto(this@InscriptionSearchActivity)
+            setOnCheckedChangeListener { _, on ->
+                ScanPrefs.setEnhancePhoto(this@InscriptionSearchActivity, on)
+                lastUri?.let { analyze(it) }
+            }
+        }, lp(2))
         val pickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         pickRow.addView(button(AppLang.t("🖼 انتخاب عکس", "🖼 Choose photo")) { pickImage.launch("image/*") }, lp(0, 1f))
         pickRow.addView(button(AppLang.t("📷 گرفتن عکس", "📷 Take photo")) { captureClicked() }, lp(0, 1f))
@@ -213,7 +223,10 @@ class InscriptionSearchActivity : ScanBaseActivity() {
 
     // ───────────────────────── تحلیل عکس ─────────────────────────
 
+    private var lastUri: Uri? = null
+
     private fun analyze(uri: Uri) {
+        lastUri = uri
         if (gscript != null) { analyzeText(uri); return }
         textRead = null
         out.removeAllViews()
@@ -452,7 +465,8 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 offlineHits = hits.size
                 for ((hi, h) in hits.withIndex()) {
                     val w = h.word
-                    val t = AppLang.t("${w.term}   ${w.farsi}   (${h.percent}٪ شباهت)   · آفلاین", "${w.term}   ${w.farsi}   (${h.percent}% similarity)   · offline")
+                    val cf = com.example.persianfontkeyboard.glyphrender.Confidence.name(this, h.percent / 100f)
+                    val t = AppLang.t("${w.term}   ${w.farsi}   (${h.percent}٪ شباهت · $cf)   · آفلاین", "${w.term}   ${w.farsi}   (${h.percent}% similarity · $cf)   · offline")
                     holder.addView(button(t, filled = false) {
                         confirmAll()
                         TranslationMemory.remember(
@@ -473,13 +487,42 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                     askAi(holder, g, text)
                 }, lp(4))
             }
+            var emptyNote: View? = null
+            // تطبیق شکلی با فرهنگ آفلاین وقتی تطبیق متنی کم‌نتیجه است
+            if (src.offline && offlineHits < 3) {
+                val shapeLetters = g.map { i -> ScanLetter(textOf(listOf(i)), r.items[i].crop, r.items[i].box) }
+                val skip = HashSet<String>()
+                if (src.offline) InscriptionSearch.rank(words, slots).forEach { skip.add(it.word.id) }
+                lifecycleScope.launch {
+                    val mr = runSafely {
+                        com.example.persianfontkeyboard.glyphrender.ShapeDictMatch.match(applicationContext, RenderScript.of(script), words, shapeLetters, skip)
+                    }.getOrNull()
+                    val sh = mr?.hits.orEmpty()
+                    if (sh.isNotEmpty()) {
+                        emptyNote?.let { holder.removeView(it) }
+                        for (h in sh) {
+                            val w = h.word
+                            val pc = (h.score * 100).toInt().coerceIn(1, 99)
+                            val conf = com.example.persianfontkeyboard.glyphrender.Confidence.name(this@InscriptionSearchActivity, h.score)
+                            val mem = if (h.remembered) AppLang.t(" ★ از انتخاب پیشین شما", " ★ from your earlier choice") else ""
+                            holder.addView(button(AppLang.t("${w.term}   ${w.farsi}   (${pc}٪ شباهت شکل · $conf)$mem   · آفلاین", "${w.term}   ${w.farsi}   (${pc}% shape similarity · $conf)$mem   · offline"), filled = false) {
+                                confirmAll()
+                                // یادگیری: شکل این اسکن ← این واژه (دفعهٔ بعد بالاتر می‌آید)
+                                mr?.query?.let { q ->
+                                    com.example.persianfontkeyboard.glyphrender.ShapeWordMemory.learn(applicationContext, RenderScript.of(script).id, q, w.id, w.term)
+                                }
+                                startActivity(Intent(this@InscriptionSearchActivity, WordDetailActivity::class.java).putExtra(WordDetailActivity.EXTRA_WORD_ID, w.id))
+                            }, lp(4))
+                        }
+                    }
+                }
+            }
             if (offlineHits == 0) {
-                holder.addView(
-                    label(
+                emptyNote = label(
                         if (src.offline) AppLang.t("در فرهنگ‌های آفلاین شما چیزی شبیه این نیست.", "There is nothing like this in your offline dictionaries.") else AppLang.t("برای این واژه در منبع انتخاب‌شده نتیجه‌ای هنوز نیست.", "There's no result yet for this word in the chosen source."),
                         12f, secondary = true
-                    ), lp(4)
-                )
+                    )
+                holder.addView(emptyNote, lp(4))
                 holder.addView(button(AppLang.t("➕ افزودن این واژه به فرهنگ", "➕ Add this word to the dictionary"), filled = false) {
                     confirmAll()
                     startActivity(
@@ -793,13 +836,71 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                 setTextColor(color(com.example.persianfontkeyboard.R.attr.appText))
                 applyScanFont(this, best.entry.display, script)
             }, LinearLayout.LayoutParams(-2, -2))
+            val cf = com.example.persianfontkeyboard.glyphrender.Confidence.name(this, best.score)
             c.addView(
-                label(AppLang.t("${best.entry.latin} · ${(best.score * 100).toInt()}٪", "${best.entry.latin} · ${(best.score * 100).toInt()}%"), 9.5f, secondary = true, center = true),
+                label(AppLang.t("${best.entry.latin} · ${(best.score * 100).toInt()}٪ · $cf", "${best.entry.latin} · ${(best.score * 100).toInt()}% · $cf"), 9.5f, secondary = true, center = true),
                 LinearLayout.LayoutParams(-2, -2)
             )
+            // پیشنهاد تقسیم: فقط برای دبیره‌های منفصل، نشانهٔ پهن و کم‌اطمینان (دبیره‌های متصل هرگز برش نمی‌خورند)
+            if (!com.example.persianfontkeyboard.glyphrender.ScriptJoining.isJoined(script) && best.score < 0.6f && item.aspect > 1.15f) {
+                c.addView(TextView(this).apply {
+                    text = AppLang.t("✂ چند حرف؟", "✂ Several letters?")
+                    textSize = 9.5f
+                    gravity = Gravity.CENTER
+                    setTextColor(color(com.example.persianfontkeyboard.R.attr.appAccent))
+                    setOnClickListener { showSplit(i) }
+                }, LinearLayout.LayoutParams(-2, -2))
+            }
         }
         c.setOnClickListener { showAlternatives(i) }
         return c
+    }
+
+    /** پیشنهاد تقسیم یک نشانه به دو حرف؛ فقط با تأیید کاربر و فقط برای دبیره‌های منفصل. */
+    private fun showSplit(i: Int) {
+        val r = result ?: return
+        val item = r.items.getOrNull(i) ?: return
+        val opts = InscriptionReader.splitOptions(applicationContext, item, tf, script)
+        if (opts.isEmpty()) {
+            toast(AppLang.t("پیشنهاد تقسیمی نبود؛ شاید این نشانه یک حرف است.", "No split was suggested; this may be a single letter."))
+            return
+        }
+        val base = item.cands.firstOrNull()?.score ?: 0f
+        val adapter = object : ArrayAdapter<InscriptionReader.SplitOption>(this, android.R.layout.simple_list_item_1, opts) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val o = getItem(position)!!
+                return TextView(parent.context).apply {
+                    textSize = 18f
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    textDirection = View.TEXT_DIRECTION_LTR
+                    val txt = "${o.left.cands[0].entry.display} + ${o.right.cands[0].entry.display}\n" +
+                        AppLang.t("میانگین ${(o.avg * 100).toInt()}٪ ← نشانهٔ کامل ${(base * 100).toInt()}٪", "average ${(o.avg * 100).toInt()}% ← whole sign ${(base * 100).toInt()}%")
+                    applyScanFont(this, txt, script)
+                }
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("تقسیم نشانه به دو حرف؟", "Split this sign into two letters?"))
+            .setAdapter(adapter) { _, which -> applySplit(i, opts[which]) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun applySplit(i: Int, opt: InscriptionReader.SplitOption) {
+        val r = result ?: return
+        val items = r.items.toMutableList()
+        items[i] = opt.left
+        items.add(i + 1, opt.right)
+        val newSel = IntArray(items.size)
+        for (k in sel.indices) { if (k < i) newSel[k] = sel[k] else if (k > i) newSel[k + 1] = sel[k] }
+        val shifted = removed.map { if (it > i) it + 1 else it }
+        removed.clear(); removed.addAll(shifted)
+        result = InscriptionReader.Result(r.preview, items, r.width, r.height)
+        sel = newSel
+        confirmedSig = ""
+        outcome = null; outcomeKey = ""
+        SmartTranslateEngine.invalidate()
+        render()
     }
 
     private fun showAlternatives(i: Int) {
@@ -820,7 +921,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
                     applyScanFont(this, c.entry.display, script)
                 }, LinearLayout.LayoutParams(dp(56), -2))
                 row.addView(TextView(parent.context).apply {
-                    text = AppLang.t("${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}٪)", "${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}%)") +
+                    text = AppLang.t("${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}٪ · ${com.example.persianfontkeyboard.glyphrender.Confidence.name(this@InscriptionSearchActivity, c.score)})", "${c.entry.latin} / ${c.entry.persian}   (${(c.score * 100).toInt()}% · ${com.example.persianfontkeyboard.glyphrender.Confidence.name(this@InscriptionSearchActivity, c.score)})") +
                         (if (c.entry.note == CUSTOM_NOTE) "  ✎" else "") +
                         if (position == sel[i]) "  ✓" else ""
                     textSize = 14f

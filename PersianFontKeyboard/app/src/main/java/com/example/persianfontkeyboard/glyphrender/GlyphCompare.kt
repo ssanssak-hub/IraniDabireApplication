@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -184,7 +185,7 @@ object GlyphCompare {
             val g = (Color.red(c) * 30 + Color.green(c) * 59 + Color.blue(c) * 11) / 100
             (g * a + 255 * (255 - a)) / 255
         }
-        val mask = MaskOps.binarize(gray)
+        val mask = InkExtract.closeSpecks(InkExtract.mask(gray, w, h), w, h)
         val box = MaskOps.inkBox(mask, w, h) ?: return null
         return MaskOps.fit(mask, w, box, bw, bh)
     }
@@ -247,6 +248,41 @@ object GlyphCompare {
         return out
     }
 
+    // ───────────────────────── چرخش‌های کوچک ─────────────────────────
+
+    private val WORD_ANGLES = floatArrayOf(0f, -6f, 6f, -12f, 12f)
+    private val LETTER_ANGLES = floatArrayOf(-8f, 8f, -15f, 15f)
+
+    class Fit(val mask: BooleanArray, val entry: Entry, val score: Float)
+
+    /** تصویر را کمی می‌چرخاند؛ گوشه‌های خالی با رنگ لبهٔ تصویر پر می‌شوند تا جوهر کاذب نسازند. */
+    private fun rotated(src: Bitmap, deg: Float): Bitmap {
+        if (deg == 0f) return src
+        return try {
+            val rot = Bitmap.createBitmap(src, 0, 0, src.width, src.height, Matrix().apply { postRotate(deg) }, true)
+            val out = Bitmap.createBitmap(rot.width, rot.height, Bitmap.Config.ARGB_8888)
+            Canvas(out).apply { drawColor(src.getPixel(0, 0)); drawBitmap(rot, 0f, 0f, null) }
+            rot.recycle()
+            out
+        } catch (_: Throwable) { src }
+    }
+
+    /** بهترین تطبیق با [ref] در میان زاویه‌های [angles]؛ بدون [ref] فقط اولین زاویه. null = ماسکی ساخته نشد. */
+    private fun bestFit(src: Bitmap, bw: Int, bh: Int, ref: Entry?, angles: FloatArray): Fit? {
+        var best: Fit? = null
+        for (a in angles) {
+            val b = rotated(src, a)
+            val m = maskOfBitmap(b, bw, bh)
+            if (b !== src) b.recycle()
+            if (m == null) continue
+            val e = entryOfMask(m, bw, bh) ?: continue
+            val sc = if (ref != null) score(e, ref) else 0f
+            if (best == null || sc > best.score) best = Fit(m, e, sc)
+            if (ref == null) break
+        }
+        return best
+    }
+
     // ───────────────────────── مقایسه ─────────────────────────
 
     /** دست‌خط شخصی کاربر برای واژه (اگر باشد و نمایش دست‌خط در برنامه خاموش نباشد). */
@@ -267,8 +303,10 @@ object GlyphCompare {
         val handE = hand?.let { s -> maskOfHandwriting(s, WW, WH)?.let { entryOfMask(it, WW, WH) } }
 
         val wordBmp = input.wordImage ?: input.letters?.let { composeWord(it, input.script.rtl) }
-        val wordMask = wordBmp?.let { maskOfBitmap(it, WW, WH) }
-        val scanE = wordMask?.let { entryOfMask(it, WW, WH) }
+        // عکس‌های دستی معمولاً کج‌اند: چند زاویهٔ کم امتحان می‌شود و بهترین می‌ماند
+        val wordFit = wordBmp?.let { bestFit(it, WW, WH, autoE, if (autoE != null) WORD_ANGLES else floatArrayOf(0f)) }
+        val wordMask = wordFit?.mask
+        val scanE = wordFit?.entry
         if (input.wordImage == null && wordBmp != null) wordBmp.recycle()
 
         val letters = ArrayList<LetterScore>()
@@ -278,9 +316,11 @@ object GlyphCompare {
             for ((i, l) in ls.withIndex()) {
                 val g = GlyphRenderEngine.renderIsolated(app, l.text, input.script, input.typeface) ?: continue
                 val ae = entryOfMask(GlyphRenderEngine.maskOfGlyph(g, LW, LH), LW, LH) ?: continue
-                val lm = maskOfBitmap(l.image, LW, LH) ?: continue
-                val se = entryOfMask(lm, LW, LH) ?: continue
-                val sc = score(se, ae)
+                var lfit = bestFit(l.image, LW, LH, ae, floatArrayOf(0f)) ?: continue
+                if (lfit.score < 0.6f) bestFit(l.image, LW, LH, ae, LETTER_ANGLES)?.let { if (it.score > lfit.score) lfit = it }
+                val lm = lfit.mask
+                val se = lfit.entry
+                val sc = lfit.score
                 val sug = if (sc < ScoreCalibration.get(app).scanSuggest && input.script.isAncient) suggest(app, input.script, se, l.text, sc) else emptyList()
                 letters.add(LetterScore(i, l.text, sc, sug))
                 letterMasks.add(maskToBitmap(lm, LW, LH))

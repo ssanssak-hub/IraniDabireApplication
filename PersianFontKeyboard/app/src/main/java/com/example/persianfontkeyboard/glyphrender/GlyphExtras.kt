@@ -175,13 +175,19 @@ class OverlayView(ctx: Context) : View(ctx) {
         canvas.drawPath(a.whole, p)
         canvas.restore()
         val bp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        // اسکن و دست‌خط با «نسبت واقعی خودشان» (بدون کشیدگی) در همان کادر می‌نشینند؛ پس اختلاف شکل راست‌گو دیده می‌شود
+        fun fitRect(bmp: Bitmap): RectF {
+            val s2 = min(bw / bmp.width, bh / bmp.height)
+            val w2 = bmp.width * s2; val h2 = bmp.height * s2
+            return RectF((width - w2) / 2f, (height - h2) / 2f, (width + w2) / 2f, (height + h2) / 2f)
+        }
         scan?.let {
             bp.colorFilter = PorterDuffColorFilter(C_SCAN, PorterDuff.Mode.SRC_IN); bp.alpha = ALPHA
-            canvas.drawBitmap(it, null, rect, bp)
+            canvas.drawBitmap(it, null, fitRect(it), bp)
         }
         hand?.let {
             bp.colorFilter = PorterDuffColorFilter(C_HAND, PorterDuff.Mode.SRC_IN); bp.alpha = ALPHA
-            canvas.drawBitmap(it, null, rect, bp)
+            canvas.drawBitmap(it, null, fitRect(it), bp)
         }
     }
 }

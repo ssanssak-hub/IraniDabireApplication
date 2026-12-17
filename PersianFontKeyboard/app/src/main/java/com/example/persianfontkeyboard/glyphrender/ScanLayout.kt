@@ -36,7 +36,7 @@ object ScanLayout {
             val c = px[it]
             ((c shr 16 and 0xFF) * 30 + (c shr 8 and 0xFF) * 59 + (c and 0xFF) * 11) / 100
         }
-        return Triple(MaskOps.adaptive(gray, w, h, 15, 0.10f), w, h)
+        return Triple(InkExtract.mask(gray, w, h), w, h)
     }
 
     /** null = چیزی شبیه متن پیدا نشد. */
