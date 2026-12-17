@@ -9,9 +9,9 @@ on:
         type: boolean
         default: false
       use_sherpa_aar:
-        description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، نسخهٔ ۲٫۰٫۳)، فایل AAR کامل sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR حجم بیشتری دارد)'
+        description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، نسخهٔ ۲٫۰٫۳)، فایل AAR کامل sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR ممکن است قدیمی‌تر باشد و مدل DPDFNet را نداشته باشد)'
         type: boolean
-        default: true
+        default: false
       sherpa_version:
         description: 'فقط با use_sherpa_aar: قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 2.0.3)؛ خالی = آخرین نسخه'
         type: string
@@ -266,8 +266,9 @@ jobs:
           echo "::error::دانلود ${TARGET} از Hugging Face ناموفق بود."
           exit 1
 
-      # بررسی اینکه AAR گرفته‌شده کلاس جداسازی گفتار (OfflineSpeechDenoiser) را دارد.
-      # فقط هشدار می‌دهد؛ اگر نداشته باشد «دوبلهٔ پیشرفته» کار نمی‌کند (راه‌حل: use_sherpa_aar را خاموش بگذارید یا sherpa_version را بالاتر ببرید)
+      # بررسی اینکه AAR گرفته‌شده کلاس جداسازی گفتار (OfflineSpeechDenoiser) و پشتیبانی DPDFNet را دارد.
+      # فقط هشدار می‌دهد؛ اگر OfflineSpeechDenoiser نداشته باشد «دوبلهٔ پیشرفته» اصلاً کار نمی‌کند، و اگر DPDFNet نداشته باشد فقط مدل GTCRN کار می‌کند
+      # (راه‌حل: use_sherpa_aar را خاموش بگذارید یا sherpa_version را بالاتر ببرید)
       - name: Check sherpa-onnx AAR has the speech denoiser
         if: ${{ inputs.use_sherpa_aar }}
         continue-on-error: true
@@ -288,6 +289,13 @@ jobs:
           else
             echo "::warning::$AAR کلاس OfflineSpeechDenoiser ندارد؛ «دوبلهٔ پیشرفته» در این بیلد کار نمی‌کند. use_sherpa_aar را خاموش کنید (مسیر سبک) یا sherpa_version را بالاتر ببرید."
             echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ❌" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if grep -q 'com/k2fsa/sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig' <<< "$LIST"; then
+            echo "✅ $AAR از مدل‌های DPDFNet پشتیبانی می‌کند"
+            echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ✅" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiserDpdfNetModelConfig ندارد؛ مدل‌های DPDFNet (۲ و ۸) در این بیلد اجرا نمی‌شوند و فقط GTCRN کار می‌کند. use_sherpa_aar را خاموش کنید (مسیر سبک ۲٫۰٫۳) یا sherpa_version را بالاتر ببرید."
+            echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ❌ (فقط GTCRN کار می‌کند)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # ═══════════════════════════════════════════════════════
@@ -763,13 +771,14 @@ jobs:
           set -uo pipefail
           APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
           LIST=$(unzip -Z1 "$APK")
-          SHERPA_SO=no; SHERPA_BRIDGE=no; SHERPA_DENOISER=no; DENOISE_BRIDGE=no; VOSK_SO=no
+          SHERPA_SO=no; SHERPA_BRIDGE=no; SHERPA_DENOISER=no; DENOISE_BRIDGE=no; DPDFNET_CFG=no; VOSK_SO=no
           grep -q '^lib/arm64-v8a/libsherpa-onnx-jni.so$' <<< "$LIST" && SHERPA_SO=yes
           # dex در فایل موقت ریخته می‌شود (grep -q داخل pipe با pipefail گاهی به‌اشتباه شکست گزارش می‌کرد)
           unzip -p "$APK" 'classes*.dex' > /tmp/all-classes.dex 2>/dev/null || true
           grep -aq 'translate/SherpaAsrBridge' /tmp/all-classes.dex && SHERPA_BRIDGE=yes
           grep -aq 'sherpa/onnx/OfflineSpeechDenoiser' /tmp/all-classes.dex && SHERPA_DENOISER=yes
           grep -aq 'translate/SherpaDenoiseBridge' /tmp/all-classes.dex && DENOISE_BRIDGE=yes
+          grep -aq 'sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig' /tmp/all-classes.dex && DPDFNET_CFG=yes
           rm -f /tmp/all-classes.dex
           grep -q '/libvosk.so$' <<< "$LIST" && VOSK_SO=yes
           {
@@ -780,6 +789,7 @@ jobs:
             echo "| sherpa-onnx (پل اتصال SherpaAsrBridge) | ${SHERPA_BRIDGE} |"
             echo "| جداسازی گفتار (کلاس OfflineSpeechDenoiser) | ${SHERPA_DENOISER} |"
             echo "| جداسازی گفتار (پل SherpaDenoiseBridge) | ${DENOISE_BRIDGE} |"
+            echo "| پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig) | ${DPDFNET_CFG} (اگر no: فقط GTCRN کار می‌کند) |"
             echo "| Vosk (libvosk.so داخل APK) | ${VOSK_SO} (انتظار: no؛ جداشدنی) |"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$SHERPA_SO" != yes ] || [ "$SHERPA_BRIDGE" != yes ]; then
@@ -787,6 +797,9 @@ jobs:
           fi
           if [ "$SHERPA_DENOISER" != yes ] || [ "$DENOISE_BRIDGE" != yes ]; then
             echo "::warning::بخش جداسازی گفتار (دوبلهٔ پیشرفته) داخل APK نیست (OfflineSpeechDenoiser: $SHERPA_DENOISER، SherpaDenoiseBridge: $DENOISE_BRIDGE). use_sherpa_aar را خاموش بگذارید (مسیر سبک با نسخهٔ قفل‌شده) یا نسخهٔ sherpa را بالاتر ببرید."
+          fi
+          if [ "$DPDFNET_CFG" != yes ]; then
+            echo "::warning::نسخهٔ sherpa-onnx داخل APK پشتیبانی DPDFNet ندارد؛ مدل‌های DPDFNet اجرا نمی‌شوند و فقط GTCRN کار می‌کند. use_sherpa_aar را خاموش بگذارید (مسیر سبک ۲٫۰٫۳)."
           fi
           if [ "$VOSK_SO" = yes ]; then
             echo "::warning::libvosk.so داخل APK هست؛ voskBundled=true است یا حذفش کار نکرده."
