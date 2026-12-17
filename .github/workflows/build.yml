@@ -287,15 +287,18 @@ jobs:
             echo "✅ $AAR کلاس OfflineSpeechDenoiser را دارد"
             echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ✅" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::$AAR کلاس OfflineSpeechDenoiser ندارد؛ «دوبلهٔ پیشرفته» در این بیلد کار نمی‌کند. use_sherpa_aar را خاموش کنید (مسیر سبک) یا sherpa_version را بالاتر ببرید."
-            echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ❌" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiser ندارد؛ این AAR قدیمی است و کنار گذاشته می‌شود (مسیر سبک sherpa-onnx ۲٫۰٫۳ جایش می‌آید)."
+            echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ❌ → AAR حذف شد و مسیر سبک استفاده می‌شود" >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$AAR"
+            exit 0
           fi
           if grep -q 'com/k2fsa/sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig' <<< "$LIST"; then
             echo "✅ $AAR از مدل‌های DPDFNet پشتیبانی می‌کند"
             echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ✅" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::$AAR کلاس OfflineSpeechDenoiserDpdfNetModelConfig ندارد؛ مدل‌های DPDFNet (۲ و ۸) در این بیلد اجرا نمی‌شوند و فقط GTCRN کار می‌کند. use_sherpa_aar را خاموش کنید (مسیر سبک ۲٫۰٫۳) یا sherpa_version را بالاتر ببرید."
-            echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ❌ (فقط GTCRN کار می‌کند)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiserDpdfNetModelConfig ندارد (مدل‌های DPDFNet اجرا نمی‌شوند)؛ AAR کنار گذاشته می‌شود و مسیر سبک sherpa-onnx ۲٫۰٫۳ جایش می‌آید."
+            echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ❌ → AAR حذف شد و مسیر سبک استفاده می‌شود" >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$AAR"
           fi
 
       # ═══════════════════════════════════════════════════════
@@ -771,11 +774,13 @@ jobs:
           set -uo pipefail
           APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
           LIST=$(unzip -Z1 "$APK")
-          SHERPA_SO=no; SHERPA_BRIDGE=no; SHERPA_DENOISER=no; DENOISE_BRIDGE=no; DPDFNET_CFG=no; VOSK_SO=no
+          SHERPA_SO=no; SHERPA_BRIDGE=no; SHERPA_DENOISER=no; DENOISE_BRIDGE=no; DPDFNET_CFG=no; VOSK_SO=no; SHERPA_API=no; SHERPA_TTS=no
           grep -q '^lib/arm64-v8a/libsherpa-onnx-jni.so$' <<< "$LIST" && SHERPA_SO=yes
           # dex در فایل موقت ریخته می‌شود (grep -q داخل pipe با pipefail گاهی به‌اشتباه شکست گزارش می‌کرد)
           unzip -p "$APK" 'classes*.dex' > /tmp/all-classes.dex 2>/dev/null || true
           grep -aq 'translate/SherpaAsrBridge' /tmp/all-classes.dex && SHERPA_BRIDGE=yes
+          grep -aq 'sherpa/onnx/OfflineRecognizer' /tmp/all-classes.dex && SHERPA_API=yes
+          grep -aq 'sherpa/onnx/OfflineTts' /tmp/all-classes.dex && SHERPA_TTS=yes
           grep -aq 'sherpa/onnx/OfflineSpeechDenoiser' /tmp/all-classes.dex && SHERPA_DENOISER=yes
           grep -aq 'translate/SherpaDenoiseBridge' /tmp/all-classes.dex && DENOISE_BRIDGE=yes
           grep -aq 'sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig' /tmp/all-classes.dex && DPDFNET_CFG=yes
@@ -787,19 +792,24 @@ jobs:
             echo "|---|---|"
             echo "| sherpa-onnx (کتابخانهٔ بومی arm64) | ${SHERPA_SO} |"
             echo "| sherpa-onnx (پل اتصال SherpaAsrBridge) | ${SHERPA_BRIDGE} |"
+            echo "| sherpa-onnx (کلاس‌های Kotlin: OfflineRecognizer) | ${SHERPA_API} |"
+            echo "| Piper (کلاس OfflineTts) | ${SHERPA_TTS} |"
             echo "| جداسازی گفتار (کلاس OfflineSpeechDenoiser) | ${SHERPA_DENOISER} |"
             echo "| جداسازی گفتار (پل SherpaDenoiseBridge) | ${DENOISE_BRIDGE} |"
             echo "| پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig) | ${DPDFNET_CFG} (اگر no: فقط GTCRN کار می‌کند) |"
             echo "| Vosk (libvosk.so داخل APK) | ${VOSK_SO} (انتظار: no؛ جداشدنی) |"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$SHERPA_SO" != yes ] || [ "$SHERPA_BRIDGE" != yes ]; then
-            echo "::warning::موتور sherpa کامل داخل APK نیست (کتابخانه: $SHERPA_SO، پل: $SHERPA_BRIDGE). احتمالاً دانلود از GitHub هنگام بیلد خطا داده؛ لاگ مرحلهٔ Build را برای «sherpa:» ببینید."
+          if [ "$SHERPA_SO" != yes ] || [ "$SHERPA_BRIDGE" != yes ] || [ "$SHERPA_API" != yes ]; then
+            echo "::warning::موتور sherpa کامل داخل APK نیست (کتابخانه: $SHERPA_SO، پل: $SHERPA_BRIDGE، کلاس‌های Kotlin: $SHERPA_API). احتمالاً دانلود از GitHub هنگام بیلد خطا داده؛ لاگ مرحلهٔ Build را برای «sherpa:» ببینید."
+          fi
+          if [ "$SHERPA_TTS" != yes ]; then
+            echo "::warning::کلاس OfflineTts (Piper روی گوشی) داخل APK نیست؛ حالت آفلاین Piper کار نمی‌کند (لاگ Build را برای «sherpa:» ببینید)."
           fi
           if [ "$SHERPA_DENOISER" != yes ] || [ "$DENOISE_BRIDGE" != yes ]; then
-            echo "::warning::بخش جداسازی گفتار (دوبلهٔ پیشرفته) داخل APK نیست (OfflineSpeechDenoiser: $SHERPA_DENOISER، SherpaDenoiseBridge: $DENOISE_BRIDGE). use_sherpa_aar را خاموش بگذارید (مسیر سبک با نسخهٔ قفل‌شده) یا نسخهٔ sherpa را بالاتر ببرید."
+            echo "::warning::بخش جداسازی گفتار (دوبلهٔ پیشرفته) داخل APK نیست (OfflineSpeechDenoiser: $SHERPA_DENOISER، SherpaDenoiseBridge: $DENOISE_BRIDGE). لاگ مرحلهٔ Build را برای «sherpa:» ببینید؛ معمولاً دانلود فایل‌های Kotlin ناموفق بوده است."
           fi
           if [ "$DPDFNET_CFG" != yes ]; then
-            echo "::warning::نسخهٔ sherpa-onnx داخل APK پشتیبانی DPDFNet ندارد؛ مدل‌های DPDFNet اجرا نمی‌شوند و فقط GTCRN کار می‌کند. use_sherpa_aar را خاموش بگذارید (مسیر سبک ۲٫۰٫۳)."
+            echo "::warning::نسخهٔ sherpa-onnx داخل APK پشتیبانی DPDFNet ندارد؛ مدل‌های DPDFNet اجرا نمی‌شوند و فقط GTCRN کار می‌کند."
           fi
           if [ "$VOSK_SO" = yes ]; then
             echo "::warning::libvosk.so داخل APK هست؛ voskBundled=true است یا حذفش کار نکرده."
@@ -818,6 +828,7 @@ jobs:
           rm -f PersianFontKeyboard/app/libs/sherpa-onnx-*.aar PersianFontKeyboard/app/libs/sherpa-onnx-*.aar.part
           rm -f PersianFontKeyboard/app/src/main/assets/piper_models/*.tar.bz2 PersianFontKeyboard/app/src/main/assets/piper_models/*.part
           rm -rf PersianFontKeyboard/app/build/sherpa
+          rm -rf PersianFontKeyboard/app/src/main/java/com/k2fsa
           rm -f /tmp/sherpa-classes.jar /tmp/all-classes.dex
           echo "🧹 فایل‌های موتور گفتار (sherpa-onnx) و مدل صدای Piper پس از بیلد حذف شدند"
 
