@@ -5,12 +5,14 @@
 
 # ═══════════════════════════════════════════════════════════════════════════
 # قوانین R8 — فقط وقتی لازم‌اند که در gradle.properties مقدار shrinkRelease=true باشد
-# (پیش‌فرض خاموش است؛ در حالت خاموش این خط‌ها هیچ اثری ندارند)
 # ═══════════════════════════════════════════════════════════════════════════
 
 # کد خودِ برنامه دست‌نخورده می‌ماند (Gson/Room/Firestore/بازتاب/JNI همه به نام کلاس‌های برنامه وابسته‌اند)
 -keep class com.example.persianfontkeyboard.** { *; }
 -dontobfuscate
+
+# اطلاعات نوع/حاشیه‌نویسی که Gson، Retrofit، Room و Firestore هنگام اجرا می‌خوانند
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
 # ffmpeg-kit: کتابخانهٔ بومی کلاس‌های جاوا را با نام صدا می‌زند
 -keep class com.arthenica.** { *; }
@@ -30,6 +32,13 @@
 -keep class com.caverock.androidsvg.** { *; }
 -keep class com.journeyapps.barcodescanner.** { *; }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# commons-compress: بازکردن بستهٔ مدل‌ها (.tar.bz2/.tar.gz) و بستهٔ پایتونِ yt-dlp؛ فکتوری‌هایش با ServiceLoader/نام کار می‌کنند
+-keep class org.apache.commons.compress.** { *; }
+
+# ورود با گوگل: Credential Manager کلاس ارائه‌دهندهٔ Play Services را با نام بارگذاری می‌کند
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
 
 # کلاس‌های اختیاری که روی اندروید وجود ندارند
 -dontwarn org.apache.commons.compress.**
