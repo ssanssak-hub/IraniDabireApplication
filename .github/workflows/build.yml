@@ -9,11 +9,11 @@ on:
         type: boolean
         default: false
       use_sherpa_aar:
-        description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، نسخهٔ ۲٫۰٫۳)، فایل AAR کامل sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR ممکن است قدیمی‌تر باشد و مدل DPDFNet را نداشته باشد)'
+        description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، sherpa-onnx نسخهٔ 1.13.x)، فایل AAR sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR قدیمی‌تر است و مدل DPDFNet را ندارد؛ اگر نداشته باشد خودکار کنار گذاشته می‌شود)'
         type: boolean
-        default: true
+        default: false
       sherpa_version:
-        description: 'فقط با use_sherpa_aar: قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 2.0.3)؛ خالی = آخرین نسخه'
+        description: 'قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 1.13.7). خالی = مسیر سبک 1.13.7 و در صورت نبودن 1.13.6. ⚠ نسخهٔ 2.x را نگذارید: espeak-ng ندارد و Piper فارسی صدا نمی‌سازد'
         type: string
         default: ''
 
@@ -106,7 +106,7 @@ jobs:
       #    • بعد از بیلد (موفق یا ناموفق)، همین فایل از ران‌نر پاک می‌شود (مرحلهٔ «حذف فایل‌های موتور گفتار» پایین‌تر)
       # ═══════════════════════════════════════════════════════
       #    ⚠ پیش‌فرض خاموش است. موتور sherpa به‌صورت سبک در خودِ بیلد گریدل (app/sherpa.gradle) گرفته می‌شود: فقط arm64، فشرده، ≈۱۰ مگابایت.
-      #    در آن مسیر نسخه قفل است (۲٫۰٫۳) و فایل‌های Kotlin مربوط به جداسازی گفتار (OfflineSpeechDenoiser) صریحاً گرفته می‌شوند.
+      #    در آن مسیر نسخه 1.13.x است (نه 2.x: از 2.0 به بعد espeak-ng حذف شده و Piper فارسی صدای خالی می‌دهد) و فایل‌های Kotlin مربوط به جداسازی گفتار (OfflineSpeechDenoiser) صریحاً گرفته می‌شوند.
       #    (قبلاً این AAR همیشه گرفته می‌شد و «آخرین نسخه» ممکن بود با پل اتصال هم‌خوان نباشد؛ نتیجه‌اش پیام «موتور sherpa با پشتیبانی جداسازی در این نسخه نیست» بود.)
       - name: Download sherpa-onnx AAR (speech engine)
         id: sherpa
@@ -287,7 +287,7 @@ jobs:
             echo "✅ $AAR کلاس OfflineSpeechDenoiser را دارد"
             echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ✅" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::$AAR کلاس OfflineSpeechDenoiser ندارد؛ این AAR قدیمی است و کنار گذاشته می‌شود (مسیر سبک sherpa-onnx ۲٫۰٫۳ جایش می‌آید)."
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiser ندارد؛ این AAR قدیمی است و کنار گذاشته می‌شود (مسیر سبک sherpa-onnx 1.13.x جایش می‌آید)."
             echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ❌ → AAR حذف شد و مسیر سبک استفاده می‌شود" >> "$GITHUB_STEP_SUMMARY"
             rm -f "$AAR"
             exit 0
@@ -296,7 +296,7 @@ jobs:
             echo "✅ $AAR از مدل‌های DPDFNet پشتیبانی می‌کند"
             echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ✅" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::$AAR کلاس OfflineSpeechDenoiserDpdfNetModelConfig ندارد (مدل‌های DPDFNet اجرا نمی‌شوند)؛ AAR کنار گذاشته می‌شود و مسیر سبک sherpa-onnx ۲٫۰٫۳ جایش می‌آید."
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiserDpdfNetModelConfig ندارد (مدل‌های DPDFNet اجرا نمی‌شوند)؛ AAR کنار گذاشته می‌شود و مسیر سبک sherpa-onnx 1.13.x جایش می‌آید."
             echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ❌ → AAR حذف شد و مسیر سبک استفاده می‌شود" >> "$GITHUB_STEP_SUMMARY"
             rm -f "$AAR"
           fi
@@ -576,6 +576,10 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          # توکن: sherpa.gradle با آن فهرست فایل‌های kotlin-api را از GitHub API می‌خواند (محدودیت نرخ ندارد)
+          GITHUB_TOKEN: ${{ github.token }}
+          # نسخهٔ قفل‌شدهٔ مسیر سبک (فقط وقتی AAR استفاده نمی‌شود؛ خالی = پیش‌فرض 1.13.7 ← 1.13.6)
+          ORG_GRADLE_PROJECT_sherpaVersion: ${{ inputs.use_sherpa_aar && '' || inputs.sherpa_version }}
         run: |
           # هنگام Cancel، فرایندهای فرزند را فوراً متوقف کن تا Gradle در پس‌زمینه نماند.
           cleanup_on_cancel() {
