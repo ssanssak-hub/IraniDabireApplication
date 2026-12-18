@@ -33,6 +33,10 @@ object SatSmartSettings {
     fun healthyAuto(c: Context): Boolean = p(c).getBoolean("healthy_auto", false)
     fun setHealthyAuto(c: Context, v: Boolean) = p(c).edit().putBoolean("healthy_auto", v).apply()
 
+    /** هنگام «به‌روزرسانی لینک کانال‌ها»، تازه‌ترین لینک‌ها از مخزن‌های به‌روز گیت‌هاب و هاگینگ‌فیس هم جمع شوند. */
+    fun autoDiscover(c: Context): Boolean = p(c).getBoolean("auto_discover", true)
+    fun setAutoDiscover(c: Context, v: Boolean) = p(c).edit().putBoolean("auto_discover", v).apply()
+
     /**
      * کانالی که هم لینک HLS دارد و هم لینک دیگر (مثل DASH)، اول با HLS امتحان شود؛ ترجمه و دوبلهٔ زنده فقط روی HLS کار می‌کند.
      * هم هنگام شروع پخش و هم در «لینک بعدی» اعمال می‌شود؛ انتخاب دستیِ کاربر از «لینک دیگر» همیشه محترم است.
@@ -52,9 +56,10 @@ object SatSmartSettings {
             AppLang.t("📺 حالت شبیه تلویزیون (شماره‌گیری، صدا/روشنایی با کشیدن، ±۱۰ ثانیه با دوبار ضربه)", "📺 TV-like mode (number entry, volume/brightness swipes, ±10 s double-tap)"),
             AppLang.t("💬 ذخیرهٔ خودکار زیرنویس زنده هنگام ضبط", "💬 Auto-save live subtitles while recording"),
             AppLang.t("🔗 نوشتن خودکار فایل «کانال‌های سالم من» بعد از هر به‌روزرسانی", "🔗 Rewrite the “My healthy channels” file after each update"),
+            AppLang.t("🌍 جمع‌آوری خودکار تازه‌ترین لینک‌ها از گیت‌هاب و هاگینگ‌فیس هنگام به‌روزرسانی", "🌍 Auto-collect the newest links from GitHub and Hugging Face when updating"),
             AppLang.t("🌐 اگر کانال لینک HLS هم دارد، اول آن امتحان شود (ترجمه و دوبلهٔ زنده فقط روی HLS کار می‌کند)", "🌐 Try the HLS link first when a channel has one (live translation & dubbing only work on HLS)")
         )
-        val checked = booleanArrayOf(autoFavCheck(act), bestLink(act), tvMode(act), saveLiveSubs(act), healthyAuto(act), preferHls(act))
+        val checked = booleanArrayOf(autoFavCheck(act), bestLink(act), tvMode(act), saveLiveSubs(act), healthyAuto(act), autoDiscover(act), preferHls(act))
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("⚙ امکانات هوشمند ماهواره‌ای", "⚙ Smart satellite features"))
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
@@ -64,7 +69,8 @@ object SatSmartSettings {
                 setTvMode(act, checked[2])
                 setSaveLiveSubs(act, checked[3])
                 setHealthyAuto(act, checked[4])
-                setPreferHls(act, checked[5])
+                setAutoDiscover(act, checked[5])
+                setPreferHls(act, checked[6])
                 onChanged()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
