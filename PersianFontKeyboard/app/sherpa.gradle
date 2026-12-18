@@ -1,17 +1,21 @@
 // موتور sherpa-onnx (Shenava، Moonshine، SenseVoice، Parakeet، Canary، Qwen3-ASR، Piper، جداسازی گفتار و …) برای گوشی.
 //
-// ┌─ چه چیزی در این فایل عوض شد (رفع «موتور گفتار» خراب) ──────────────────────────────────────────────────────────┐
-// │ علت خرابی: پل‌های اتصال (SherpaAsrBridge / SherpaDenoiseBridge) و فایل‌های Kotlin دانلودشدهٔ sherpa با                │
-// │ `sourceSets.main.java.srcDir(...)` معرفی می‌شدند؛ در AGP 9 (Kotlin داخلی) فایل‌های .kt داخل چنین پوشه‌ای کامپایل     │
-// │ نمی‌شوند. نتیجه: داخل APK نه پل بود نه کلاس‌های OfflineSpeechDenoiser / OfflineTts و برنامه می‌نوشت                  │
-// │ «ClassNotFoundException: …SherpaDenoiseBridge» و «کتابخانهٔ موتور آفلاین در این نسخه نیست».                         │
-// │ راه‌حل:                                                                                                             │
-// │  ۱) پل‌ها (که فقط با بازتاب کار می‌کنند) به پوشهٔ استاندارد src/main/java/.../translate منتقل شدند؛ همیشه کامپایل    │
-// │     می‌شوند و دیگر به دانلود یا AAR وابسته نیستند.                                                                   │
-// │  ۲) ۱۰ فایل Kotlin رسمی sherpa هنگام بیلد داخل src/main/java/com/k2fsa/sherpa/onnx دانلود می‌شوند (پوشهٔ استاندارد؛ │
-// │     در .gitignore است)، با چند تلاش و چند آینه (raw.githubusercontent، github.com/raw، jsDelivr).                  │
-// │  ۳) AAR فقط وقتی استفاده می‌شود که کلاس‌های لازم را داشته باشد (جداسازی گفتار + DPDFNet + Piper + تشخیص)؛ AAR قدیمی  │
-// │     نادیده گرفته می‌شود و مسیر سبک ۲٫۰٫۳ جایش می‌آید (دیگر لازم نیست use_sherpa_aar را دستی خاموش کنید).            │
+// ┌─ علت واقعی «موتور آفلاین صدایی نساخت» (رفع شد) ─────────────────────────────────────────────────────────────────────┐
+// │ مسیر سبک روی sherpa-onnx ۲٫۰٫۳ قفل بود. از نسخهٔ ۲ به بعد sherpa-onnx دیگر espeak-ng / piper-phonemize ندارد            │
+// │ (فیلد dataDir نادیده گرفته می‌شود). مدل‌های Piper (از جمله fa_IR-gyro-medium) برای تبدیل متن به واج به espeak-ng نیاز دارند │
+// │ و در ۲٫x فقط پیام «phoneme_codepoints is empty, no lexicon, and no frontend available» می‌دهند و صدای خالی برمی‌گردد   │
+// │ (در برنامه: «موتور آفلاین صدایی نساخت»). برای همین قبلاً هم کار نمی‌کرد و خاموش‌کردن AAR فرقی نداشت.                     │
+// │ راه‌حل: مسیر سبک پیش‌فرض روی آخرین نسخهٔ ۱٫۱۳ (که هنوز espeak-ng دارد) می‌رود: اول 1.13.7 و اگر نبود 1.13.6.            │
+// │ نسخهٔ دلخواه با -PsherpaVersion=… یا gradle.properties قابل تعیین است (نسخهٔ ۲٫x با هشدار؛ Piper در آن کار نمی‌کند).     │
+// │ دانلود فایل‌های Kotlin هم مقاوم‌تر شد: فایل‌های اختیاری اگر نبودند کل موتور حذف نمی‌شود، و در صورت نیاز همهٔ فایل‌های     │
+// │ kotlin-api با فهرست GitHub API گرفته می‌شود. اگر کتابخانهٔ بومی دانلود نشود، فایل‌های Kotlin هم گرفته نمی‌شوند           │
+// │ (تا برنامه دروغ نگوید «کتابخانه همراه برنامه است»).                                                                      │
+// └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+//
+// ┌─ رفع قبلی («موتور گفتار» خراب) ───────────────────────────────────────────────────────────────────────────────────────┐
+// │ پل‌های اتصال (SherpaAsrBridge / SherpaDenoiseBridge) به پوشهٔ استاندارد src/main/java/.../translate منتقل شده‌اند و     │
+// │ فایل‌های Kotlin رسمی sherpa هنگام بیلد داخل src/main/java/com/k2fsa/sherpa/onnx دانلود می‌شوند (AGP 9 پوشه‌های         │
+// │ اضافهٔ sourceSets را برای .kt کامپایل نمی‌کند). AAR فقط وقتی استفاده می‌شود که کلاس‌های لازم را داشته باشد.            │
 // └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 //
 // برای کم‌ماندن حجم APK:
@@ -24,12 +28,15 @@
 //
 // تنظیم (gradle.properties یا -P):
 //   withSherpa=false        خاموش‌کردن کامل (برنامه بدون موتور sherpa ساخته می‌شود)
-//   sherpaVersion=2.0.3     نسخهٔ sherpa-onnx
+//   sherpaVersion=1.13.7    نسخهٔ sherpa-onnx (پیش‌فرض: 1.13.7 و در صورت نبودن 1.13.6؛ نسخهٔ 2.x فاقد espeak-ng است و Piper در آن صدا نمی‌سازد)
 //   sherpaStrict=true       اگر دانلود ناموفق بود، بیلد را متوقف کن (پیش‌فرض: فقط هشدار و ساخت بدون موتور)
 //   sherpaAllowOldAar=true  AAR ناقص (بدون جداسازی گفتار/DPDFNet) را هم قبول کن (پیش‌فرض: خیر)
 // اگر فایل sherpa-onnx-*.aar در app/libs باشد و کلاس‌های لازم را داشته باشد، همان استفاده می‌شود.
 
-def sherpaVersion = (project.findProperty('sherpaVersion') ?: '2.0.3').toString().trim()
+// ⚠ نسخهٔ 2.x: espeak-ng حذف شده؛ Piper (فارسی) صدای خالی می‌دهد. پیش‌فرض: آخرین نسخه‌های 1.13
+def sherpaPinned = (project.findProperty('sherpaVersion') ?: '').toString().trim()
+def sherpaCandidates = sherpaPinned ? [sherpaPinned] : ['1.13.7', '1.13.6']
+def sherpaVersion = sherpaCandidates[0]
 def sherpaEnabled = (project.findProperty('withSherpa') ?: 'true').toString().trim() == 'true'
 def sherpaStrict = (project.findProperty('sherpaStrict') ?: 'false').toString().trim() == 'true'
 def sherpaAllowOldAar = (project.findProperty('sherpaAllowOldAar') ?: 'false').toString().trim() == 'true'
@@ -92,7 +99,10 @@ if (!sherpaEnabled) {
 ext.sherpaAarFiles = usableAars
 def sherpaAarPresent = !usableAars.isEmpty()
 ext.sherpaMode = !sherpaEnabled ? 'off' : (sherpaAarPresent ? 'aar' : 'light')
-logger.lifecycle("sherpa: mode=${ext.sherpaMode} version=${sherpaVersion}")
+logger.lifecycle("sherpa: mode=${ext.sherpaMode} versions=${sherpaCandidates}")
+if (sherpaEnabled && sherpaCandidates.any { it.startsWith('2.') }) {
+    logger.warn("sherpa: version 2.x has no espeak-ng; Piper voices (fa_IR-gyro-medium, ...) will produce EMPTY audio. Use 1.13.x.")
+}
 
 // پوشهٔ Kotlin دانلودشده: پوشهٔ استاندارد منبع (همیشه کامپایل می‌شود؛ بدون وابستگی به DSL ثبت پوشهٔ منبع در AGP 9)
 def sherpaGenSrc = new File(projectDir, 'src/main/java/com/k2fsa/sherpa/onnx')
@@ -100,9 +110,10 @@ def sherpaGenSrc = new File(projectDir, 'src/main/java/com/k2fsa/sherpa/onnx')
 if (sherpaEnabled && !sherpaAarPresent) {
     def sherpaRoot = new File(layout.buildDirectory.get().asFile, 'sherpa')
     def sherpaJni = new File(sherpaRoot, 'jniLibs')
-    def sherpaTar = new File(sherpaRoot, "sherpa-onnx-v${sherpaVersion}-android.tar.bz2")
-    def apiMark = new File(sherpaGenSrc, ".ok-${sherpaVersion}")
-    def libMark = new File(sherpaRoot, "libs-${sherpaVersion}.ok")
+    def sherpaTar = new File(sherpaRoot, 'sherpa-onnx-android.tar.bz2')
+    // نسخه‌ای که کتابخانهٔ بومی‌اش واقعاً دانلود و بیرون کشیده شد (Kotlin باید دقیقاً با همان نسخه باشد)
+    def downloadedFile = new File(sherpaRoot, 'downloaded-version.txt')
+    def chosenFile = new File(sherpaRoot, 'chosen-version.txt')
 
     android {
         sourceSets {
@@ -136,66 +147,173 @@ if (sherpaEnabled && !sherpaAarPresent) {
         return false
     }
 
-    // ۱۰ فایل Kotlin لازم برای تشخیص گفتار (و Piper) و جداسازی گفتار
+    // متن یک نشانی (برای فهرست فایل‌های kotlin-api از GitHub API)؛ null = ناموفق
+    def fetchText = { String url ->
+        try {
+            def conn = new URL(url).openConnection()
+            conn.connectTimeout = 20000
+            conn.readTimeout = 60000
+            conn.setRequestProperty('User-Agent', 'persian-keyboard-build')
+            conn.setRequestProperty('Accept', 'application/vnd.github+json')
+            def tok = System.getenv('GITHUB_TOKEN')
+            if (tok) conn.setRequestProperty('Authorization', "Bearer ${tok}".toString())
+            return conn.inputStream.getText('UTF-8')
+        } catch (Throwable t) {
+            logger.warn("sherpa: could not read ${url} (${t.message})")
+            return null
+        }
+    }
+
+    // یک فایل kotlin-api را از چند آینه می‌گیرد؛ true = موفق
+    def fetchKotlinFile = { String ver, String n, File target ->
+        def mirrors = [
+                "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v${ver}/sherpa-onnx/kotlin-api/${n}.kt",
+                "https://github.com/k2-fsa/sherpa-onnx/raw/v${ver}/sherpa-onnx/kotlin-api/${n}.kt",
+                "https://cdn.jsdelivr.net/gh/k2-fsa/sherpa-onnx@v${ver}/sherpa-onnx/kotlin-api/${n}.kt"
+        ]
+        for (String u : mirrors) {
+            if (downloadTo(u.toString(), target, 2) && target.getText('UTF-8').contains('package com.k2fsa.sherpa.onnx')) {
+                return true
+            }
+            target.delete()
+        }
+        return false
+    }
+
+    // فایل‌های لازم (اگر یکی نیاید کل مسیر شکست می‌خورد) و اختیاری (اگر نبود، فقط رد می‌شود؛ در نسخه‌ای ممکن است
+    // داخل فایل دیگری تعریف شده باشند). پس از دانلود، «تعریف کلاس» هر نمادِ ارجاع‌شده بررسی می‌شود.
+    def requiredKotlin = ['FeatureConfig', 'OfflineRecognizer', 'OfflineStream', 'OnlineRecognizer', 'OnlineStream',
+                          'Tts', 'OfflineSpeechDenoiser']
+    def optionalKotlin = ['HomophoneReplacerConfig', 'QnnConfig', 'DenoisedAudio']
+    def symbolsToCheck = ['HomophoneReplacerConfig', 'QnnConfig', 'DenoisedAudio', 'GeneratedAudio', 'OfflineStream',
+                          'OnlineStream', 'FeatureConfig']
+
+    // آیا همهٔ نمادهایی که یک فایل به آن اشاره می‌کند جایی تعریف شده‌اند؟ (فهرست نمادهای تعریف‌نشده)
+    def undefinedSymbols = { File dir ->
+        def texts = (dir.listFiles() ?: [] as File[]).findAll { it.name.endsWith('.kt') }.collect { it.getText('UTF-8') }
+        symbolsToCheck.findAll { sym ->
+            def declared = java.util.regex.Pattern.compile('(class|object|interface)\\s+' + sym + '\\b')
+            def used = texts.any { it.contains(sym) }
+            used && !texts.any { declared.matcher(it).find() }
+        }
+    }
+
+    // دانلودِ مجموعهٔ کوچک (فایل‌های لازم + اختیاری)؛ true = کامل و سازگار
+    def downloadMinimalKotlin = { String ver, File tmp ->
+        for (n in requiredKotlin) {
+            if (!fetchKotlinFile(ver, n, new File(tmp, n + '.kt'))) {
+                logger.warn("sherpa: required Kotlin file ${n}.kt could not be downloaded (v${ver})")
+                return false
+            }
+        }
+        for (n in optionalKotlin) {
+            if (!fetchKotlinFile(ver, n, new File(tmp, n + '.kt'))) {
+                logger.lifecycle("sherpa: optional Kotlin file ${n}.kt not found in v${ver} (probably defined inside another file)")
+            }
+        }
+        def undefined = undefinedSymbols(tmp)
+        if (!undefined.isEmpty()) {
+            logger.warn("sherpa: symbols referenced but not defined in the minimal file set: ${undefined}")
+            return false
+        }
+        return true
+    }
+
+    // دانلودِ همهٔ فایل‌های kotlin-api با فهرست GitHub API (مطمئن‌ترین راه برای سازگاری بین فایل‌ها)
+    def downloadFullKotlin = { String ver, File tmp ->
+        def json = fetchText("https://api.github.com/repos/k2-fsa/sherpa-onnx/contents/sherpa-onnx/kotlin-api?ref=v${ver}".toString())
+        if (json == null) return false
+        def names
+        try {
+            names = new groovy.json.JsonSlurper().parseText(json)
+                    .findAll { it.type == 'file' && it.name.toString().endsWith('.kt') }
+                    .collect { it.name.toString() - '.kt' }
+        } catch (Throwable t) {
+            logger.warn("sherpa: could not parse the kotlin-api listing (${t.message})")
+            return false
+        }
+        if (!names.contains('OfflineRecognizer') || !names.contains('Tts')) return false
+        for (n in names) {
+            if (!fetchKotlinFile(ver, n, new File(tmp, n + '.kt'))) {
+                logger.warn("sherpa: ${n}.kt could not be downloaded (v${ver})")
+                return false
+            }
+        }
+        return undefinedSymbols(tmp).isEmpty()
+    }
+
+    // فایل‌های Kotlin رسمی sherpa (هم‌نسخهٔ کتابخانهٔ بومی)
     tasks.register('fetchSherpaApi') {
         group = 'sherpa'
-        outputs.upToDateWhen { apiMark.exists() && new File(sherpaGenSrc, 'OfflineSpeechDenoiser.kt').isFile() }
+        dependsOn 'fetchSherpaLibs'
+        // بدون کتابخانهٔ بومی، کلاس‌های Kotlin فقط باعث پیام گمراه‌کنندهٔ «کتابخانه همراه برنامه است» می‌شدند
+        onlyIf { chosenFile.isFile() }
+        outputs.upToDateWhen {
+            chosenFile.isFile() && new File(sherpaGenSrc, ".ok-" + chosenFile.text.trim()).exists() &&
+                    new File(sherpaGenSrc, 'OfflineSpeechDenoiser.kt').isFile()
+        }
         doLast {
-            def names = ['FeatureConfig', 'HomophoneReplacerConfig', 'OfflineRecognizer', 'OfflineStream',
-                         'OnlineRecognizer', 'OnlineStream', 'QnnConfig', 'Tts',
-                         // جداسازی گفتار (GTCRN / DPDFNet) برای «دوبلهٔ پیشرفته»
-                         'OfflineSpeechDenoiser', 'DenoisedAudio']
+            def ver = chosenFile.text.trim()
             def tmp = new File(sherpaRoot, 'kotlin.tmp')
-            tmp.deleteDir()
-            tmp.mkdirs()
-            def failed = []
-            names.each { n ->
-                def mirrors = [
-                        "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt",
-                        "https://github.com/k2-fsa/sherpa-onnx/raw/v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt",
-                        "https://cdn.jsdelivr.net/gh/k2-fsa/sherpa-onnx@v${sherpaVersion}/sherpa-onnx/kotlin-api/${n}.kt"
-                ]
-                def target = new File(tmp, n + '.kt')
-                def ok = false
-                for (String u : mirrors) {
-                    if (downloadTo(u.toString(), target, 2) && target.getText('UTF-8').contains('package com.k2fsa.sherpa.onnx')) {
-                        ok = true
-                        break
-                    }
-                    target.delete()
-                }
-                if (!ok) failed << n
-            }
-            if (!failed.isEmpty()) {
+            def ok = false
+            // ۱) مجموعهٔ کوچک؛ ۲) اگر نشد، همهٔ فایل‌های kotlin-api
+            for (mode in ['minimal', 'full']) {
                 tmp.deleteDir()
-                def msg = "sherpa: the Kotlin API files could not be downloaded (${failed.join(', ')}); building without the sherpa engine"
+                tmp.mkdirs()
+                ok = (mode == 'minimal') ? downloadMinimalKotlin(ver, tmp) : downloadFullKotlin(ver, tmp)
+                if (ok) {
+                    logger.lifecycle("sherpa: Kotlin API ${ver} downloaded (${mode} set)")
+                    break
+                }
+            }
+            if (!ok) {
+                tmp.deleteDir()
+                def msg = "sherpa: the Kotlin API files for v${ver} could not be downloaded; building without the sherpa engine"
                 if (sherpaStrict) throw new GradleException(msg)
                 logger.warn(msg)
+                // موتور ناقص نباید در برنامه بماند
+                chosenFile.delete()
+                new File(sherpaJni, 'arm64-v8a').deleteDir()
                 return
             }
             sherpaGenSrc.mkdirs()
             sherpaGenSrc.listFiles()?.each { if (it.name.endsWith('.kt') || it.name.startsWith('.ok-')) it.delete() }
-            names.each { n -> new File(tmp, n + '.kt').renameTo(new File(sherpaGenSrc, n + '.kt')) }
+            tmp.listFiles()?.each { f -> f.renameTo(new File(sherpaGenSrc, f.name)) }
             tmp.deleteDir()
-            apiMark.setText('ok')
-            logger.lifecycle("sherpa: Kotlin API ${sherpaVersion} ready in ${sherpaGenSrc}")
+            new File(sherpaGenSrc, ".ok-${ver}").setText('ok')
+            // آیا این نسخه پشتیبانی DPDFNet دارد؟ (فقط گزارش؛ نبودنش چیزی را نمی‌شکند)
+            def hasDpdf = sherpaGenSrc.listFiles().any { it.name.endsWith('.kt') && it.getText('UTF-8').contains('OfflineSpeechDenoiserDpdfNetModelConfig') }
+            logger.lifecycle("sherpa: Kotlin API ${ver} ready in ${sherpaGenSrc} (DPDFNet support: ${hasDpdf})")
         }
     }
 
+    // دانلود بستهٔ بومی؛ نسخه‌ها به ترتیب امتحان می‌شوند تا اولین موفق
     tasks.register('downloadSherpaLibs') {
         group = 'sherpa'
-        outputs.upToDateWhen { libMark.exists() }
+        outputs.upToDateWhen { chosenFile.isFile() && sherpaCandidates.contains(chosenFile.text.trim()) }
         doLast {
-            def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-v${sherpaVersion}-android.tar.bz2".toString()
-            if (!downloadTo(url, sherpaTar, 3)) {
+            def got = null
+            for (v in sherpaCandidates) {
+                def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${v}/sherpa-onnx-v${v}-android.tar.bz2".toString()
+                if (downloadTo(url, sherpaTar, 3)) {
+                    got = v
+                    break
+                }
+                logger.warn("sherpa: native libraries v${v} could not be downloaded; trying the next version")
+            }
+            if (got == null) {
                 def msg = 'sherpa: the native libraries could not be downloaded; building without them'
                 if (sherpaStrict) throw new GradleException(msg)
                 logger.warn(msg)
+                downloadedFile.delete()
+            } else {
+                downloadedFile.setText(got)
+                logger.lifecycle("sherpa: native libraries v${got} downloaded")
             }
         }
     }
 
-    // فقط دو فایل لازم از بستهٔ حدود ۴۸ مگابایتی بیرون کشیده می‌شود و بسته پاک می‌شود
+    // فقط دو فایل لازم از بسته بیرون کشیده می‌شود و بسته پاک می‌شود
     tasks.register('fetchSherpaLibs', Copy) {
         group = 'sherpa'
         dependsOn 'downloadSherpaLibs'
@@ -210,9 +328,10 @@ if (sherpaEnabled && !sherpaAarPresent) {
             def dir = new File(sherpaJni, 'arm64-v8a')
             def both = new File(dir, 'libonnxruntime.so').isFile() && new File(dir, 'libsherpa-onnx-jni.so').isFile()
             sherpaTar.delete()
-            if (both) {
-                libMark.setText(sherpaVersion)
+            if (both && downloadedFile.isFile()) {
+                chosenFile.setText(downloadedFile.text.trim())
             } else {
+                chosenFile.delete()
                 def msg = 'sherpa: the native libraries archive did not contain libonnxruntime.so + libsherpa-onnx-jni.so for arm64-v8a'
                 if (sherpaStrict) throw new GradleException(msg)
                 logger.warn(msg)

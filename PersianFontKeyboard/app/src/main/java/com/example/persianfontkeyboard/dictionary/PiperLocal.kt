@@ -366,11 +366,11 @@ object PiperLocal {
             val speed = rate.coerceIn(0.3f, 3f)
             val gen = tts.javaClass.getMethod("generate", String::class.java, Int::class.javaPrimitiveType, Float::class.javaPrimitiveType)
             val audio = synchronized(lock) { gen.invoke(tts, text, 0, speed) }
-                ?: return AppLang.t("موتور آفلاین صدایی نساخت.", "The offline engine produced no audio.")
+                ?: return emptyAudioMessage()
             @Suppress("UNCHECKED_CAST")
             val samples = getProp(audio, "samples") as FloatArray
             val sr = (getProp(audio, "sampleRate") as Number).toInt()
-            if (samples.isEmpty() || sr <= 0) return AppLang.t("موتور آفلاین صدایی نساخت.", "The offline engine produced no audio.")
+            if (samples.isEmpty() || sr <= 0) return emptyAudioMessage()
             writeWav(out, samples, sr)
             null
         } catch (e: Throwable) {
@@ -379,6 +379,15 @@ object PiperLocal {
             AppLang.t("خطا در Piper آفلاین: ", "Offline Piper error: ") + (c.message ?: c.javaClass.simpleName)
         }
     }
+
+    /**
+     * پیام «صدای خالی». علت رایج: بیلدی که با sherpa-onnx نسخهٔ 2.x ساخته شده (از 2.0 به بعد espeak-ng حذف شده و
+     * مدل‌های Piper بدون آن فقط صدای خالی می‌دهند) یا متنی که هیچ واجی از آن درنیامد.
+     */
+    private fun emptyAudioMessage(): String = AppLang.t(
+        "موتور آفلاین صدایی نساخت. (اگر همیشه این پیام را می‌بینید: بیلد با sherpa-onnx نسخهٔ ۲٫x ساخته شده که espeak-ng ندارد؛ برنامه را با نسخهٔ ۱٫۱۳ دوباره بسازید. اگر فقط با بعضی متن‌ها است: متن را ساده‌تر بنویسید.)",
+        "The offline engine produced no audio. (If you always see this: the build uses sherpa-onnx 2.x, which has no espeak-ng; rebuild the app with 1.13.x. If only some texts fail: simplify the text.)"
+    )
 
     private fun writeWav(out: File, samples: FloatArray, sampleRate: Int) {
         val dataLen = samples.size * 2
