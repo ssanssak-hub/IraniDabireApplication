@@ -29,9 +29,59 @@ object SatParental {
 
     private fun sessionOpen() = System.currentTimeMillis() - unlockedAt < SESSION_MS
 
-    /** آیا این کانال الان پشت قفل است؟ */
+    /** آیا این کانال الان پشت قفل است؟ کانال ۱۸+ همیشه رمز می‌خواهد. */
     fun isLocked(ctx: Context, item: SatItem): Boolean =
-        item.info.category.id in lockedCategories(ctx) && !sessionOpen()
+        (item.info.adult || item.info.category.id in lockedCategories(ctx)) && !sessionOpen()
+
+    // ------------------------------------------------------------------ کانال‌های ۱۸+ (فقط بزرگسالان، پیش‌فرض خاموش)
+
+    /** آیا بزرگسال نمایش کانال‌های ۱۸+ را روشن کرده؟ (پیش‌فرض: خاموش) */
+    fun adultEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("adult_on", false)
+
+    private fun setAdult(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("adult_on", v).apply()
+
+    /** کانال‌های ۱۸+ فقط تا ۱۰ دقیقه بعد از وارد کردن رمز برنامه در فهرست دیده می‌شوند. */
+    fun adultVisible(ctx: Context): Boolean = adultEnabled(ctx) && sessionOpen()
+
+    /**
+     * روشن/خاموش‌کردن کانال‌های ۱۸+. روشن‌کردن هشدار سنی و رمز برنامه می‌خواهد؛ وقتی روشن است،
+     * «نمایش با رمز» آن‌ها را ۱۰ دقیقه در فهرست نشان می‌دهد. [onChanged] بعد از هر تغییر صدا زده می‌شود.
+     */
+    fun showAdultSettings(act: AppCompatActivity, onChanged: () -> Unit) {
+        if (adultEnabled(act)) {
+            AlertDialog.Builder(act)
+                .setTitle(AppLang.t("🔞 کانال‌های ۱۸+", "🔞 18+ channels"))
+                .setItems(arrayOf(
+                    AppLang.t("🔓 نمایش با رمز (۱۰ دقیقه)", "🔓 Show with PIN (10 minutes)"),
+                    AppLang.t("🚫 خاموش‌کردن کانال‌های ۱۸+", "🚫 Turn 18+ channels off")
+                )) { _, which ->
+                    when (which) {
+                        0 -> unlock(act) { onChanged() }
+                        1 -> { setAdult(act, false); onChanged() }
+                    }
+                }
+                .setNegativeButton(AppLang.t("بستن", "Close"), null)
+                .showStyled()
+            return
+        }
+        AlertDialog.Builder(act)
+            .setTitle(AppLang.t("🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)"))
+            .setMessage(AppLang.t(
+                "این کانال‌ها محتوای مخصوص بزرگسالان دارند و فقط برای افراد ۱۸ سال به بالا هستند.\n" +
+                    "• روشن‌کردن رمز برنامه می‌خواهد (اگر رمز ندارید، اول ساخته می‌شود).\n" +
+                    "• بعد از روشن‌شدن، هر بار برای دیدنشان باید رمز را وارد کنید (۱۰ دقیقه باز می‌ماند).\n" +
+                    "• مسئولیت استفاده با خود کاربر است و قوانین کشور شما برعهدهٔ شماست.",
+                "These channels contain adult content and are only for people aged 18 or over.\n" +
+                    "• Turning them on needs the app PIN (one is created first if you have none).\n" +
+                    "• Once on, you must enter the PIN each time to see them (stays open for 10 minutes).\n" +
+                    "• Use is your own responsibility, and your country's laws are yours to follow."
+            ))
+            .setPositiveButton(AppLang.t("من ۱۸ سال یا بیشتر دارم", "I am 18 or older")) { _, _ ->
+                unlock(act) { setAdult(act, true); onChanged() }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
 
     /** رمز را می‌پرسد و در صورت درست‌بودن [onOk] را اجرا می‌کند. اگر رمز برنامه ساخته نشده، اول ساخته می‌شود. */
     fun unlock(act: AppCompatActivity, onOk: () -> Unit) {

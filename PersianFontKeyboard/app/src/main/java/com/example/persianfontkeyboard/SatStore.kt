@@ -15,13 +15,22 @@ data class SatPreset(
     val en: String,
     val url: String,
     val hint: SatOrigin?,
-    val defaultOn: Boolean
+    val defaultOn: Boolean,
+    /** آدرس‌های جایگزین (آینه) وقتی آدرس اصلی باز نشد یا منقضی/جابه‌جا شده بود */
+    val mirrors: List<String> = emptyList(),
+    /** نسخهٔ فهرست منبع‌ها که این منبع در آن اضافه شد (برای روشن‌شدن خودکار منبع‌های تازهٔ پیش‌فرض‌روشن) */
+    val addedIn: Int = 1
 ) {
     fun title(english: Boolean) = if (english) en else fa
 }
 
 object SatPresets {
     private const val BASE = "https://iptv-org.github.io/iptv/"
+    private const val SL_RAW = "https://raw.githubusercontent.com/streamline-iptv/iptv-playlists/dist/"
+    private const val SL_CDN = "https://cdn.jsdelivr.net/gh/streamline-iptv/iptv-playlists@dist/"
+
+    /** هر بار منبع آماده‌ای اضافه شود این شماره بالا می‌رود. */
+    const val VERSION = 2
 
     val all: List<SatPreset> = listOf(
         SatPreset("ir", "ایران (صداوسیما و …)", "Iran (IRIB and more)", BASE + "countries/ir.m3u", SatOrigin.IRANIAN, true),
@@ -62,8 +71,23 @@ object SatPresets {
         SatPreset("cat_doc", "دستهٔ مستند", "Category: Documentary", BASE + "categories/documentary.m3u", null, false),
         SatPreset("cat_edu", "دستهٔ آموزشی", "Category: Education", BASE + "categories/education.m3u", null, false),
         SatPreset("cat_rel", "دستهٔ مذهبی", "Category: Religious", BASE + "categories/religious.m3u", null, false),
+        // فقط وقتی بزرگسال «کانال‌های ۱۸+» را روشن کرده باشد دانلود می‌شود (SatParental.adultEnabled)
+        SatPreset("nsfw", "🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)", BASE + "index.nsfw.m3u", null, false, addedIn = 2),
         // فهرست جداگانه با کانال‌های رایگان و رسمی (پروژهٔ Free-TV)
-        SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false)
+        SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false),
+        // فهرست‌های Streamline (پروژهٔ متن‌باز streamline-iptv؛ شاخهٔ dist مرتب به‌روز می‌شود)
+        SatPreset(
+            "sl_all", "Streamline (همهٔ کانال‌ها؛ حجیم)", "Streamline (all channels; large)", SL_RAW + "index.m3u", null, true,
+            mirrors = listOf(SL_CDN + "index.m3u"), addedIn = 2
+        ),
+        SatPreset(
+            "sl_us", "Streamline — آمریکا", "Streamline — United States", SL_RAW + "countries/us.m3u", null, true,
+            mirrors = listOf(SL_CDN + "countries/us.m3u"), addedIn = 2
+        ),
+        SatPreset(
+            "sl_uk", "Streamline — بریتانیا", "Streamline — United Kingdom", SL_CDN + "countries/uk.m3u", null, true,
+            mirrors = listOf(SL_RAW + "countries/uk.m3u"), addedIn = 2
+        )
     )
 
     fun byId(id: String): SatPreset? = all.firstOrNull { it.id == id }
@@ -141,12 +165,22 @@ object SatStore {
     fun enabledIds(ctx: Context): Set<String> {
         val p = prefs(ctx)
         val saved = p.getStringSet("enabled_ids", null)
-        if (saved != null) return saved.toSet()
+        if (saved != null) {
+            // منبع‌های پیش‌فرض‌روشنی که در نسخه‌های تازه‌تر اضافه شده‌اند، یک بار برای کاربران قدیمی هم روشن می‌شوند
+            val ver = p.getInt("preset_ver", 1)
+            if (ver < SatPresets.VERSION) {
+                val merged = saved.toMutableSet()
+                SatPresets.all.filter { it.defaultOn && it.addedIn > ver }.forEach { merged.add(it.id) }
+                p.edit().putStringSet("enabled_ids", HashSet(merged)).putInt("preset_ver", SatPresets.VERSION).apply()
+                return merged
+            }
+            return saved.toSet()
+        }
         return SatPresets.all.filter { it.defaultOn }.map { it.id }.toSet()
     }
 
     fun setEnabledIds(ctx: Context, ids: Set<String>) {
-        prefs(ctx).edit().putStringSet("enabled_ids", HashSet(ids)).apply()
+        prefs(ctx).edit().putStringSet("enabled_ids", HashSet(ids)).putInt("preset_ver", SatPresets.VERSION).apply()
     }
 
     // ------------------------------------------------------------------ اشتراک‌ها

@@ -50,7 +50,9 @@ object SatRepo {
         /** تعداد لینک‌های تازه‌ای که نسبت به فهرست قبلی پیدا شد */
         val added: Int = 0,
         /** تعداد لینک‌هایی که دیگر در منبع‌ها نیستند (منقضی/حذف‌شده) */
-        val removed: Int = 0
+        val removed: Int = 0,
+        /** تعداد لینک‌هایی که جمع‌آوری خودکار از گیت‌هاب/هاگینگ‌فیس به فهرست اضافه کرد */
+        val discovered: Int = 0
     )
 
     private class Fetched(
@@ -84,7 +86,7 @@ object SatRepo {
         val app = ctx.applicationContext
         val enabled = SatStore.enabledIds(app)
         val accounts = SatStore.accounts(app).filter { it.id in enabled }
-        val presets = SatPresets.all.filter { it.id in enabled }
+        val presets = SatPresets.all.filter { it.id in enabled && (it.id != "nsfw" || SatParental.adultEnabled(app)) }
         val errors = ArrayList<String>()
         val results = ArrayList<Fetched>()
         val pool = Executors.newFixedThreadPool(4)
@@ -92,6 +94,8 @@ object SatRepo {
             val tasks = ArrayList<Callable<Fetched>>()
             accounts.forEach { a -> tasks.add(Callable { fetchAccount(app, a, force) }) }
             presets.forEach { p -> tasks.add(Callable { fetchPreset(app, p, force) }) }
+            // جمع‌آوری خودکار تازه‌ترین لینک‌ها از مخزن‌های به‌روز گیت‌هاب و هاگینگ‌فیس (آخرین کار، تا منبع‌های اصلی اولویت داشته باشند)
+            if (SatSmartSettings.autoDiscover(app)) tasks.add(Callable { fetchDiscovered(app, force) })
             for (f in pool.invokeAll(tasks)) {
                 try { results.add(f.get()) } catch (e: Exception) { errors.add(e.message ?: e.toString()) }
             }
@@ -108,7 +112,8 @@ object SatRepo {
             f.error?.let { errors.add("${f.title}: $it") }
             for (c in f.channels) if (seen.add(c.url)) all.add(c)
         }
-        val items = SatClassifier.buildItems(SatHealth.apply(app, all))
+        val discovered = all.count { it.sourceId == "auto" }
+        val items = SatClassifier.buildItems(SatHealth.apply(app, all), null, SatParental.adultEnabled(app))
         // مقایسه با فهرست قبلی: چند لینک تازه آمده و چند لینک منقضی (دیگر در منبع‌ها نیست)
         val oldUrls = HashSet<String>()
         current.forEach { it -> it.variants.forEach { v -> oldUrls.add(v.url) } }
@@ -122,7 +127,7 @@ object SatRepo {
             SatStore.setLastUpdate(app, System.currentTimeMillis())
             if (force) lastForce = System.currentTimeMillis()
         }
-        return Loaded(items, errors, skipped, net, added, removed)
+        return Loaded(items, errors, skipped, net, added, removed, discovered)
     }
 
     /**
@@ -169,20 +174,41 @@ object SatRepo {
     private fun mirrorsOf(p: SatPreset): List<String> {
         val marker = "/countries/"
         val i = p.url.indexOf(marker)
-        if (i < 0 || !p.url.endsWith(".m3u")) return emptyList()
-        val cc = p.url.substring(i + marker.length)
-        return listOf(
-            "https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/$cc",
-            "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/$cc"
-        )
+        val iptvOrg: List<String> = if (i < 0 || !p.url.endsWith(".m3u") || !p.url.startsWith("https://iptv-org.github.io/")) emptyList() else {
+            val cc = p.url.substring(i + marker.length)
+            listOf(
+                "https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/$cc",
+                "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/$cc"
+            )
+        }
+        return p.mirrors + iptvOrg
     }
 
+    /**
+     * اولین آدرسِ سالم را برمی‌گرداند؛ پاسخی که پلی‌لیست M3U نباشد (مثلاً صفحهٔ خطا یا مخزن جابه‌جاشده)
+     * هم «خراب» حساب می‌شود و آدرس بعدی (آینه) امتحان می‌شود.
+     */
     private fun downloadFirst(urls: List<String>, headers: Map<String, String>): String {
         var first: Exception? = null
         for (u in urls) {
-            try { return download(u, headers) } catch (e: Exception) { if (first == null) first = e }
+            try {
+                val t = download(u, headers)
+                if (SatDiscoveryLogic.looksLikeM3u(t)) return t
+                throw IOException("not an M3U playlist")
+            } catch (e: Exception) { if (first == null) first = e }
         }
         throw first ?: IOException("no url")
+    }
+
+    /** لینک‌های تازهٔ جمع‌آوری‌شده از گیت‌هاب و هاگینگ‌فیس (خطاهای این بخش مانع منبع‌های اصلی نمی‌شود). */
+    private fun fetchDiscovered(app: Context, force: Boolean): Fetched {
+        val title = AppLang.t("جمع‌آوری خودکار (گیت‌هاب و هاگینگ‌فیس)", "Auto-collected (GitHub and Hugging Face)")
+        return try {
+            val r = SatDiscovery.run(app, force, SatParental.adultEnabled(app))
+            Fetched(title, r.channels, 0, if (r.channels.isEmpty() && r.errors.isNotEmpty()) r.errors.first() else null, r.fromNetwork)
+        } catch (e: Exception) {
+            Fetched(title, emptyList(), 0, e.message ?: e.toString(), false)
+        }
     }
 
     private fun fetchPreset(app: Context, p: SatPreset, force: Boolean): Fetched {

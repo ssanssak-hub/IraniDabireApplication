@@ -338,8 +338,10 @@ class SatelliteTvActivity : AppCompatActivity() {
                 if (force && !auto) {
                     toast(
                         if (r.fromNetwork) AppLang.t(
-                            "لینک‌ها به‌روز شد: ${n(r.added)} لینک تازه، ${n(r.removed)} لینک منقضی/حذف‌شده",
-                            "Links updated: ${n(r.added)} new, ${n(r.removed)} expired or removed"
+                            "لینک‌ها به‌روز شد: ${n(r.added)} لینک تازه، ${n(r.removed)} لینک منقضی/حذف‌شده" +
+                                (if (r.discovered > 0) " (${n(r.discovered)} لینک از گیت‌هاب/هاگینگ‌فیس جمع شد)" else ""),
+                            "Links updated: ${n(r.added)} new, ${n(r.removed)} expired or removed" +
+                                (if (r.discovered > 0) " (${n(r.discovered)} links collected from GitHub/Hugging Face)" else "")
                         ) else AppLang.t(
                             "اینترنت یا سرور فهرست‌ها در دسترس نبود (اگر VPN دارید روشن/عوض کنید)؛ فهرست ذخیره‌شده نمایش داده شد",
                             "The list servers weren't reachable (try turning a VPN on or switching it); showing the saved list"
@@ -389,6 +391,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             Scope.AFGHAN -> all.filter { it.info.origin == SatOrigin.AFGHAN }
             Scope.FOREIGN -> all.filter { it.info.origin == SatOrigin.FOREIGN }
         }
+        // کانال‌های ۱۸+ فقط تا ۱۰ دقیقه بعد از وارد کردن رمز برنامه دیده می‌شوند
+        if (!SatParental.adultVisible(this)) l = l.filter { !it.info.adult }
         country?.let { c -> l = l.filter { it.info.country == c } }
         if (query.isNotBlank()) {
             val q = SatClassifier.norm(query)
@@ -716,7 +720,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)"),
             AppLang.t("🔔 یادآورهای برنامه‌ها", "🔔 Programme reminders"),
             AppLang.t("🔗 کانال‌های سالم من (M3U شخصی)", "🔗 My healthy channels (personal M3U)"),
-            AppLang.t("🩺 آزمون سلامت علاقه‌مندی‌ها (همین حالا)", "🩺 Test my favorites now")
+            AppLang.t("🩺 آزمون سلامت علاقه‌مندی‌ها (همین حالا)", "🩺 Test my favorites now"),
+            AppLang.t("🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -740,6 +745,7 @@ class SatelliteTvActivity : AppCompatActivity() {
                     13 -> SatSmartSettings.showDialog(this) { refreshList() }
                     14 -> SatReminders.showListDialog(this) { key -> SatRepo.find(key)?.let { open(it) } }
                     15 -> SatHealthyList.showDialog(this, all, { pickHealthyLocation.launch("my_healthy_channels.m3u") }) { refreshList() }
+                    17 -> SatParental.showAdultSettings(this) { load(false) }
                     16 -> {
                         val favs = SatStore.favorites(this)
                         val favItems = all.filter { it.key in favs }
@@ -770,13 +776,15 @@ class SatelliteTvActivity : AppCompatActivity() {
             .setMessage(AppLang.t(
                 "• این بخش فقط یک پخش‌کننده است؛ خود برنامه سیگنال ماهواره دریافت نمی‌کند و چیزی بازپخش نمی‌کند.\n" +
                     "• کانال‌های آماده از پروژهٔ متن‌باز iptv-org (لینک‌های عمومیِ منتشرشده توسط خود شبکه‌ها) می‌آیند؛ بعضی ممکن است قطع یا محدود به یک منطقه باشند.\n" +
+                    "• با «به‌روزرسانی لینک کانال‌ها» برنامه می‌تواند تازه‌ترین لینک‌ها را از مخزن‌های عمومی و به‌روز گیت‌هاب و هاگینگ‌فیس هم جمع کند (در «امکانات هوشمند» قابل خاموش‌کردن است)؛ این لینک‌ها نامطمئن‌اند و فقط سالم‌هایشان جلو می‌آید.\n" +
                     "• اگر اشتراک قانونی خودتان را دارید (لینک M3U یا Xtream Codes)، از «اشتراک‌ها و رمزهای من» اضافه‌ش کنید؛ رمزها رمزنگاری‌شده روی همین گوشی نگه داشته می‌شوند.\n" +
-                    "• مسئولیت محتوای فهرست‌های شخصی با خود کاربر است. کانال‌های ۱۸+ همیشه پنهان می‌شوند.\n" +
+                    "• مسئولیت محتوای فهرست‌های شخصی با خود کاربر است. کانال‌های ۱۸+ پیش‌فرض پنهان‌اند و فقط بزرگسال با رمز برنامه می‌تواند روشنشان کند.\n" +
                     "• در صفحهٔ پخش، زیرنویس زنده، ترجمه و دوبلهٔ زنده (با موتور ترجمهٔ برنامه) هم هست.",
                 "• This section is only a player: the app receives no satellite signal and rebroadcasts nothing.\n" +
                     "• Ready-made channels come from the open-source iptv-org project (public links published by the channels themselves); some may be down or region-limited.\n" +
+                    "• When you tap “Update channel links”, the app can also collect the newest links from public, recently updated GitHub and Hugging Face repositories (can be turned off in Smart features); those links are untrusted and only the working ones are moved to the front.\n" +
                     "• If you have your own legal subscription (M3U link or Xtream Codes), add it under “My subscriptions and passwords”; passwords are kept encrypted on this phone.\n" +
-                    "• The user is responsible for the content of personal lists. 18+ channels are always hidden.\n" +
+                    "• The user is responsible for the content of personal lists. 18+ channels are hidden by default; only an adult can turn them on, with the app PIN.\n" +
                     "• The player also offers live subtitles, translation and dubbing (with the app's translation engine)."
             ))
             .setCancelable(then == null)
@@ -788,7 +796,7 @@ class SatelliteTvActivity : AppCompatActivity() {
     }
 
     private fun showSourcesDialog() {
-        val presets = SatPresets.all
+        val presets = SatPresets.all.filter { it.id != "nsfw" || SatParental.adultEnabled(this) }
         val accounts = SatStore.accounts(this)
         val ids = presets.map { it.id } + accounts.map { it.id }
         val labels = presets.map { it.title(en()) } + accounts.map { "🔑 " + it.title }

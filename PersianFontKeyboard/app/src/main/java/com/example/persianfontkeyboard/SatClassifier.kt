@@ -36,7 +36,7 @@ data class SatInfo(
     val origin: SatOrigin,
     /** کد دو حرفی کشور (حروف کوچک) یا خالی */
     val country: String,
-    /** محتوای نامناسب (۱۸+)؛ این کانال‌ها هرگز در فهرست نمایش داده نمی‌شوند */
+    /** محتوای ۱۸+؛ پیش‌فرض در فهرست نمی‌آید و فقط وقتی بزرگسال آن را (با رمز برنامه) روشن کرده باشد ساخته می‌شود */
     val adult: Boolean
 )
 
@@ -248,15 +248,15 @@ object SatClassifier {
     }
 
     /**
-     * فهرست کانال‌ها را تمیز می‌کند: کانال‌های ۱۸+ حذف می‌شوند، لینک‌های یک کانال با هم یک ردیف می‌شوند
+     * فهرست کانال‌ها را تمیز می‌کند: کانال‌های ۱۸+ حذف می‌شوند (مگر [includeAdult])، لینک‌های یک کانال با هم یک ردیف می‌شوند
      * (بهترین کیفیت اول) و ردیف‌ها بر پایهٔ نام مرتب می‌شوند.
      */
-    fun buildItems(channels: List<SatChannel>, sourceHint: SatOrigin? = null): List<SatItem> {
+    fun buildItems(channels: List<SatChannel>, sourceHint: SatOrigin? = null, includeAdult: Boolean = false): List<SatItem> {
         val groups = LinkedHashMap<String, MutableList<SatChannel>>()
         val infos = HashMap<String, SatInfo>()
         for (ch in channels) {
             val info = classify(ch, sourceHint ?: ch.hint)
-            if (info.adult) continue
+            if (info.adult && !includeAdult) continue
             val key = keyOf(ch)
             groups.getOrPut(key) { ArrayList() }.add(ch)
             val old = infos[key]
