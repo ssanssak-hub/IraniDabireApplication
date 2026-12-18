@@ -32,6 +32,37 @@ object LearnSettings {
     fun zalRule(c: Context) = p(c).getBoolean("zal_rule", true)
     fun setZalRule(c: Context, v: Boolean) = p(c).edit().putBoolean("zal_rule", v).apply()
 
+    /** IGi برای هر واژه‌ای که به «گی» ختم می‌شود (پیش‌فرض خاموش؛ رنگی ← rAnGi و با روشن‌بودن rAnIGi). */
+    fun igiRule(c: Context) = p(c).getBoolean("igi_rule", false)
+    fun setIgiRule(c: Context, v: Boolean) = p(c).edit().putBoolean("igi_rule", v).apply()
+
+    /** ـُو (ضمه + و) ← Uv در مبدل فارسی ← دبیره (پیش‌فرض روشن). */
+    fun uvRule(c: Context) = p(c).getBoolean("uv_rule", true)
+    fun setUvRule(c: Context, v: Boolean) = p(c).edit().putBoolean("uv_rule", v).apply()
+
+    /** استثناهای شخصی مبدل: «واژهٔ فارسی ← نگارش دبیره»؛ بر همهٔ قاعده‌ها مقدم‌اند. */
+    fun exceptions(c: Context): List<Pair<String, String>> =
+        p(c).getString("user_exc", "").orEmpty().lines().mapNotNull { l ->
+            val i = l.indexOf('\t')
+            if (i <= 0 || i == l.length - 1) null else l.substring(0, i) to l.substring(i + 1)
+        }
+
+    /** کلید: واژهٔ فارسی بی‌اعراب و نرمال‌شده؛ مقدار: کلیدهای دبیره. */
+    fun exceptionMap(c: Context): Map<String, String> = exceptions(c).associate { DabirehCore.canonPersian(it.first) to it.second }
+
+    private fun saveExceptions(c: Context, list: List<Pair<String, String>>) =
+        p(c).edit().putString("user_exc", list.joinToString("\n") { it.first + "\t" + it.second }).apply()
+
+    fun setException(c: Context, fa: String, keys: String) {
+        val key = DabirehCore.canonPersian(fa)
+        saveExceptions(c, exceptions(c).filter { DabirehCore.canonPersian(it.first) != key } + (fa.trim() to keys.trim()))
+    }
+
+    fun removeException(c: Context, fa: String) {
+        val key = DabirehCore.canonPersian(fa)
+        saveExceptions(c, exceptions(c).filter { DabirehCore.canonPersian(it.first) != key })
+    }
+
     fun looseLatin(c: Context) = p(c).getBoolean("loose_latin", true)
     fun setLooseLatin(c: Context, v: Boolean) = p(c).edit().putBoolean("loose_latin", v).apply()
 

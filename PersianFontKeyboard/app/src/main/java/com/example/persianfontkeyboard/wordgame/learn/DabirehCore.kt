@@ -233,14 +233,21 @@ object DabirehCore {
 
     private fun wordKeysToPersian(w0: String): String {
         if (w0 == "P") return "و"
-        val w = w0.replace("Iy", "E").replace("Uv", "^")
+        // استثنا: tAPwir ← تغییر (دو «ی»)
+        val tg = w0.indexOf("tAPwir")
+        if (tg >= 0) {
+            val pre = w0.substring(0, tg)
+            val post = w0.substring(tg + 6)
+            return (if (pre.isEmpty()) "" else wordKeysToPersian(pre)) + "تغییر" + (if (post.isEmpty()) "" else wordKeysToPersian(post))
+        }
+        // iy ← یک «ی» (بجز تغییر)؛ Iy ← E؛ Uv ← ^
+        val w = w0.replace("Iy", "E").replace("Uv", "^").replace("iy", "i")
         val sb = StringBuilder()
         var k = 0
         // واو معادله: «خ» آغازین پیش از ا / ُ ← «خو»
         if (w.length > 2 && w[0] == 'x' && (w[1] == 'a' || w[1] == 'U')) { sb.append("خو"); k = 1; if (w[1] == 'U') k = 2 }
         else if (w.startsWith("xio")) { sb.append("خوی"); k = 2 }
         var idx = k
-        if (k == 1) { /* پس از «خو» خودِ a را ادامه می‌دهیم */ }
         while (idx < w.length) {
             val c = w[idx]
             val start = idx == 0
@@ -256,7 +263,10 @@ object DabirehCore {
                 'P' -> if (last && idx > 0) {
                     val prev = w[idx - 1]
                     if (isKeyVowel(prev) && prev != 'A' && prev != 'U') sb.append("ی") else sb.append("\u0650")
+                } else if (idx > 0 && idx + 1 < w.length && w[idx + 1] == 'a') {
+                    sb.append("آ"); idx++                       // Pa در میانهٔ واژه ← آ
                 } else sb.append("ء")
+                'x' -> if (idx > 0 && idx + 1 < w.length && w[idx + 1] == 'U') { sb.append("خو"); idx++ } else sb.append("خ")
                 'r' -> if (idx + 1 < w.length && w[idx + 1] == 'r') { sb.append("رّ"); idx++ } else sb.append("ر")
                 else -> sb.append(keyToPersianCons[c] ?: c.toString())
             }
@@ -272,80 +282,164 @@ object DabirehCore {
     private fun isVowelLetter(c: Char?) = c == 'ا' || c == 'آ' || c == 'و' || c == 'ی'
 
     /** فارسی ← دبیره ایرانی؛ بدون اعراب، مصوت‌های کوتاه حدس زده می‌شوند، پس نتیجه تقریبی است. */
-    fun persianToKeys(persian: String, zalRule: Boolean = true): String {
+    fun persianToKeys(
+        persian: String, zalRule: Boolean = true, igiAll: Boolean = false,
+        uvDamma: Boolean = true, exceptions: Map<String, String> = emptyMap()
+    ): String {
         val sb = StringBuilder()
         var i = 0
-        val s = persian
+        // «خواجه گی» (با فاصله) مثل «خواجه‌گی» است: یک واژه با پسوند گی
+        val s = persian.replace(Regex("ه[ \\t]+گی(?![\\u0600-\\u06FF])"), "ه\u200Cگی")
         while (i < s.length) {
             if (s[i].isWhitespace()) { sb.append(s[i]); i++; continue }
             var j = i
             while (j < s.length && !s[j].isWhitespace()) j++
-            sb.append(persianWordToKeys(s.substring(i, j), zalRule))
+            val token = s.substring(i, j)
+            // استثناهای شخصی کاربر بر همهٔ قاعده‌ها مقدم‌اند
+            val own = if (exceptions.isEmpty()) null else exceptions[canonPersian(token)]
+            sb.append(own ?: persianWordToKeys(token, zalRule, igiAll, uvDamma))
             i = j
         }
         return sb.toString()
     }
 
-    private fun persianWordToKeys(raw: String, zalRule: Boolean): String {
+    private const val ZWNJ = '\u200C'
+    private const val FATHA = '\u064E'
+    private const val KASRA = '\u0650'
+    private const val DAMMA = '\u064F'
+
+    /** نشانگر موقت واژهٔ «تغییر» (استثنا: tAPwir). */
+    private const val TAGHYIR = '\uE001'
+    private val taghyirRe = Regex("ت[\u064B-\u0652]*غ[\u064B-\u0652]*ی[\u064B-\u0652]*ی[\u064B-\u0652]*ر")
+
+    /**
+     * فارسی ← دبیره ایرانی (تقریبی؛ مصوت‌های کوتاه اگر نوشته نشده باشند حدس زده نمی‌شوند). قاعده‌ها:
+     *  • واو معادله (در هر جای واژه، پس واژه‌هایی که این واژه‌ها را دارند هم اسکلت‌شان می‌ماند):
+     *    خوا ← xa ، خوی ← xi ، خو + هر چیز دیگر ← xU؛ مانند خواب xab، خواست xast، خور xUr، خویش xio، خوش xUo.
+     *  • «ه» ناخوانا در پایان واژه (یا پیش از نیم‌فاصله) ← I ؛ با فتحه پیش از آن ← Ah ، با ضمه ← Uh ، با کسره ← I
+     *    (به ← bI ؛ بِه ← bIh).
+     *  • پایان واژه «گی» ← IGi: همیشه برای خواجگی و «ه + گی» (خواجه گی ← xajIGi)، و برای هر واژهٔ گی‌دار
+     *    (زندگی، رنگی…) فقط اگر [igiAll] روشن باشد (پیش‌فرض خاموش؛ رنگی ← rnGi).
+     *  • ـِی / اِی ← Iy ؛ دو «ی» پشت هم ← iy ؛ اُو و ـُو ← Uv.
+     *  • آ در میانهٔ واژه ← Pa . پایان «های» ← hayP و پایان «هایی» ← hayi . واژهٔ «تغییر» ← tAPwir.
+     */
+    private fun persianWordToKeys(raw: String, zalRule: Boolean, igiAll: Boolean = false, uvDamma: Boolean = true): String {
         if (raw == "و") return "P"
         val rawNorm = stripMarks(raw)
         val keepZal = !zalRule || zalStems.any { rawNorm.contains(it) }
-        val w = normalizePersian(raw).replace("\u0640", "")
+        var w = normalizePersian(raw).replace("\u0640", "")
+        w = taghyirRe.replace(w, TAGHYIR.toString())
+        val suffix = ArrayList<String>()
+        if (w.endsWith("هایی")) { suffix.addAll(listOf("h", "a", "y", "i")); w = w.dropLast(4) }
+        else if (w.endsWith("های")) { suffix.addAll(listOf("h", "a", "y", "P!")); w = w.dropLast(3) }
         val n = w.length
         val out = ArrayList<String>()
         fun prevLetter(idx: Int): Char? { var k = idx - 1; while (k >= 0 && stripMarks(w[k].toString()).isEmpty()) k--; return if (k >= 0) w[k] else null }
         fun nextLetter(idx: Int): Char? { var k = idx + 1; while (k < n && stripMarks(w[k].toString()).isEmpty()) k++; return if (k < n) w[k] else null }
+        val isBeh = stripMarks(w) == "به"
+        // واژهٔ خواجه/خواجگی همیشه IGi دارد؛ برای بقیه، IGi پس از «ه» همیشه و برای هر واژهٔ گی‌دار فقط اگر کاربر بخواهد ([igiAll])
+        val igiForced = rawNorm.contains("خواج")
         var i = 0
-        // واو معادله
-        if (n > 2 && w[0] == 'خ' && w[1] == 'و') {
-            val nx = w[2]
-            out.add("x")
-            i = 2
-            if (nx != 'ا' && nx != 'ی') out.add("U")
-        }
-        while (i < n) {
+        loop@ while (i < n) {
             val c = w[i]
+            // اُو (ow) ← Uv
+            if (c == 'ا' && i + 2 < n && w[i + 1] == DAMMA && w[i + 2] == 'و') {
+                out.add("U"); out.add("v"); i += 3; continue@loop
+            }
+            // ـُو (ضمه + و) ← Uv، در میانه و پایان واژه
+            if (uvDamma && c == DAMMA && i + 1 < n && w[i + 1] == 'و') {
+                out.add("U"); out.add("v"); i += 2; continue@loop
+            }
             when (c) {
-                'آ' -> out.add("a")
+                TAGHYIR -> { out.addAll(listOf("t", "A", "P", "w", "i", "r")) }
+                'خ' -> {
+                    // واو معادله: خوا ← xa ، خوی ← xi ، خو+دیگر ← xU (هر جای واژه)
+                    var j = i + 1
+                    if (j < n && w[j] == DAMMA) j++
+                    if (j + 1 < n && w[j] == 'و') {
+                        val nx2 = w[j + 1]
+                        out.add("x")
+                        when (nx2) {
+                            'ا' -> { i = j + 1; continue@loop }
+                            'ی' -> { out.add("i"); i = j + 2; continue@loop }
+                            else -> { out.add("U"); i = j + 1; continue@loop }
+                        }
+                    }
+                    out.add("x")
+                }
+                'آ' -> if (i == 0 || w[i - 1] == ZWNJ) out.add("a") else { out.add("P!"); out.add("a") }
                 'ا' -> {
                     val nx = if (i + 1 < n) w[i + 1] else null
                     if (i == 0 && nx == 'ی') { out.add("i"); i++ }
                     else if (i == 0 && nx == 'و') { out.add("u"); i++ }
+                    else if (i == 0 && (nx == FATHA || nx == KASRA || nx == DAMMA)) { /* الفِ حامل مصوت: خودِ نشانه مصوت را می‌نویسد */ }
                     else if (i == 0) out.add("A") else out.add("a")
                 }
                 'أ' -> out.add("A")
                 'إ' -> out.add("I")
                 'ء' -> out.add("P")
                 'ی' -> {
-                    val pv = prevLetter(i); val nx = nextLetter(i)
-                    val cons = pv == null || (isVowelLetter(pv) && pv != 'ی') || (nx != null && isVowelLetter(nx) && nx != 'ی')
-                    out.add(if (cons) "y" else "i")
+                    val pm = if (i > 0) w[i - 1] else null
+                    if (pm == KASRA) {
+                        out.add("y")                           // ـِی ← Iy
+                    } else if (i + 1 < n && w[i + 1] == 'ی') {
+                        out.add("i"); out.add("y"); i++        // دو «ی» پشت هم ← iy
+                    } else {
+                        val pv = prevLetter(i); val nx = nextLetter(i)
+                        val cons = pv == null || (isVowelLetter(pv) && pv != 'ی') || (nx != null && isVowelLetter(nx) && nx != 'ی')
+                        out.add(if (cons) "y" else "i")
+                    }
                 }
                 'و' -> {
                     val pv = prevLetter(i)
                     out.add(if (pv == null || isVowelLetter(pv)) "V" else "u")
                 }
-                '\u064E' -> out.add("A")
-                '\u0650' -> out.add("I")
-                '\u064F' -> out.add("U")
+                FATHA -> out.add("A")
+                KASRA -> out.add("I")
+                DAMMA -> out.add("U")
                 '\u0651' -> if (out.isNotEmpty()) out.add(out.last())
                 '\u0652', '\u0670' -> {}
                 'ه' -> {
                     val pv = prevLetter(i)
-                    val finalH = i == n - 1 && n > 1 && w != "به" && !isVowelLetter(pv)
-                    out.add(if (finalH) "I" else "h")
+                    var j = i + 1
+                    while (j < n && w[j] in '\u064B'..'\u0652') j++
+                    val atEnd = j >= n || w[j] == ZWNJ
+                    val silent = atEnd && n > 1 && !isVowelLetter(pv)
+                    val restAfter = w.substring(i + 1).replace(ZWNJ.toString(), "")
+                    if (restAfter == "گی" && pv != null && !isVowelLetter(pv)) {
+                        // «ه» پیش از گی (خواجه‌گی): ناخوانا و جای آن را I در IGi می‌گیرد
+                    } else if (silent) {
+                        val pm = if (i > 0) w[i - 1] else null
+                        when {
+                            pm == FATHA || pm == DAMMA -> out.add("h")          // ـَه Ah ، ـُه Uh
+                            pm == KASRA -> if (isBeh) out.add("h")              // ـِه I (بِه ← bIh)
+                            else -> out.add("I")                                // ه / ـه I
+                        }
+                    } else out.add("h")
+                }
+                'گ' -> {
+                    // پایان واژه گی ← IGi
+                    val afterHe = i >= 1 && (w[i - 1] == 'ه' || (w[i - 1] == ZWNJ && i >= 2 && w[i - 2] == 'ه'))
+                    if (i >= 1 && w.substring(i + 1) == "ی" && (igiAll || igiForced || afterHe)) {
+                        if (out.lastOrNull() != "I") out.add("I")
+                        out.add("G"); out.add("i")
+                        i += 2
+                        continue@loop
+                    }
+                    out.add("g")
                 }
                 'ذ' -> out.add(if (keepZal) "Z" else "z")
                 'ب' -> out.add("b"); 'پ' -> out.add("p"); 'ت' -> out.add("t"); 'ج' -> out.add("j")
-                'چ' -> out.add("c"); 'خ' -> out.add("x"); 'د' -> out.add("d"); 'ر' -> out.add("r")
+                'چ' -> out.add("c"); 'د' -> out.add("d"); 'ر' -> out.add("r")
                 'ز' -> out.add("z"); 'ژ' -> out.add("e"); 'س' -> out.add("s"); 'ش' -> out.add("o")
                 'غ' -> out.add("w"); 'ف' -> out.add("f"); 'ق' -> out.add("q"); 'ک' -> out.add("k")
-                'گ' -> out.add("g"); 'ل' -> out.add("l"); 'م' -> out.add("m"); 'ن' -> out.add("n")
+                'ل' -> out.add("l"); 'م' -> out.add("m"); 'ن' -> out.add("n")
                 else -> if (stripMarks(c.toString()).isNotEmpty()) out.add(c.toString())
             }
             i++
         }
-        return applyKaelil(chooseBackFront(out)).joinToString("")
+        out.addAll(suffix)
+        return applyKaelil(chooseBackFront(out)).joinToString("") { if (it == "P!") "P" else it }
     }
 
     /** k/g ← k,g یا K,G بر پایهٔ مصوت پسین (وگرنه پیشین). */
@@ -381,6 +475,66 @@ object DabirehCore {
             res.add(keys[i])
         }
         return res
+    }
+
+    // ------------------------------------------------------------------ توضیح قاعده‌های اعمال‌شده و هشدار ابهام
+
+    /** واژه‌های فارسی که نگارش دبیره‌شان یکی است و نمی‌توان فقط از روی دبیره فهمید کدام است. */
+    val ambiguousPairs: Map<String, List<String>> = mapOf(
+        "xan" to listOf("خان", "خوان"),
+        "xar" to listOf("خار", "خوار"),
+        "xast" to listOf("خاست", "خواست")
+    )
+
+    /**
+     * فهرست کوتاه «کدام قاعده روی کدام واژه اعمال شد» و هشدارهای ابهام، برای نمایش زیر خروجی مبدل.
+     * فقط برای ورودی فارسی-عربی است. هر خط یک واژه و یک قاعده دارد؛ هشدار با ⚠ شروع می‌شود.
+     */
+    fun explainRules(
+        persian: String, igiAll: Boolean = false, uvDamma: Boolean = true,
+        exceptions: Map<String, String> = emptyMap(), maxLines: Int = 10
+    ): List<String> {
+        val lines = ArrayList<String>()
+        val seen = HashSet<String>()
+        fun add(l: String) { if (lines.size < maxLines && seen.add(l)) lines.add(l) }
+        val words = persian.split(Regex("\\s+")).filter { it.isNotBlank() }.distinct()
+        for (word in words) {
+            val canon = canonPersian(word)
+            if (exceptions.containsKey(canon)) { add("📌 $word: استثنای شما ← ${exceptions[canon]}"); continue }
+            val w = normalizePersian(word).replace("\u0640", "")
+            val bare = stripMarks(w)
+            ambiguousPairs.entries.firstOrNull { e -> e.value.any { canonPersian(it) == canon } }?.let { e ->
+                add("⚠ ${e.value.joinToString(" و ")} هر دو ${e.key} نوشته می‌شوند؛ «$word» را تنها از روی دبیره نمی‌توان تشخیص داد.")
+            }
+            if (taghyirRe.containsMatchIn(w)) add("$word: تغییر ← tAPwir (استثنا)")
+            if (Regex("خ\u064F?و.").containsMatchIn(w)) add("$word: واو معادله (خوا ← xa ، خوی ← xi ، خو ← xU)")
+            if (bare.endsWith("هایی")) add("$word: پایان «هایی» ← hayi")
+            else if (bare.endsWith("های")) add("$word: پایان «های» ← hayP")
+            // «ه» ناخوانا
+            for (heIdx in 1 until w.length) {
+                if (w[heIdx] != 'ه') continue
+                val atEnd = heIdx == w.length - 1 || w[heIdx + 1] == ZWNJ
+                val pv = w.substring(0, heIdx).lastOrNull { stripMarks(it.toString()).isNotEmpty() }
+                if (atEnd && bare.length > 1 && !isVowelLetter(pv)) {
+                    when (w[heIdx - 1]) {
+                        FATHA -> add("$word: ـَه ← Ah")
+                        DAMMA -> add("$word: ـُه ← Uh")
+                        KASRA -> add(if (bare == "به") "$word: بِه ← bIh (میوه)" else "$word: ـِه ← I")
+                        else -> add(if (bare == "به") "$word: به ← bI" else "$word: «ه» ناخوانا ← I")
+                    }
+                }
+            }
+            if (bare.endsWith("گی") && bare.length > 2) {
+                val afterHe = bare.length > 3 && bare[bare.length - 3] == 'ه'
+                if (igiAll || afterHe || bare.contains("خواج")) add("$word: پایان «گی» ← IGi")
+                else add("$word: پایان «گی» ← Gi (برای IGi گزینهٔ IGi را روشن کنید)")
+            }
+            if (w.contains("\u0650ی")) add("$word: ـِی ← Iy")
+            if (bare.contains("یی") && !bare.endsWith("هایی") && !taghyirRe.containsMatchIn(w)) add("$word: دو «ی» پشت هم ← iy")
+            if (w.indexOf('آ') > 0 && w[w.indexOf('آ') - 1] != ZWNJ) add("$word: آ در میانهٔ واژه ← Pa")
+            if (w.contains("ا\u064Fو") || (uvDamma && w.contains("\u064Fو"))) add("$word: ـُو ← Uv")
+        }
+        return lines
     }
 
     // ------------------------------------------------------------------ مقایسه (برای تصحیح پاسخ‌ها)

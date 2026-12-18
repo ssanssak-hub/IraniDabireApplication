@@ -104,6 +104,7 @@ class IraniLearnActivity : AppCompatActivity() {
     private var outL: TextView? = null
     private var outP: TextView? = null
     private var convStatus: TextView? = null
+    private var convRules: TextView? = null
     private var exportStatus: TextView? = null
     private var convRows: List<LearnConverterExport.Row> = emptyList()
 
@@ -870,8 +871,10 @@ class IraniLearnActivity : AppCompatActivity() {
         val sLock = switchRow("قفل‌بودن مرحله‌های بعدی", LearnSettings.lockStages(this)) {}
         val sLoose = switchRow("در لاتین نبودن نشانهٔ بلندی (ā ← a) خطا نباشد", LearnSettings.looseLatin(this)) {}
         val sZal = switchRow("اعمال خودکار دستور ذ", LearnSettings.zalRule(this)) {}
+        val sUv = switchRow("ـُو ← Uv (نُو ← nUv)", LearnSettings.uvRule(this)) {}
+        val sIgi = switchRow("IGi برای هر واژهٔ پایان‌یافته با «گی» (رنگی ← rnIGi)", LearnSettings.igiRule(this)) {}
         val sKg = switchRow("اصلاح خودکار k,g و c,ɟ (با اجازهٔ من)", LearnSettings.autoFixKg(this)) {}
-        for (v in listOf(sLock, sLoose, sZal, sKg)) lay.addView(v, st.lp(8))
+        for (v in listOf(sLock, sLoose, sZal, sIgi, sUv, sKg)) lay.addView(v, st.lp(8))
         AlertDialog.Builder(this)
             .setTitle("تنظیمات آموزش")
             .setView(ScrollView(this).also { it.addView(lay) })
@@ -884,6 +887,8 @@ class IraniLearnActivity : AppCompatActivity() {
                 LearnSettings.setLockStages(this, sLock.isChecked)
                 LearnSettings.setLooseLatin(this, sLoose.isChecked)
                 LearnSettings.setZalRule(this, sZal.isChecked)
+                LearnSettings.setIgiRule(this, sIgi.isChecked)
+                LearnSettings.setUvRule(this, sUv.isChecked)
                 LearnSettings.setAutoFixKg(this, sKg.isChecked)
                 if (screen == Screen.HOME) showHome()
             }
@@ -919,8 +924,12 @@ class IraniLearnActivity : AppCompatActivity() {
 
         add(switchRow("اصلاح خودکار k,g و c,ɟ (با اجازهٔ من)", LearnSettings.autoFixKg(this)) { LearnSettings.setAutoFixKg(this, it); runConvert(true) }, 8)
         add(switchRow("اعمال خودکار دستور ذ", LearnSettings.zalRule(this)) { LearnSettings.setZalRule(this, it); runConvert(false) }, 2)
+        add(switchRow("IGi برای هر واژهٔ پایان‌یافته با «گی» (مثلاً رنگی ← rnIGi)", LearnSettings.igiRule(this)) { LearnSettings.setIgiRule(this, it); runConvert(false) }, 2)
+        add(switchRow("ـُو ← Uv (مثلاً نُو ← nUv)", LearnSettings.uvRule(this)) { LearnSettings.setUvRule(this, it); runConvert(false) }, 2)
+        add(st.button("📌 استثناهای من (واژه‌هایی که همیشه به شکل دلخواه من نوشته شوند)") { showExceptionsDialog() }, 4)
 
         convStatus = st.label("", 11.5f, dim = true).also { add(it, 6) }
+        convRules = st.label("", 12f).also { add(it, 4) }
         outD = outCard("دبیره ایرانی (فونت اپلیکیشن)", true)
         outL = outCard("لاتین", false, speakable = true)
         outP = outCard("فارسی-عربی", false, speakable = true)
@@ -1031,9 +1040,9 @@ class IraniLearnActivity : AppCompatActivity() {
             val arabic = DabirehCore.isArabicScript(t)
             val zal = LearnSettings.zalRule(this)
             when (convSource) {
-                0 -> if (arabic) DabirehCore.keysToLatin(DabirehCore.persianToKeys(DabirehCore.normalizePersian(t), zal)) else t
+                0 -> if (arabic) DabirehCore.keysToLatin(p2k(DabirehCore.normalizePersian(t), zal)) else t
                 1 -> if (arabic) t else DabirehCore.keysToPersian(DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t)))
-                else -> if (arabic) DabirehCore.persianToKeys(DabirehCore.normalizePersian(t), zal)
+                else -> if (arabic) p2k(DabirehCore.normalizePersian(t), zal)
                 else DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t))
             }
         } catch (_: Throwable) {
@@ -1141,6 +1150,59 @@ class IraniLearnActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(send, AppLang.t("اشتراک‌گذاری / ذخیره", "Share / save")))
     }
 
+    /** فارسی ← کلید دبیره با گزینه‌ها و استثناهای شخصی کاربر. */
+    private fun p2k(t: String, zal: Boolean): String =
+        DabirehCore.persianToKeys(t, zal, LearnSettings.igiRule(this), LearnSettings.uvRule(this), LearnSettings.exceptionMap(this))
+
+    /** استثناهای شخصی: واژه‌ای که کاربر می‌خواهد همیشه به شکل دلخواه او نوشته شود. */
+    private fun showExceptionsDialog() {
+        val ctx = this
+        val lay = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 24, 40, 8) }
+        val eFa = EditText(ctx).apply { hint = "واژهٔ فارسی-عربی (مثلاً رنگی)"; textDirection = View.TEXT_DIRECTION_RTL; setSingleLine() }
+        val eKeys = EditText(ctx).apply {
+            hint = "نگارش دبیره با کلیدها (مثلاً rAnGi)"; textDirection = View.TEXT_DIRECTION_LTR; setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val msg = TextView(ctx).apply { textSize = 12f }
+        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        fun refresh() {
+            list.removeAllViews()
+            val all = LearnSettings.exceptions(ctx)
+            if (all.isEmpty()) list.addView(TextView(ctx).apply { text = "هنوز استثنایی ثبت نکرده‌اید."; textSize = 12f })
+            for ((fa, k) in all) {
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                row.addView(TextView(ctx).apply { text = "$fa  ←  $k"; textSize = 14f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(Button(ctx).apply {
+                    text = "حذف"
+                    setOnClickListener { LearnSettings.removeException(ctx, fa); refresh(); runConvert(false) }
+                })
+                list.addView(row)
+            }
+        }
+        val addBtn = Button(ctx).apply {
+            text = "افزودن"
+            setOnClickListener {
+                val fa = eFa.text.toString().trim()
+                val k = eKeys.text.toString().trim()
+                when {
+                    fa.isEmpty() || k.isEmpty() -> msg.text = "هر دو کادر را پر کنید."
+                    fa.contains(Regex("\\s")) || k.contains(Regex("\\s")) -> msg.text = "فقط یک واژه (بدون فاصله) بنویسید."
+                    !DabirehCore.usesOnly36(k) -> msg.text = "نگارش دبیره باید فقط با حرف‌های ۳۶گانهٔ جدول باشد."
+                    else -> {
+                        LearnSettings.setException(ctx, fa, k)
+                        eFa.setText(""); eKeys.setText("")
+                        msg.text = "ثبت شد ✓"
+                        refresh(); runConvert(false)
+                    }
+                }
+            }
+        }
+        lay.addView(TextView(ctx).apply { text = "واژه‌هایی که اینجا ثبت کنید همیشه با نگارشِ شما به دبیره ایرانی تبدیل می‌شوند و بر همهٔ قاعده‌ها مقدم‌اند."; textSize = 12f })
+        lay.addView(eFa); lay.addView(eKeys); lay.addView(addBtn); lay.addView(msg); lay.addView(list)
+        refresh()
+        AlertDialog.Builder(ctx).setTitle("استثناهای من").setView(ScrollView(ctx).also { it.addView(lay) }).setPositiveButton("بستن", null).show()
+    }
+
     /** تبدیل خودکار هنگام نوشتن؛ [rewrite] = تبدیل‌های خودکار را در خودِ کادر هم بنویس. */
     private fun runConvert(rewrite: Boolean) {
         var text = convBox.text.toString()
@@ -1164,6 +1226,7 @@ class IraniLearnActivity : AppCompatActivity() {
             }
         }
         val zal = LearnSettings.zalRule(this)
+        val ownExc = LearnSettings.exceptionMap(this)
         var matched = 0
         var total = 0
         val word = Regex("\\S+")
@@ -1200,8 +1263,9 @@ class IraniLearnActivity : AppCompatActivity() {
                 val kl = ArrayList<String>()
                 keys = word.replace(per) { m ->
                     total++
-                    val e = lexicon.byPersian(m.value)
-                    val k = if (e != null) { matched++; e.keys } else DabirehCore.persianToKeys(m.value, zal)
+                    val own = ownExc[DabirehCore.canonPersian(m.value)]
+                    val e = if (own != null) null else lexicon.byPersian(m.value)
+                    val k = if (own != null) { matched++; own } else if (e != null) { matched++; e.keys } else p2k(m.value, zal)
                     kl.add(k)
                     k
                 }
@@ -1234,6 +1298,10 @@ class IraniLearnActivity : AppCompatActivity() {
         outL?.text = latin
         outP?.text = persian
         convRows = LearnConverterExport.rowsOf(triples)
+        convRules?.text = if (convSource == 1) {
+            DabirehCore.explainRules(DabirehCore.normalizePersian(text), LearnSettings.igiRule(this), LearnSettings.uvRule(this), ownExc)
+                .joinToString("\n")
+        } else ""
         convStatus?.text = when {
             total == 0 -> ""
             convSource == 0 -> "لاتین ← دبیره دقیق است؛ فارسی-عربی از فرهنگ واژگان ($matched از $total واژه) یا به‌صورت تقریبی ساخته شد."
