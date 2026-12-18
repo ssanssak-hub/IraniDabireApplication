@@ -68,7 +68,7 @@ class SatErrorExplainTest {
     fun unknownCodesGiveNoExplanation() {
         assertNull(SatErrorExplain.explain(0, 0L, vpnOn = false, hasOtherLinks = true, en = false))
         assertNull(SatErrorExplain.explain(200, 0L, vpnOn = true, hasOtherLinks = true, en = false))
-        // ساعتِ خراب بدون کد HTTP مرتبط هم توضیحی نمی‌دهد
-        assertNull(SatErrorExplain.explain(503, 0L, vpnOn = false, hasOtherLinks = false, en = true)?.takeIf { false })
+        // ساعت خراب با کد 5xx مربوط به ساعت نیست: همان توضیح خطای سرور
+        assertEquals(listOf(SatFixAction.RETRY), SatErrorExplain.explain(503, 500L, vpnOn = false, hasOtherLinks = false, en = true)!!.actions)
     }
 }
