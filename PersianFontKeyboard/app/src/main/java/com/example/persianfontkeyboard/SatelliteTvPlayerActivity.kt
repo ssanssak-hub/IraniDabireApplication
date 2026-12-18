@@ -53,9 +53,12 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
@@ -63,6 +66,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.persianfontkeyboard.translate.LiveTranslateController
 import com.example.persianfontkeyboard.translate.LiveTranslateSettings
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -73,7 +77,10 @@ import java.util.Locale
  *  • صدا و زیرنویس داخلی استریم، حالت تصویر، تایمر خواب، تصویر در تصویر (PiP)
  *  • پرش بین کانال‌ها (کشیدن انگشت به چپ/راست یا دکمه‌ها)
  *  • ترجمه و دوبلهٔ زنده با «موتور ترجمه» برنامه ([LiveTranslateController]) برای کانال‌های HLS
+ *    — کانالی که هم HLS دارد و هم لینک دیگر، اول با HLS شروع می‌شود ([SatFailover.preferredStart]) و اگر روی لینکِ غیر HLS
+ *      باشیم، دکمهٔ «ترجمه و دوبله» رفتن به لینک HLS را پیشنهاد می‌دهد
  *  • «🩺 بررسی این کانال» ([SatDiagnose]) و جابه‌جایی هوشمند بین لینک‌ها ([SatFailover]) با ثبت علت شکست ([SatFailLog])
+ *  • علت خطا به زبان ساده با دکمهٔ رفع ([SatErrorExplain]): ساعت گوشی، VPN، لینک منقضی؛ پلیر بیرونی و گزارش بی‌رمز
  */
 @OptIn(UnstableApi::class)
 class SatelliteTvPlayerActivity : AppCompatActivity() {
@@ -104,6 +111,17 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     /** متن کوتاه آخرین خطای پخش (مثل «ERROR_CODE_IO_… (HTTP 403)») برای ثبت در [SatFailLog]. */
     private var lastErrorText = ""
 
+    /** کد HTTP، نوع (مانیفست/قطعه) و ساعت سرور (از سرآیند Date) مربوط به آخرین خطای شبکهٔ پخش؛ برای توضیح ساده و دکمهٔ رفع. */
+    private var lastFailCode = 0
+    private var lastFailKind = ""
+    private var lastFailDateMs = 0L
+
+    /** بعد از برگشت از تنظیمات تاریخ/ساعت یا VPN، پخش خودکار دوباره امتحان می‌شود. */
+    private var retryAfterSettings = false
+
+    /** کانال‌هایی که یک‌بار نکتهٔ «لینک HLS برای ترجمه/دوبله» بهشان نشان داده شده. */
+    private val hlsHinted = HashSet<String>()
+
     /** پخش فقط صدا: تصویر خاموش می‌شود (مصرف اینترنت و باتری کمتر) و با رفتن به پس‌زمینه پخش قطع نمی‌شود. */
     private var audioOnly = false
 
@@ -122,6 +140,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private lateinit var loading: ProgressBar
     private lateinit var errorBox: LinearLayout
     private lateinit var errorText: TextView
+    private lateinit var fixRow: LinearLayout
     private lateinit var credButton: Button
     private lateinit var topBar: LinearLayout
     private lateinit var bottomBar: HorizontalScrollView
@@ -259,7 +278,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (wasPlaying && cast?.casting != true) player?.play()
+        if (retryAfterSettings) {
+            // برگشتیم از تنظیمات تاریخ/ساعت یا VPN: پخش را دوباره امتحان کن
+            retryAfterSettings = false
+            retryNow()
+        } else if (wasPlaying && cast?.casting != true) {
+            player?.play()
+        }
     }
 
     override fun onStop() {
@@ -383,6 +408,12 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         }
         errorText = TextView(this).apply { setTextColor(Color.WHITE); textSize = 14f; gravity = Gravity.CENTER }
         errorBox.addView(errorText)
+        // دکمه‌های «رفع مشکل» مخصوص هر خطا (تاریخ و ساعت، VPN، لینک دیگر، …)؛ با هر خطا پر می‌شود
+        fixRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        errorBox.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(fixRow)
+        })
         val er = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         er.addView(tb(AppLang.t("🔁 تلاش دوباره", "🔁 Retry")) { retryNow() })
         er.addView(tb(AppLang.t("➡ کانال بعدی", "➡ Next channel")) { zap(1) })
@@ -392,6 +423,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             if (c != null) refreshLinks(c, true)
         })
         errorBox.addView(tb(AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)")) { runDiagnose() })
+        errorBox.addView(tb(AppLang.t("▶ باز کردن در پلیر دیگر (VLC / MX Player)", "▶ Open in another player (VLC / MX Player)")) { openExternalPlayer() })
         errorBox.addView(tb(AppLang.t("🚩 این لینک خراب است", "🚩 This link is broken")) { reportBrokenLink() })
         credButton = tb(AppLang.t("🔐 نام کاربری و رمز این کانال", "🔐 Username and password")) { showCredDialog() }
         credButton.visibility = View.GONE
@@ -735,10 +767,14 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                         // پخش موفق: حلقهٔ «لینک بعدی» و علت شکست قبلیِ این لینک پاک می‌شود
                         triedUrls.clear()
                         lastErrorText = ""
+                        lastFailCode = 0
+                        lastFailKind = ""
+                        lastFailDateMs = 0L
                         cur?.variants?.getOrNull(varIdx)?.url?.let { u ->
                             SatHealth.mark(applicationContext, u, SatHealth.OK)
                             SatFailLog.clear(applicationContext, u)
                         }
+                        maybeHintHls()
                     }
                     else -> {}
                 }
@@ -753,6 +789,18 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) { updateInfo() }
 
             override fun onPlayerError(error: PlaybackException) { handleError(error) }
+        })
+        // خطاهای شبکهٔ مانیفست یا قطعه (حتی اگر هنوز تلاش مجدد می‌شود): کد HTTP و ساعت سرور برای توضیح ساده
+        p.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime,
+                loadEventInfo: LoadEventInfo,
+                mediaLoadData: MediaLoadData,
+                error: IOException,
+                wasCanceled: Boolean
+            ) {
+                if (!wasCanceled) noteLoadError(mediaLoadData.dataType, error)
+            }
         })
         playerView.player = p
         player = p
@@ -788,6 +836,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         authProblem = false
         headerFallback = false
         lenientHls = false
+        lastFailCode = 0
+        lastFailKind = ""
+        lastFailDateMs = 0L
         SatStore.addRecent(this, item.key)
         SatStore.setLastVariant(this, item.key, varIdx)
         // پیش‌تنظیم ترجمه/دوبلهٔ این کانال (یا بازگشت به تنظیمات عمومی)؛ باید پیش از شروع پخش و تشخیص صدا اعمال شود
@@ -879,14 +930,43 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         return 0
     }
 
-    /** " (HTTP 403 · seg.m4s)": کد وضعیت و نام فایلی که خطا داده (مانیفست یا قطعه)؛ آدرس کامل در Logcat با تگ SatPlayer. */
+    /** ساعت سرور (میلی‌ثانیه) از سرآیند Dateِ پاسخ خطا؛ ۰ اگر نبود. */
+    private fun dateHeaderMs(e: Throwable): Long {
+        var t: Throwable? = e
+        while (t != null) {
+            if (t is HttpDataSource.InvalidResponseCodeException) {
+                for ((k, v) in t.headerFields) {
+                    if (k != null && k.equals("Date", true)) return SatErrorExplain.parseHttpDate(v.firstOrNull())
+                }
+                return 0L
+            }
+            t = t.cause
+        }
+        return 0L
+    }
+
+    /** از AnalyticsListener: هر خطای HTTP مانیفست یا قطعه را (کد، نوع، ساعت سرور) برای توضیح ساده نگه می‌دارد. */
+    private fun noteLoadError(dataType: Int, error: IOException) {
+        val code = httpCodeOf(error)
+        if (code <= 0) return
+        lastFailCode = code
+        val d = dateHeaderMs(error)
+        if (d > 0L) lastFailDateMs = d
+        lastFailKind = when (dataType) {
+            C.DATA_TYPE_MANIFEST -> AppLang.t("مانیفست", "manifest")
+            C.DATA_TYPE_MEDIA, C.DATA_TYPE_MEDIA_INITIALIZATION -> AppLang.t("قطعه", "segment")
+            else -> ""
+        }
+    }
+
+    /** " (HTTP 403 · seg.m4s)": کد وضعیت و نام فایلی که خطا داده (مانیفست یا قطعه)؛ آدرس کامل (بدون توکن) در Logcat با تگ SatPlayer. */
     private fun httpDetail(e: Throwable, code: Int): String {
         if (code <= 0) return ""
         var t: Throwable? = e
         while (t != null) {
             if (t is HttpDataSource.InvalidResponseCodeException) {
                 val name = t.dataSpec.uri.lastPathSegment.orEmpty().take(40)
-                android.util.Log.e("SatPlayer", "HTTP ${t.responseCode} ${t.dataSpec.uri}")
+                android.util.Log.e("SatPlayer", "HTTP ${t.responseCode} ${SatRedact.redact(t.dataSpec.uri.toString())}")
                 return " (HTTP $code" + (if (name.isNotEmpty()) " \u00B7 $name" else "") + ")"
             }
             t = t.cause
@@ -904,6 +984,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         }
         val code = httpCodeOf(e)
         lastErrorText = e.errorCodeName + httpDetail(e, code)
+        lastFailCode = code
+        val fatalDate = dateHeaderMs(e)
+        if (fatalDate > 0L) lastFailDateMs = fatalDate
         val url = item.variants.getOrNull(varIdx)?.url
         if ((code == 400 || code == 416) && !headerFallback && SatStore.channelCred(this, item.key) == null) {
             // بعضی CDNها بدون هدرهای مرورگرمانند ۴۰۰/۴۱۶ می‌دهند: یک بار با آن‌ها دوباره امتحان می‌شود
@@ -928,7 +1011,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             showError(AppLang.t(
                 "سرور دسترسی را رد کرد (کد ${n(code)}). یا این کانال نام کاربری و رمز (اشتراک) می‌خواهد، یا فقط در منطقه‌ای دیگر قابل پخش است (با VPN هم ممکن است رد شود).",
                 "The server refused access (code $code). This channel may need a username and password (a subscription) or be limited to another region (a VPN may still be refused)."
-            ), true)
+            ), true, true)
             return
         }
         if (code == 404 || code == 410) {
@@ -939,7 +1022,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             showError(AppLang.t(
                 "لینک این کانال منقضی یا حذف شده است (کد ${n(code)}). «به‌روزرسانی لینک‌های این کانال» را بزنید.",
                 "This channel's link has expired or been removed (code $code). Tap “Refresh this channel's links”."
-            ), false)
+            ), false, true)
             return
         }
         val formatError = e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
@@ -969,9 +1052,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         if (nextVariant()) return
         if (online() && autoRefreshLinks(item)) return
         showError(AppLang.t(
-            "پخش نشد (${e.errorCodeName}). ممکن است لینک قطع شده، محدود به منطقه یا دارای رمزگذاری DRM باشد. «به‌روزرسانی لینک‌های این کانال» را امتحان کنید.",
+            "پخش نشد (${e.errorCodeName}). ممکن است لینک قطع شده، محدود به منطقه یا دارای رمزنگاری DRM باشد. «به‌روزرسانی لینک‌های این کانال» را امتحان کنید.",
             "Couldn't play (${e.errorCodeName}). The link may be down, region-limited or DRM-protected. Try “Refresh this channel's links”."
-        ), false)
+        ), false, true)
     }
 
     /** یک بار برای هر کانال، لینک‌های تازه را خودکار می‌گیرد. true = شروع شد. */
@@ -1022,7 +1105,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     /**
      * به لینک بعدیِ همین کانال می‌رود؛ false اگر لینک دیگری نیست. لینک فعلی با علت شکست در [SatFailLog] ثبت می‌شود
-     * و [SatFailover] بهترین لینکِ امتحان‌نشده را برمی‌گزیند (سالم‌ها اول؛ مرده‌ها و شکست‌خورده‌ها آخر یا هیچ).
+     * و [SatFailover] بهترین لینکِ امتحان‌نشده را برمی‌گزیند (HLS اول اگر تنظیمش روشن باشد؛ سالم‌ها اول؛ مرده‌ها و شکست‌خورده‌ها آخر یا هیچ).
      */
     private fun nextVariant(): Boolean {
         val item = cur ?: return false
@@ -1072,10 +1155,57 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun showError(msg: String, auth: Boolean) {
+    // ------------------------------------------------------------------ خطا: توضیح ساده و دکمهٔ رفع
+
+    /** توضیح سادهٔ آخرین خطای HTTP (ارقام فارسی شده)؛ null اگر علت مشخصی نمی‌شناسیم. */
+    private fun explainNow(): SatExplained? {
+        val item = cur ?: return null
+        if (lastFailCode <= 0) return null
+        val skew = SatErrorExplain.skewSec(lastFailDateMs, System.currentTimeMillis())
+        val ex = SatErrorExplain.explain(lastFailCode, skew, SatPlayerAssist.isVpnActive(this), item.variants.size > 1, en()) ?: return null
+        return if (en()) ex else SatExplained(TehranTime.faDigits(ex.title), TehranTime.faDigits(ex.detail), ex.actions)
+    }
+
+    /** دکمه‌های رفع مشکل در پنجرهٔ خطا («تلاش دوباره» و «به‌روزرسانی لینک‌ها» از قبل پایین پنجره هستند). */
+    private fun populateFixRow(ex: SatExplained?, auth: Boolean) {
+        if (!::fixRow.isInitialized) return
+        fixRow.removeAllViews()
+        if (ex == null) return
+        for (a in ex.actions) {
+            if (a == SatFixAction.RETRY || a == SatFixAction.REFRESH_LINKS) continue
+            if (a == SatFixAction.CREDENTIALS && auth) continue
+            val b = tb(SatErrorExplain.label(a, en())) { runFix(a) }
+            b.setBackgroundColor(0x44FFFFFF)
+            fixRow.addView(b)
+        }
+    }
+
+    private fun runFix(a: SatFixAction) {
+        when (a) {
+            SatFixAction.DATE_SETTINGS -> {
+                if (SatPlayerAssist.openDateSettings(this)) retryAfterSettings = true
+                else toast(AppLang.t("تنظیمات تاریخ و ساعت باز نشد", "Couldn't open date & time settings"))
+            }
+            SatFixAction.CHANGE_VPN -> {
+                if (SatPlayerAssist.openVpnSettings(this)) retryAfterSettings = true
+                else toast(AppLang.t("تنظیمات VPN باز نشد", "Couldn't open VPN settings"))
+            }
+            SatFixAction.REFRESH_LINKS -> cur?.let { refreshLinks(it, true) }
+            SatFixAction.OTHER_LINK -> showVariants()
+            SatFixAction.CREDENTIALS -> showCredDialog()
+            SatFixAction.RETRY -> retryNow()
+            SatFixAction.EXTERNAL_PLAYER -> openExternalPlayer()
+        }
+    }
+
+    private fun showError(msg: String, auth: Boolean, explain: Boolean = false) {
         loading.visibility = View.GONE
+        // توضیح سادهٔ علت (ساعت گوشی، VPN، لینک منقضی) فقط برای خطاهای مرگبارِ پخش؛ پیام‌های دیگر (مثل نشدن گرفتن لینک تازه) همان متن خودشان
+        val ex = if (explain) explainNow() else null
+        val body = if (ex != null) ex.title + "\n" + ex.detail else msg
         // کد خطا و نام فایل (مثل «HTTP 403 · seg.m4s») زیر پیام نشان داده می‌شود
-        errorText.text = if (lastErrorText.isNotBlank() && !msg.contains(lastErrorText)) msg + "\n\n" + lastErrorText else msg
+        errorText.text = if (lastErrorText.isNotBlank() && !body.contains(lastErrorText)) body + "\n\n" + lastErrorText else body
+        populateFixRow(ex, auth)
         credButton.visibility = if (auth) View.VISIBLE else View.GONE
         errorBox.visibility = View.VISIBLE
         // علت را برای نشان ⚠ کنار کانال نگه می‌داریم
@@ -1088,6 +1218,29 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun hideError() {
         errorBox.visibility = View.GONE
+    }
+
+    /** لینک را (با هدرهای لازم) در پلیر دیگری مثل VLC یا MX Player باز می‌کند. */
+    private fun openExternalPlayer() {
+        val item = cur ?: return
+        val ch = item.variants.getOrNull(varIdx) ?: return
+        val headers = SatRepo.headersFor(this, item, ch)
+        if (!SatPlayerAssist.openExternal(this, ch.url, item.name, headers)) {
+            toast(AppLang.t("پلیر دیگری برای باز کردن این لینک پیدا نشد (مثلاً VLC یا MX Player را نصب کنید)", "No other player found for this link (e.g. install VLC or MX Player)"))
+        }
+    }
+
+    /** گزارش خطا به کلیپ‌بورد کپی می‌شود بدون توکن، کلید، رمز و user:pass@ ([SatRedact]). */
+    private fun copySafeReport() {
+        val item = cur ?: return
+        val url = item.variants.getOrNull(varIdx)?.url ?: return
+        val skew = SatErrorExplain.skewSec(lastFailDateMs, System.currentTimeMillis())
+        val txt = SatPlayerAssist.safeReport(
+            item.name, url, varIdx, item.variants.size, lastErrorText, lastFailCode, lastFailKind,
+            skew, lastFailDateMs > 0L, SatPlayerAssist.isVpnActive(this)
+        )
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sat-report", txt))
+        toast(AppLang.t("گزارش کپی شد؛ توکن‌ها و رمزها پنهان شده‌اند", "Report copied; tokens and passwords are hidden"))
     }
 
     private fun togglePlay() {
@@ -1103,16 +1256,18 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
      * شروع کانال از «بهترین لینک»: برای کانالِ چندلینکی، لینک‌ها هم‌زمان و سریع آزموده می‌شوند و سالم‌ترین/سریع‌ترین
      * اول پخش می‌شود (به‌جای ترتیب ذخیره‌شده). تا ۱۰ دقیقه نتیجه نگه داشته می‌شود. با خاموش بودن گزینه، آفلاین بودن یا
      * تک‌لینک بودن همان رفتار قبلی است.
+     * همهٔ این مسیرها از [SatFailover.preferredStart] می‌گذرند: اگر کانال لینک HLS هم دارد، اول آن پخش می‌شود تا
+     * ترجمه و دوبلهٔ زنده کار کند (با تنظیم «HLS اول» در «امکانات هوشمند» خاموش می‌شود).
      */
     private fun startChannelSmart(item: SatItem, fallbackVariant: Int) {
         val token = ++raceToken
         if (!SatSmartSettings.bestLink(this) || item.variants.size < 2 || !online()) {
-            startChannel(item, fallbackVariant)
+            startChannel(item, SatFailover.preferredStart(this, item, fallbackVariant))
             return
         }
         val hit = raceCache[item.key]
         if (hit != null && System.currentTimeMillis() - hit.first < RACE_TTL_MS && hit.second in item.variants.indices) {
-            startChannel(item, hit.second)
+            startChannel(item, SatFailover.preferredStart(this, item, hit.second))
             return
         }
         loading.visibility = View.VISIBLE
@@ -1123,8 +1278,13 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed || token != raceToken) return@runOnUiThread
                 raceCache[item.key] = System.currentTimeMillis() to idx
-                if (idx != fallbackVariant) toast(AppLang.t("لینک ${n(idx + 1)} سریع‌تر و سالم‌تر بود؛ از همان پخش می‌شود", "Link ${idx + 1} was faster and healthier; playing from it"))
-                startChannel(item, idx)
+                val finalIdx = SatFailover.preferredStart(this, item, idx)
+                if (finalIdx != idx) {
+                    toast(AppLang.t("لینک HLS انتخاب شد تا ترجمه و دوبلهٔ زنده کار کند", "An HLS link was chosen so live translation and dubbing can work"))
+                } else if (idx != fallbackVariant) {
+                    toast(AppLang.t("لینک ${n(idx + 1)} سریع‌تر و سالم‌تر بود؛ از همان پخش می‌شود", "Link ${idx + 1} was faster and healthier; playing from it"))
+                }
+                startChannel(item, finalIdx)
             }
         }.start()
     }
@@ -1450,8 +1610,47 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ ترجمه و دوبلهٔ زنده
 
+    /** اندیس یک لینک HLSِ غیرمردهٔ همین کانال که فعلی نیست؛ -۱ اگر نیست. */
+    private fun hlsIndexNow(): Int {
+        val item = cur ?: return -1
+        return SatFailover.otherHlsIndex(this, item, varIdx)
+    }
+
+    /**
+     * اگر ترجمه/دوبله روشن است ولی لینک فعلی HLS نیست و کانال لینک HLS دارد، یک‌بار (به ازای هر کانال) نکته می‌دهد
+     * که برای دیدن زیرنویس و شنیدن دوبله باید به آن لینک برود.
+     */
+    private fun maybeHintHls() {
+        val k = cur?.key ?: return
+        if (k in hlsHinted || !liveTranslateActive() || liveSupported()) return
+        if (hlsIndexNow() < 0) return
+        hlsHinted.add(k)
+        toast(AppLang.t(
+            "ℹ ترجمه و دوبلهٔ زنده روی این لینک کار نمی‌کند، ولی این کانال لینک HLS هم دارد. از «🌐 تنظیمات ترجمه و دوبله» به آن بروید.",
+            "ℹ Live translation and dubbing don't work on this link, but this channel also has an HLS link. Use “🌐 Translation & dubbing settings” to switch to it."
+        ))
+    }
+
+    private fun offerHls(idx: Int) {
+        val item = cur ?: return
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("🌐 ترجمه و دوبلهٔ زنده", "🌐 Live translation & dubbing"))
+            .setMessage(AppLang.t(
+                "ترجمه و دوبلهٔ زنده فقط روی لینک HLS (m3u8) کار می‌کند، و لینک فعلی این کانال HLS نیست. این کانال لینک HLS دارد؛ به آن بروم؟",
+                "Live translation and dubbing only work on an HLS (m3u8) link, and this channel's current link isn't HLS. It has an HLS link; switch to it?"
+            ))
+            .setPositiveButton(AppLang.t("برو به لینک HLS", "Switch to the HLS link")) { _, _ -> startChannel(item, idx) }
+            .setNegativeButton(AppLang.t("همین لینک", "Stay here"), null)
+            .showStyled()
+    }
+
     private fun openLiveTranslate() {
         if (!liveSupported()) {
+            val i = hlsIndexNow()
+            if (i >= 0) {
+                offerHls(i)
+                return
+            }
             toast(AppLang.t("ترجمه و دوبلهٔ زنده فقط برای کانال‌هایی که لینکشان HLS (m3u8) است فعال است؛ از «لینک دیگر» در منوی کیفیت استفاده کنید", "Live translation and dubbing work only for HLS (m3u8) links; try another link from the Quality menu"))
             return
         }
@@ -1614,7 +1813,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("🔢 رفتن به شمارهٔ کانال", "🔢 Go to channel number"),
             AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبلهٔ این کانال", "🎛 Translation & dubbing preset for this channel"),
             AppLang.t("🔔 یادآورهای من", "🔔 My reminders"),
-            AppLang.t("⚙ امکانات هوشمند (بهترین لینک، حالت تلویزیون، …)", "⚙ Smart features (best link, TV mode, …)"),
+            AppLang.t("⚙ امکانات هوشمند (بهترین لینک، HLS اول، حالت تلویزیون، …)", "⚙ Smart features (best link, HLS first, TV mode, …)"),
             AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)"),
             AppLang.t("🔠 اندازهٔ زیرنویس زنده", "🔠 Live subtitle size"),
             AppLang.t("🔒 قفل صفحه", "🔒 Lock screen"),
@@ -1623,7 +1822,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("ℹ مشخصات پخش", "ℹ Stream info"),
             if (autoMini()) AppLang.t("خودکار مینی شدن با رفتن به خانه: روشن", "Auto mini on Home: on") else AppLang.t("خودکار مینی شدن با رفتن به خانه: خاموش", "Auto mini on Home: off"),
             AppLang.t("📺 ارسال کانال به تلویزیون", "📺 Send the channel to the TV"),
-            AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)")
+            AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)"),
+            AppLang.t("🧾 کپی گزارش خطا (بدون رمز و توکن)", "🧾 Copy error report (no passwords or tokens)"),
+            AppLang.t("▶ باز کردن در پلیر دیگر (VLC / MX Player)", "▶ Open in another player (VLC / MX Player)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -1662,6 +1863,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     21 -> toggleAutoMini()
                     22 -> sendToTv()
                     23 -> reportBrokenLink()
+                    24 -> copySafeReport()
+                    25 -> openExternalPlayer()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

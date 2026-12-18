@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.DialogInterface
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -25,7 +27,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 enum class SatDiagLevel { OK, WARN, FAIL, INFO }
 
-class SatDiagStep(val level: SatDiagLevel, val title: String, val detail: String = "")
+/** [fix]: اگر این مرحله دکمهٔ رفع مشکل دارد (مثلاً باز کردن تنظیمات تاریخ و ساعت). */
+class SatDiagStep(val level: SatDiagLevel, val title: String, val detail: String = "", val fix: SatFixAction? = null)
 
 /** منطق خالص گزارش (با SatDiagnoseTest آزموده می‌شود). */
 object SatDiagnoseLogic {
@@ -56,15 +59,16 @@ object SatDiagnoseLogic {
 
 /**
  * «🩺 بررسی این کانال»: به‌جای حدس زدن، مرحله‌به‌مرحله نشان می‌دهد کجا مشکل است:
- *  ۱) فهرست HLS خوانده می‌شود؟  ۲) زنده است؟  ۳) FFmpeg https دارد؟  ۴) FFmpeg می‌تواند صدا بخواند؟
- *  ۵) مدل تشخیص گفتار با زبان گفتار می‌خواند؟
+ *  ۱) فهرست HLS خوانده می‌شود؟  ۲) ساعت گوشی با سرور هم‌خوان است؟  ۳) زنده است؟  ۴) FFmpeg https دارد؟
+ *  ۵) FFmpeg می‌تواند صدا بخواند؟  ۶) مدل تشخیص گفتار با زبان گفتار می‌خواند؟
  * نتیجه در [SatFailLog] هم ثبت می‌شود (نشان ⚠ در فهرست کانال‌ها).
+ * با اختلاف ساعت بیش از ۲۰ ثانیه، دکمهٔ «تاریخ و ساعت» هم نشان داده می‌شود و گزارش کپی‌شده بی‌رمز است ([SatRedact]).
  */
 object SatDiagnose {
     private const val TIMEOUT_MS = 10_000
     private const val MAX_BYTES = 2 * 1024 * 1024
 
-    private class Fetched(val code: Int, val text: String, val finalUrl: String, val ms: Long)
+    private class Fetched(val code: Int, val text: String, val finalUrl: String, val ms: Long, val dateMs: Long)
 
     private fun fetch(url: String, headers: Map<String, String>): Fetched {
         var conn: HttpURLConnection? = null
@@ -83,7 +87,9 @@ object SatDiagnose {
                 }
             }
             val code = conn.responseCode
-            if (code !in 200..299) return Fetched(code, "", url, ms())
+            // ساعت سرور از سرآیند Date (حتی در پاسخ‌های خطا مثل 403 موجود است)
+            val date = conn.getHeaderFieldDate("Date", 0L)
+            if (code !in 200..299) return Fetched(code, "", url, ms(), date)
             val out = java.io.ByteArrayOutputStream()
             conn.inputStream.use { ins ->
                 val b = ByteArray(8192)
@@ -94,9 +100,9 @@ object SatDiagnose {
                     if (out.size() > MAX_BYTES) break
                 }
             }
-            Fetched(code, out.toString("UTF-8"), conn.url.toString(), ms())
+            Fetched(code, out.toString("UTF-8"), conn.url.toString(), ms(), date)
         } catch (t: Throwable) {
-            Fetched(-1, "", url, ms()).also { lastError.set(t.javaClass.simpleName + (t.message?.let { ": $it" } ?: "")) }
+            Fetched(-1, "", url, ms(), 0L).also { lastError.set(t.javaClass.simpleName + (t.message?.let { ": $it" } ?: "")) }
         } finally {
             try { conn?.disconnect() } catch (_: Throwable) { }
         }
@@ -121,31 +127,58 @@ object SatDiagnose {
         val app = ctx.applicationContext
         val levels = ArrayList<SatDiagLevel>()
         var failTitle: String? = null
-        fun emit(level: SatDiagLevel, title: String, detail: String = "") {
+        fun emit(level: SatDiagLevel, title: String, detail: String = "", fix: SatFixAction? = null) {
             levels.add(level)
             if (level == SatDiagLevel.FAIL && failTitle == null) failTitle = title
-            onStep(SatDiagStep(level, title, detail))
+            onStep(SatDiagStep(level, title, detail, fix))
         }
 
         // ۱) آدرس
         if (!url.startsWith("http", true)) {
-            emit(SatDiagLevel.FAIL, AppLang.t("آدرس پخش http/https نیست", "The address isn't http/https"), url.take(120))
+            emit(SatDiagLevel.FAIL, AppLang.t("آدرس پخش http/https نیست", "The address isn't http/https"), SatRedact.redact(url).take(120))
             return finish(app, url, levels, failTitle)
         }
 
         // ۲) فهرست
         val first = fetch(url, headers)
+        // اختلاف ساعت گوشی با سرور: لینک‌های توکن‌دار و DASH زنده به ساعت درست وابسته‌اند
+        val skew = SatErrorExplain.skewSec(first.dateMs, System.currentTimeMillis())
+        val skewed = SatErrorExplain.isClockSkewed(skew)
+        fun clockStep() = emit(
+            SatDiagLevel.WARN,
+            AppLang.t("ساعت گوشی ${SatErrorExplain.skewText(skew, false)} با سرور اختلاف دارد", "Phone clock is ${SatErrorExplain.skewText(skew, true)} off from the server"),
+            AppLang.t(
+                "لینک‌های توکن‌دار و پخش زندهٔ DASH به ساعت درست وابسته‌اند؛ تاریخ و ساعت را روی «خودکار» بگذارید.",
+                "Token links and live DASH depend on a correct clock; set date & time to automatic."
+            ),
+            SatFixAction.DATE_SETTINGS
+        )
         if (first.code !in 200..299) {
+            if (skewed) clockStep()
+            if ((first.code == 401 || first.code == 403 || first.code == 429) && SatPlayerAssist.isVpnActive(app)) {
+                emit(SatDiagLevel.INFO, AppLang.t("VPN روشن است", "A VPN is on"),
+                    AppLang.t("بعضی سرورها آی‌پی VPN را رد می‌کنند؛ کشور یا سرور VPN را عوض کنید یا خاموشش کنید.", "Some servers reject VPN IPs; switch the VPN country/server or turn it off."))
+            }
             emit(SatDiagLevel.FAIL, AppLang.t("فهرست/لینک کانال خوانده نشد", "Couldn't read the channel link"), explainHttp(first.code))
             return finish(app, url, levels, failTitle)
         }
         emit(SatDiagLevel.OK, AppLang.t("لینک کانال در ${first.ms} میلی‌ثانیه پاسخ داد", "The channel link answered in ${first.ms} ms"))
 
         val isHls = MovieFormat.isHls(url) || first.text.trimStart('\uFEFF', ' ', '\n', '\r').startsWith("#EXTM3U")
+        val dashDoc = !isHls && first.text.contains("<MPD")
         var mediaUrl: String? = null
+        if (skewed && !dashDoc) clockStep()
         // DASH (.mpd): علاوه بر خود مانیفست، ساعت گوشی، UTCTiming و اولین قطعه هم آزموده می‌شود
-        if (!isHls && first.text.contains("<MPD")) {
-            SatDashProbe.run(first.text, first.finalUrl, headers) { lvl, title, detail -> emit(lvl, title, detail) }
+        if (dashDoc) {
+            var dashFixUsed = false
+            SatDashProbe.run(first.text, first.finalUrl, headers) { lvl, title, detail ->
+                // هشدارِ ساعتِ خود مانیفست‌پروب هم دکمهٔ «تاریخ و ساعت» می‌گیرد
+                val fx = if (skewed && lvl == SatDiagLevel.WARN && !dashFixUsed) {
+                    dashFixUsed = true
+                    SatFixAction.DATE_SETTINGS
+                } else null
+                emit(lvl, title, detail, fx)
+            }
         }
         if (!isHls) {
             emit(SatDiagLevel.INFO, AppLang.t("این لینک HLS نیست", "This link isn't HLS"),
@@ -287,13 +320,21 @@ object SatDiagnose {
             .setNeutralButton(AppLang.t("کپی گزارش", "Copy report")) { _, _ ->
                 try {
                     val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("channel-check", report.get()))
-                    Toast.makeText(act, AppLang.t("کپی شد", "Copied"), Toast.LENGTH_SHORT).show()
+                    // توکن‌ها، کلیدها، رمزها و user:pass@ پیش از کپی پنهان می‌شوند
+                    cm.setPrimaryClip(ClipData.newPlainText("channel-check", SatRedact.redact(report.get())))
+                    Toast.makeText(act, AppLang.t("کپی شد؛ توکن‌ها و رمزها پنهان شدند", "Copied; tokens and passwords are hidden"), Toast.LENGTH_SHORT).show()
                 } catch (_: Throwable) {
+                }
+            }
+            .setNegativeButton(AppLang.t("🕒 تاریخ و ساعت", "🕒 Date & time")) { _, _ ->
+                if (!SatPlayerAssist.openDateSettings(act)) {
+                    Toast.makeText(act, AppLang.t("تنظیمات تاریخ و ساعت باز نشد", "Couldn't open date & time settings"), Toast.LENGTH_SHORT).show()
                 }
             }
             .create()
         dlg.show()
+        // دکمهٔ «تاریخ و ساعت» فقط وقتی اختلاف ساعت پیدا شد نشان داده می‌شود
+        dlg.getButton(DialogInterface.BUTTON_NEGATIVE)?.visibility = View.GONE
         val main = Handler(Looper.getMainLooper())
         val steps = ArrayList<SatDiagStep>()
         Thread({
@@ -302,7 +343,10 @@ object SatDiagnose {
                     steps.add(s)
                     val snap = SatDiagnoseLogic.format(ArrayList(steps))
                     report.set(snap)
-                    main.post { tv.text = snap + "\n\n…" }
+                    main.post {
+                        tv.text = snap + "\n\n…"
+                        if (s.fix == SatFixAction.DATE_SETTINGS) dlg.getButton(DialogInterface.BUTTON_NEGATIVE)?.visibility = View.VISIBLE
+                    }
                 }
             } catch (t: Throwable) {
                 steps.add(SatDiagStep(SatDiagLevel.FAIL, AppLang.t("بررسی با خطا متوقف شد", "The check stopped with an error"), t.message ?: t.javaClass.simpleName))

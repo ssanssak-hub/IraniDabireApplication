@@ -50,13 +50,23 @@ object FontManager {
         name.endsWith(".ttf", true) || name.endsWith(".otf", true) || name.endsWith(".ttc", true)
 
     /** فونت‌های همراه برنامه (assets/fonts) به ترتیب نام. */
-    fun listBundledFonts(context: Context): List<String> = try {
-        context.assets.list(FONTS_DIR)
-            ?.filter { isFontName(it) }
-            ?.sortedBy { displayName(it).lowercase(Locale.ROOT) }
-            ?: emptyList()
-    } catch (_: Exception) {
-        emptyList()
+    /** فهرست فونت‌های داخل APK هیچ‌وقت هنگام اجرا عوض نمی‌شود؛ یک‌بار خوانده و نگه داشته می‌شود (assets.list کند است). */
+    @Volatile
+    private var bundledCache: List<String>? = null
+
+    fun listBundledFonts(context: Context): List<String> {
+        bundledCache?.let { return it }
+        return try {
+            val list = context.assets.list(FONTS_DIR)
+                ?.filter { isFontName(it) }
+                ?.sortedBy { displayName(it).lowercase(Locale.ROOT) }
+                ?: emptyList()
+            // نتیجهٔ خالی (احتمال خطا) نگه داشته نمی‌شود تا دفعهٔ بعد دوباره امتحان شود
+            if (list.isNotEmpty()) bundledCache = list
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     /** فونت‌هایی که کاربر خودش اضافه کرده است. */

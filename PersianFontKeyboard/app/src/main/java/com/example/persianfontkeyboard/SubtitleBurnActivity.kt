@@ -249,7 +249,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        prepareSelectedFontForFfmpeg()
+        prepareSelectedFontForFfmpegAsync() // خواندن/رمزگشایی فونت روی نخ اصلی صفحه را چند ثانیه قفل می‌کرد
         handler.post(ticker)
         restoreDraftLines()
         handleAutoSrtIntent(intent)
@@ -911,6 +911,37 @@ class SubtitleBurnActivity : AppCompatActivity() {
     // ---------------------------------------------------------------------------------
 
     /** فونت انتخاب‌شده را برای FFmpeg آماده می‌کند (کپی در پوشهٔ فونت‌های FFmpeg) و نام خانواده‌اش را می‌خواند. */
+    /**
+     * مثل [prepareSelectedFontForFfmpeg] ولی کار سنگین (خواندن و رمزگشایی فونت، نوشتن روی دیسک، خواندن نام خانواده)
+     * در پس‌زمینه انجام می‌شود و فقط به‌روزرسانی صفحه روی نخ اصلی می‌آید. برای باز شدن سریع صفحه.
+     * پیش از ساخت فیلم، نسخهٔ همگام دوباره صدا زده می‌شود، پس نتیجه همیشه آماده است.
+     */
+    private fun prepareSelectedFontForFfmpegAsync() {
+        Thread {
+            try {
+                val f = selectedFontFile ?: FontManager.getSelectedDesignFontFile(this) ?: return@Thread
+                val bytes = FontManager.readFontBytes(this, f)
+                val dir = File(filesDir, "ffmpeg_fonts").apply { mkdirs() }
+                val target = File(dir, f)
+                if (!target.isFile || target.length() != bytes.size.toLong()) target.writeBytes(bytes)
+                val family = FontNameReader.readFamilyName(bytes) ?: f.substringBeforeLast('.')
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    // اگر کاربر در این فاصله فونت دیگری برگزیده، نتیجهٔ قدیمی نادیده گرفته می‌شود
+                    if (selectedFontFile != null && selectedFontFile != f) return@runOnUiThread
+                    selectedFontFile = f
+                    fontFamilyName = family
+                    if (::fontText.isInitialized) fontText.text = AppLang.t("فونت: ${FontManager.displayName(f)}", "Font: ${FontManager.displayName(f)}")
+                    updatePreviewTypeface()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) toast(AppLang.t("خطا در آماده‌سازی فونت: ${e.message}", "Error preparing the font: ${e.message}"))
+                }
+            }
+        }.start()
+    }
+
     private fun prepareSelectedFontForFfmpeg() {
         try {
             val f = selectedFontFile ?: FontManager.getSelectedDesignFontFile(this) ?: return
