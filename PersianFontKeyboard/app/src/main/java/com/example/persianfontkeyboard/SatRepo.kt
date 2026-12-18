@@ -52,7 +52,11 @@ object SatRepo {
         /** تعداد لینک‌هایی که دیگر در منبع‌ها نیستند (منقضی/حذف‌شده) */
         val removed: Int = 0,
         /** تعداد لینک‌هایی که جمع‌آوری خودکار از گیت‌هاب/هاگینگ‌فیس به فهرست اضافه کرد */
-        val discovered: Int = 0
+        val discovered: Int = 0,
+        /** آمار هر منبع (چند لینک داد، خطا داشت یا نه) برای «گزارش به‌روزرسانی» */
+        val sources: List<SatSourceStat> = emptyList(),
+        /** تعداد لینک‌های یکتای جمع‌شده از همهٔ منبع‌ها (پیش از کنار گذاشتن لینک‌های مرده) */
+        val totalLinks: Int = 0
     )
 
     private class Fetched(
@@ -68,6 +72,12 @@ object SatRepo {
     @Volatile private var lastForce = 0L
     @Volatile private var index: Map<String, SatItem> = emptyMap()
 
+    /** همهٔ کانال‌های جمع‌شدهٔ آخرین بارگذاری (پیش از دسته‌بندی)؛ برای [rebuild] بدون شبکه. */
+    @Volatile private var flat: List<SatChannel> = emptyList()
+
+    /** هم‌زمانیِ دو بارگذاری (مثلاً کارگر پس‌زمینه و صفحه) یک‌دیگر را خراب نکنند. */
+    private val loadLock = Any()
+
     fun find(key: String): SatItem? = index[key]
 
     private fun cacheDir(ctx: Context): File = File(ctx.cacheDir, "satellite_tv").apply { mkdirs() }
@@ -82,11 +92,16 @@ object SatRepo {
 
     // ------------------------------------------------------------------ بارگذاری
 
-    fun load(ctx: Context, force: Boolean): Loaded {
+    fun load(ctx: Context, force: Boolean): Loaded = synchronized(loadLock) { loadLocked(ctx, force) }
+
+    private fun loadLocked(ctx: Context, force: Boolean): Loaded {
         val app = ctx.applicationContext
         val enabled = SatStore.enabledIds(app)
         val accounts = SatStore.accounts(app).filter { it.id in enabled }
-        val presets = SatPresets.all.filter { it.id in enabled && (it.id != "nsfw" || SatParental.adultEnabled(app)) }
+        val adultOn = SatParental.adultEnabled(app)
+        // منبع‌های ۱۸+ تا وقتی بزرگسال حالت ۱۸+ را (با رمز) روشن نکرده دانلود نمی‌شوند؛ با روشن بودنش همه فعال‌اند
+        val presets = SatPresets.all.filter { if (SatPresets.isAdult(it.id)) adultOn else it.id in enabled }
+        val customRepos = SatCustomRepos.all(app).filter { it.enabled }
         val errors = ArrayList<String>()
         val results = ArrayList<Fetched>()
         val pool = Executors.newFixedThreadPool(4)
@@ -94,6 +109,8 @@ object SatRepo {
             val tasks = ArrayList<Callable<Fetched>>()
             accounts.forEach { a -> tasks.add(Callable { fetchAccount(app, a, force) }) }
             presets.forEach { p -> tasks.add(Callable { fetchPreset(app, p, force) }) }
+            // مخزن‌های دلخواه کاربر (گیت‌هاب/هاگینگ‌فیس): فایل‌های M3U آن‌ها هر بار دوباره خوانده می‌شود
+            customRepos.forEach { r -> tasks.add(Callable { fetchCustom(app, r, force) }) }
             // جمع‌آوری خودکار تازه‌ترین لینک‌ها از مخزن‌های به‌روز گیت‌هاب و هاگینگ‌فیس (آخرین کار، تا منبع‌های اصلی اولویت داشته باشند)
             if (SatSmartSettings.autoDiscover(app)) tasks.add(Callable { fetchDiscovered(app, force) })
             for (f in pool.invokeAll(tasks)) {
@@ -104,30 +121,78 @@ object SatRepo {
         }
         val seen = HashSet<String>()
         val all = ArrayList<SatChannel>()
+        val stats = ArrayList<SatSourceStat>()
         var skipped = 0
         var net = false
         for (f in results) {
             skipped += f.skipped
             if (f.fromNetwork) net = true
             f.error?.let { errors.add("${f.title}: $it") }
+            stats.add(SatSourceStat(f.title, f.channels.size, f.error, f.fromNetwork))
             for (c in f.channels) if (seen.add(c.url)) all.add(c)
         }
         val discovered = all.count { it.sourceId == "auto" }
-        val items = SatClassifier.buildItems(SatHealth.apply(app, all), null, SatParental.adultEnabled(app))
-        // مقایسه با فهرست قبلی: چند لینک تازه آمده و چند لینک منقضی (دیگر در منبع‌ها نیست)
-        val oldUrls = HashSet<String>()
-        current.forEach { it -> it.variants.forEach { v -> oldUrls.add(v.url) } }
-        val newUrls = HashSet<String>()
-        items.forEach { it -> it.variants.forEach { v -> newUrls.add(v.url) } }
-        val added = if (oldUrls.isEmpty()) 0 else newUrls.count { it !in oldUrls }
-        val removed = if (oldUrls.isEmpty()) 0 else oldUrls.count { it !in newUrls }
+        flat = all
+        val items = build(app, all)
+        // مقایسه با آخرین به‌روزرسانی (ماندگار؛ حتی بعد از بستن برنامه و برای کارگر پس‌زمینه):
+        // چند لینک تازه آمده و چند لینک دیگر در منبع‌ها نیست. لینک‌های کنارگذاشته‌شدهٔ مرده «حذف‌شده از منبع» حساب نمی‌شوند.
+        val hashes = HashSet<Int>(all.size * 2)
+        all.forEach { hashes.add(it.url.hashCode()) }
+        val base = SatUpdateState.loadBaseline(app)
+        val added = if (base == null) 0 else hashes.count { it !in base }
+        val removed = if (base == null) 0 else base.count { it !in hashes }
         current = items
         index = items.associateBy { it.key }
         if (net) {
             SatStore.setLastUpdate(app, System.currentTimeMillis())
-            if (force) lastForce = System.currentTimeMillis()
+            if (force) {
+                lastForce = System.currentTimeMillis()
+                // اگر منبعی خطا داده فهرست ناقص است؛ مبنا را با آن خراب نکن
+                if (errors.isEmpty()) SatUpdateState.saveBaseline(app, hashes)
+            }
         }
-        return Loaded(items, errors, skipped, net, added, removed, discovered)
+        return Loaded(items, errors, skipped, net, added, removed, discovered, stats, all.size)
+    }
+
+    /** از کانال‌های جمع‌شده فهرست نهایی می‌سازد: دسته‌بندی، کنار گذاشتن لینک‌های مرده‌ای که جایگزین دارند و چیدن لینک‌ها به ترتیب سلامت. */
+    private fun build(app: Context, channels: List<SatChannel>): List<SatItem> =
+        SatHealth.orderByHealth(app, SatClassifier.buildItems(SatHealth.apply(app, channels), null, SatParental.adultEnabled(app)))
+
+    /**
+     * فهرست را از کانال‌های همین حالا جمع‌شده دوباره می‌سازد (بدون شبکه)؛ بعد از آزمون سلامت صدا زده می‌شود تا لینک‌های سالم
+     * جلو بیایند و لینک‌های مردهٔ جایگزین‌دار کنار بروند. اگر هنوز چیزی بارگذاری نشده، فهرست فعلی را برمی‌گرداند.
+     */
+    fun rebuild(ctx: Context): List<SatItem> = synchronized(loadLock) {
+        val src = flat
+        if (src.isEmpty()) return@synchronized current
+        val items = build(ctx.applicationContext, src)
+        current = items
+        index = items.associateBy { it.key }
+        items
+    }
+
+    /** نتیجهٔ [replaceBroken]: [index] = اندیس لینک جایگزین در [item].variants یا ‎-۱ اگر چیزی پیدا نشد؛ [fresh] = تعداد لینک‌های تازه‌ای که از منبع‌ها آمد. */
+    class Replacement(val item: SatItem?, val index: Int, val fresh: Int, val verified: Boolean)
+
+    /**
+     * «این لینک خراب است»: لینک علامت‌گذاری می‌شود، منبع‌ها دوباره خوانده می‌شود (مگر همین حالا خوانده شده باشند) و
+     * میان لینک‌های دیگر کانال، سالم‌ترین و سریع‌ترین آزموده و برگردانده می‌شود. باید روی نخ پس‌زمینه صدا زده شود.
+     */
+    fun replaceBroken(ctx: Context, key: String, badUrl: String): Replacement {
+        val app = ctx.applicationContext
+        val before = find(key)?.variants?.map { it.url }?.toSet() ?: emptySet()
+        SatHealth.reportBad(app, badUrl)
+        if (System.currentTimeMillis() - lastForce > 120_000L) load(app, true) else rebuild(app)
+        val item = find(key) ?: return Replacement(null, -1, 0, false)
+        val badKey = SatFailLogCodec.keyOf(badUrl)
+        val cands = item.variants.indices.filter {
+            SatFailLogCodec.keyOf(item.variants[it].url) != badKey && SatHealth.status(app, item.variants[it].url) != SatHealth.DEAD
+        }.take(6)
+        val fresh = item.variants.count { it.url !in before }
+        if (cands.isEmpty()) return Replacement(item, -1, fresh, false)
+        val idx = SatHealth.raceAmong(app, item, cands)
+        if (idx < 0) return Replacement(item, -1, fresh, false)
+        return Replacement(item, idx, fresh, SatHealth.status(app, item.variants[idx].url) == SatHealth.OK)
     }
 
     /**
@@ -211,13 +276,23 @@ object SatRepo {
         }
     }
 
+    /** فایل‌های M3U یک مخزن دلخواه (گیت‌هاب/هاگینگ‌فیس). خطای یک مخزن مانع بقیهٔ منبع‌ها نمی‌شود. */
+    private fun fetchCustom(app: Context, r: SatCustomRepo, force: Boolean): Fetched {
+        return try {
+            val res = SatCustomRepoFetcher.fetch(app, r, force)
+            Fetched(r.title, res.channels, 0, res.error, res.fromNetwork)
+        } catch (e: Exception) {
+            Fetched(r.title, emptyList(), 0, e.message ?: e.toString(), false)
+        }
+    }
+
     private fun fetchPreset(app: Context, p: SatPreset, force: Boolean): Fetched {
         return try {
             val (text, net) = cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { downloadFirst(listOf(p.url) + mirrorsOf(p), emptyMap()) }
             val r = SatM3u.parse(text)
-            Fetched(p.fa, r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
+            Fetched(p.title(AppLang.isEnglish), r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
         } catch (e: Exception) {
-            Fetched(p.fa, emptyList(), 0, e.message ?: e.toString(), false)
+            Fetched(p.title(AppLang.isEnglish), emptyList(), 0, e.message ?: e.toString(), false)
         }
     }
 

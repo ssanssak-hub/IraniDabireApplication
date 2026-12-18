@@ -162,6 +162,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     /** در حال دریافت لینک‌های تازهٔ کانال از اینترنت. */
     private var refreshing = false
 
+    /** در حال یافتن جایگزین برای لینکی که کاربر «خراب است» زده. */
+    private var reporting = false
+
     /** کانال‌هایی که در این صفحه یک بار خودکار به‌روزرسانی لینک شده‌اند (تا حلقه نشود). */
     private val refreshedKeys = HashSet<String>()
     private var resizeIdx = 0
@@ -389,6 +392,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             if (c != null) refreshLinks(c, true)
         })
         errorBox.addView(tb(AppLang.t("🩺 بررسی این کانال (علت مشکل)", "🩺 Check this channel (find the cause)")) { runDiagnose() })
+        errorBox.addView(tb(AppLang.t("🚩 این لینک خراب است", "🚩 This link is broken")) { reportBrokenLink() })
         credButton = tb(AppLang.t("🔐 نام کاربری و رمز این کانال", "🔐 Username and password")) { showCredDialog() }
         credButton.visibility = View.GONE
         errorBox.addView(credButton)
@@ -462,6 +466,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         row.addView(recBtn)
         row.addView(tb(AppLang.t("✂ کلیپ", "✂ Clip")) { clipNow() })
         row.addView(tb(AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation & dubbing settings")) { openLiveTranslate() })
+        row.addView(tb(AppLang.t("🚩 لینک خراب", "🚩 Broken link")) { reportBrokenLink() })
         row.addView(tb(AppLang.t("⋯ بیشتر", "⋯ More")) { showMore() })
         bottomBar = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -1032,6 +1037,41 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         return true
     }
 
+    /**
+     * «این لینک خراب است»: لینک فعلی علامت می‌خورد، منبع‌ها دوباره خوانده می‌شود و سالم‌ترین لینک جایگزین همان لحظه پخش می‌شود.
+     */
+    private fun reportBrokenLink() {
+        val item = cur ?: return
+        val bad = item.variants.getOrNull(varIdx) ?: return
+        if (reporting) return
+        reporting = true
+        hideError()
+        loading.visibility = View.VISIBLE
+        toast(AppLang.t("لینک علامت زده شد؛ در حال یافتن جایگزین از منبع‌ها…", "Link flagged; looking for a replacement in the sources…"))
+        val app = applicationContext
+        val key = item.key
+        val url = bad.url
+        SatFailLog.record(app, url, AppLang.t("گزارش کاربر: لینک خراب است", "User report: link is broken"))
+        triedUrls.add(url)
+        Thread {
+            val rep = try { SatRepo.replaceBroken(app, key, url) } catch (_: Throwable) { null }
+            runOnUiThread {
+                reporting = false
+                if (isFinishing || isDestroyed || cur?.key != key) return@runOnUiThread
+                loading.visibility = View.GONE
+                val next = rep?.item
+                if (rep != null && next != null && rep.index >= 0) {
+                    raceCache.remove(key)
+                    toast(SatUpdateUi.replacementMessage(rep))
+                    startChannel(next, rep.index)
+                } else {
+                    lastErrorText = ""
+                    showError(SatUpdateUi.replacementMessage(rep), false)
+                }
+            }
+        }.start()
+    }
+
     private fun showError(msg: String, auth: Boolean) {
         loading.visibility = View.GONE
         // کد خطا و نام فایل (مثل «HTTP 403 · seg.m4s») زیر پیام نشان داده می‌شود
@@ -1582,7 +1622,8 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             AppLang.t("⏩ ۱۰ ثانیه جلو", "⏩ Forward 10 seconds"),
             AppLang.t("ℹ مشخصات پخش", "ℹ Stream info"),
             if (autoMini()) AppLang.t("خودکار مینی شدن با رفتن به خانه: روشن", "Auto mini on Home: on") else AppLang.t("خودکار مینی شدن با رفتن به خانه: خاموش", "Auto mini on Home: off"),
-            AppLang.t("📺 ارسال کانال به تلویزیون", "📺 Send the channel to the TV")
+            AppLang.t("📺 ارسال کانال به تلویزیون", "📺 Send the channel to the TV"),
+            AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -1620,6 +1661,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
                     20 -> showStreamInfo()
                     21 -> toggleAutoMini()
                     22 -> sendToTv()
+                    23 -> reportBrokenLink()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)

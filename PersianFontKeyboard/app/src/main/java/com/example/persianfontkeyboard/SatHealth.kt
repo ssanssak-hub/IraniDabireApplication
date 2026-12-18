@@ -26,7 +26,8 @@ object SatHealth {
     const val OK = 1
     const val DEAD = -1
 
-    class Summary(val tested: Int, val ok: Int, val dead: Int, val unknown: Int, val cancelled: Boolean)
+    /** [suspect] = تقریباً هیچ لینکی جواب نداد؛ احتمالاً اینترنت/VPN مشکل دارد، پس نتیجهٔ «مرده» ثبت نشد. */
+    class Summary(val tested: Int, val ok: Int, val dead: Int, val unknown: Int, val cancelled: Boolean, val suspect: Boolean = false)
 
     private const val PREFS = "sat_health"
     private const val FILE = "sat_health.json"
@@ -35,7 +36,14 @@ object SatHealth {
     private const val FRESH_MS = 6L * 3600_000L
 
     private val lock = Any()
-    private var cache: HashMap<String, LongArray>? = null // کلید لینک ← [وضعیت، زمان، تأخیر میلی‌ثانیه (۰ = نامعلوم)]
+    // کلید لینک ← [وضعیت، زمان آخرین سنجش، تأخیر میلی‌ثانیه (۰ = نامعلوم)، شکست‌های پشت‌سرهم، زمان آخرین شکستِ شمرده‌شده]
+    private var cache: HashMap<String, LongArray>? = null
+
+    /** لینک‌های کنارگذاشته‌شده در آخرین [apply] و کلید کانال‌هایی که لینکشان کنار رفت (برای یافتن جایگزین و گزارش). */
+    @Volatile private var droppedCount = 0
+    @Volatile private var droppedKeys: Set<String> = emptySet()
+    fun lastDroppedLinks(): Int = droppedCount
+    fun lastDroppedKeys(): Set<String> = droppedKeys
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -54,7 +62,7 @@ object SatHealth {
                     val o = JSONObject(f.readText())
                     for (k in o.keys()) {
                         val a = o.optJSONArray(k) ?: continue
-                        m[k] = longArrayOf(a.optLong(0), a.optLong(1), a.optLong(2))
+                        m[k] = longArrayOf(a.optLong(0), a.optLong(1), a.optLong(2), a.optLong(3), a.optLong(4))
                     }
                 }
             } catch (_: Throwable) {
@@ -69,7 +77,7 @@ object SatHealth {
             val m = cache ?: return
             try {
                 val o = JSONObject()
-                for ((k, v) in m) o.put(k, org.json.JSONArray().put(v[0]).put(v[1]).put(v.getOrElse(2) { 0L }))
+                for ((k, v) in m) o.put(k, org.json.JSONArray().put(v[0]).put(v[1]).put(v.getOrElse(2) { 0L }).put(v.getOrElse(3) { 0L }).put(v.getOrElse(4) { 0L }))
                 File(ctx.applicationContext.filesDir, FILE).writeText(o.toString())
             } catch (_: Throwable) {
             }
@@ -83,9 +91,61 @@ object SatHealth {
         synchronized(lock) {
             val m = load(ctx)
             val old = m[key(url)]
-            m[key(url)] = longArrayOf(status.toLong(), System.currentTimeMillis(), old?.getOrNull(2) ?: 0L)
+            put(m, url, status, old?.getOrNull(2) ?: 0L, System.currentTimeMillis(), true)
         }
         save(ctx)
+    }
+
+    /** مقدار تازهٔ یک لینک را (با شمارندهٔ شکست پشت‌سرهم) در [m] می‌نویسد. فقط داخل synchronized(lock). */
+    private fun put(m: HashMap<String, LongArray>, url: String, status: Int, ms: Long, now: Long, count: Boolean) {
+        val k = key(url)
+        val old = m[k]
+        val (streak, at) = SatDeadLogic.next(
+            old?.getOrNull(0)?.toInt() ?: UNKNOWN, old?.getOrNull(3)?.toInt() ?: 0, old?.getOrNull(4) ?: 0L, status, now, count
+        )
+        m[k] = longArrayOf(status.toLong(), now, ms, streak.toLong(), at)
+    }
+
+    private fun isQuarantined(e: LongArray?, now: Long, threshold: Int): Boolean =
+        e != null && e[0].toInt() == DEAD && SatDeadLogic.isQuarantined(e.getOrElse(3) { 0L }.toInt(), e.getOrElse(4) { 0L }, now, threshold)
+
+    /**
+     * کاربر «این لینک خراب است» را زد: لینک بی‌درنگ مرده حساب می‌شود و (اگر «حذف خودکار لینک مرده» روشن باشد)
+     * به‌اندازهٔ آستانه شکست می‌گیرد، یعنی تا وقتی کانال جایگزین دارد از فهرست کنار می‌رود.
+     */
+    fun reportBad(ctx: Context, url: String) {
+        val app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        val thr = SatUpdateSettings.deadThreshold(app)
+        synchronized(lock) {
+            val m = load(app)
+            val old = m[key(url)]
+            m[key(url)] = longArrayOf(DEAD.toLong(), now, old?.getOrNull(2) ?: 0L, maxOf((old?.getOrNull(3) ?: 0L) + 1L, thr.toLong()), now)
+        }
+        save(app)
+    }
+
+    /** تعداد لینک‌هایی که الان «کنار گذاشته» هستند (آستانهٔ جاری، هنوز در مهلت ۷ روزه). */
+    fun quarantinedCount(ctx: Context): Int {
+        val app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        val thr = SatUpdateSettings.deadThreshold(app)
+        return synchronized(lock) { load(app).values.count { isQuarantined(it, now, thr) } }
+    }
+
+    /** همهٔ لینک‌های کنارگذاشته‌شده را به حالت «نامشخص» برمی‌گرداند (دوباره آزموده می‌شوند). تعدادشان برمی‌گردد. */
+    fun restoreQuarantined(ctx: Context): Int {
+        val app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        val thr = SatUpdateSettings.deadThreshold(app)
+        val n = synchronized(lock) {
+            val m = load(app)
+            val keys = m.filter { isQuarantined(it.value, now, thr) }.keys.toList()
+            keys.forEach { m.remove(it) }
+            keys.size
+        }
+        if (n > 0) save(app)
+        return n
     }
 
     fun clear(ctx: Context) {
@@ -101,13 +161,49 @@ object SatHealth {
      * با «پنهان‌کردن مرده‌ها» لینک‌های مرده حذف می‌شوند.
      */
     fun apply(ctx: Context, channels: List<SatChannel>): List<SatChannel> {
-        val m = synchronized(lock) { HashMap(load(ctx)) }
+        val app = ctx.applicationContext
+        val m = synchronized(lock) { HashMap(load(app)) }
+        droppedCount = 0
+        droppedKeys = emptySet()
         if (m.isEmpty()) return channels
-        val hide = hideDead(ctx)
+        val hide = hideDead(app)
         fun st(c: SatChannel) = m[key(c.url)]?.get(0)?.toInt() ?: UNKNOWN
-        val kept = if (hide) channels.filter { st(it) != DEAD } else channels
+        // حذف خودکار لینک مرده: لینکی که چند بار پشت‌سرهم مرده بود کنار می‌رود، به شرط اینکه همان کانال لینک دیگری
+        // (سالم یا هنوز آزمون‌نشده) داشته باشد؛ وگرنه کانال بی‌لینک می‌شد و همان ته فهرست می‌ماند.
+        var base = channels
+        val thr = SatUpdateSettings.deadThreshold(app)
+        if (SatUpdateSettings.autoRemoveDead(app) && thr > 0) {
+            val now = System.currentTimeMillis()
+            val q = channels.map { isQuarantined(m[key(it.url)], now, thr) }
+            if (q.any { it }) {
+                val keys = channels.map { SatClassifier.keyOf(it) }
+                val drop = SatDeadLogic.dropIndexes(keys, channels.map { st(it) }, q).toHashSet()
+                if (drop.isNotEmpty()) {
+                    droppedCount = drop.size
+                    droppedKeys = drop.map { keys[it] }.toHashSet()
+                    base = channels.filterIndexed { i, _ -> i !in drop }
+                }
+            }
+        }
+        val kept = if (hide) base.filter { st(it) != DEAD } else base
         // مرتب‌سازی پایدار: سالم، نامشخص، مرده
         return kept.sortedBy { when (st(it)) { OK -> 0; UNKNOWN -> 1; else -> 2 } }
+    }
+
+    /**
+     * لینک‌های هر کانال را به ترتیب سلامت می‌چیند (سالم، نامشخص، مرده؛ پایدار). دسته‌بندی کانال‌ها لینک‌ها را بر پایهٔ کیفیت
+     * مرتب می‌کند و یک لینک مردهٔ ۱۰۸۰p را جلوتر از لینک سالم ۷۲۰p می‌گذارد؛ این تابع آن را درست می‌کند.
+     */
+    fun orderByHealth(ctx: Context, items: List<SatItem>): List<SatItem> {
+        val m = synchronized(lock) { HashMap(load(ctx.applicationContext)) }
+        if (m.isEmpty()) return items
+        fun rank(c: SatChannel) = when (m[key(c.url)]?.get(0)?.toInt() ?: UNKNOWN) { OK -> 0; UNKNOWN -> 1; else -> 2 }
+        return items.map { item ->
+            if (item.variants.size < 2) item else {
+                val sorted = item.variants.sortedBy { rank(it) }
+                if (sorted.indices.all { sorted[it] === item.variants[it] }) item else item.copy(variants = sorted)
+            }
+        }
     }
 
     private fun online(ctx: Context): Boolean = try {
@@ -200,18 +296,14 @@ object SatHealth {
         val total = jobs.size
         if (total == 0) return Summary(0, 0, 0, 0, false)
         val done = AtomicInteger(0)
-        val ok = AtomicInteger(0)
-        val dead = AtomicInteger(0)
-        val unk = AtomicInteger(0)
+        val results = java.util.concurrent.ConcurrentLinkedQueue<Triple<String, Int, Long>>()
         val pool = Executors.newFixedThreadPool(8)
         try {
             val tasks = jobs.map { (item, ch) ->
                 Callable {
                     if (cancelled()) return@Callable
                     val pr = probe(app, item, ch)
-                    val s = pr.status
-                    when (s) { OK -> ok.incrementAndGet(); DEAD -> dead.incrementAndGet(); else -> unk.incrementAndGet() }
-                    if (s != UNKNOWN) synchronized(lock) { load(app)[key(ch.url)] = longArrayOf(s.toLong(), System.currentTimeMillis(), pr.ms) }
+                    results.add(Triple(ch.url, pr.status, pr.ms))
                     onProgress(done.incrementAndGet(), total)
                 }
             }
@@ -219,8 +311,21 @@ object SatHealth {
         } finally {
             pool.shutdown()
         }
+        // نتیجه‌ها یک‌جا ثبت می‌شوند: اگر تقریباً همهٔ لینک‌ها مرده درآمدند مشکل از اینترنت/VPN است و «مرده» ثبت نمی‌شود
+        val ok = results.count { it.second == OK }
+        val dead = results.count { it.second == DEAD }
+        val suspect = SatDeadLogic.networkSuspect(ok, dead)
+        val stamp = System.currentTimeMillis()
+        synchronized(lock) {
+            val hm = load(app)
+            for ((url, st, ms) in results) {
+                if (st == UNKNOWN || (suspect && st == DEAD)) continue
+                put(hm, url, st, ms, stamp, true)
+            }
+        }
         save(app)
-        return Summary(done.get(), ok.get(), dead.get(), unk.get(), cancelled())
+        val unknown = results.size - ok - dead + (if (suspect) dead else 0)
+        return Summary(done.get(), ok, if (suspect) 0 else dead, unknown, cancelled(), suspect)
     }
 
     // ------------------------------------------------------------------ امکانات هوشمند
@@ -263,10 +368,47 @@ object SatHealth {
         val now = System.currentTimeMillis()
         synchronized(lock) {
             val m = load(app)
-            for (p in probes) if (p.status != UNKNOWN) m[key(vs[p.index].url)] = longArrayOf(p.status.toLong(), now, p.latencyMs)
+            // مهلت‌های کوتاهِ «مسابقه» ممکن است لینک کند را مرده ببینند؛ فقط ترتیب عوض می‌شود و شکستی شمرده نمی‌شود
+            for (p in probes) if (p.status != UNKNOWN) put(m, vs[p.index].url, p.status, p.latencyMs, now, false)
         }
         save(app)
         return SatPick.best(probes, 0).coerceIn(0, vs.lastIndex)
+    }
+
+    /**
+     * بهترین لینک میان لینک‌های [indices] از [item] (هم‌زمان و سریع آزموده می‌شوند)؛ اندیس در [item].variants برمی‌گردد،
+     * یا ‎-۱ اگر هیچ‌کدام جواب نداد. لینک سالم بر «نامشخص» (مثلاً نیازمند ورود) مقدم است. نخ پس‌زمینه.
+     */
+    fun raceAmong(ctx: Context, item: SatItem, indices: List<Int>): Int {
+        val vs = indices.filter { it in item.variants.indices }.distinct()
+        if (vs.isEmpty()) return -1
+        val app = ctx.applicationContext
+        val probes = ArrayList<SatProbe>()
+        val pool = Executors.newFixedThreadPool(vs.size.coerceAtMost(6))
+        try {
+            val tasks = vs.mapIndexed { pos, i ->
+                Callable {
+                    val ch = item.variants[i]
+                    val r = probe(app, item, ch, true, true)
+                    SatProbe(pos, r.status, r.ms, ch.height)
+                }
+            }
+            for (f in pool.invokeAll(tasks, 8, TimeUnit.SECONDS)) {
+                if (f.isCancelled) continue
+                try { probes.add(f.get()) } catch (_: Throwable) { }
+            }
+        } catch (_: InterruptedException) {
+        } finally {
+            pool.shutdownNow()
+        }
+        val now = System.currentTimeMillis()
+        synchronized(lock) {
+            val m = load(app)
+            for (p in probes) if (p.status != UNKNOWN) put(m, item.variants[vs[p.index]].url, p.status, p.latencyMs, now, false)
+        }
+        save(app)
+        val pos = SatPick.best(probes, -1)
+        return if (pos in vs.indices) vs[pos] else -1
     }
 
     /**

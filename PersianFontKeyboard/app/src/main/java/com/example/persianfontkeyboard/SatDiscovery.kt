@@ -31,6 +31,10 @@ object SatDiscoveryLogic {
     const val MAX_FILES_PER_REPO = 3
     const val MAX_FILES_TOTAL = 12
 
+    /** با حالت ۱۸+ روشن، فایل‌های بیشتری (و از مخزن‌های بیشتر) خوانده می‌شود. */
+    fun maxTotal(allowAdult: Boolean): Int = if (allowAdult) 28 else MAX_FILES_TOTAL
+    fun maxPerRepo(allowAdult: Boolean): Int = if (allowAdult) 5 else MAX_FILES_PER_REPO
+
     private val ADULT = listOf("nsfw", "adult", "xxx", "porn", "sex")
     private val BAD = listOf("vod", "movie", "movies", "series", "film")
     private val WEAK = listOf("test", "sample", "example", "backup", "old", "dead", "broken", "offline")
@@ -214,7 +218,11 @@ object SatDiscovery {
             val queries = listOf(
                 "iptv m3u in:name,description,readme stars:>30 pushed:>$since fork:false archived:false",
                 "iran persian iptv m3u in:name,description,readme pushed:>$since fork:false archived:false"
-            )
+            ) + (if (allowAdult) listOf(
+                "adult iptv m3u in:name,description,readme pushed:>$since fork:false archived:false",
+                "xxx iptv playlist in:name,description pushed:>$since fork:false archived:false",
+                "nsfw iptv m3u8 in:name,description,readme pushed:>$since fork:false archived:false"
+            ) else emptyList())
             val repos = LinkedHashMap<String, SatGhRepo>()
             for (q in queries) {
                 try {
@@ -224,12 +232,12 @@ object SatDiscovery {
                     errors.add("GitHub: " + (e.message ?: e.toString()))
                 }
             }
-            for (r in repos.values.take(8)) {
+            for (r in repos.values.take(if (allowAdult) 14 else 8)) {
                 try {
                     val tree = SatDiscoveryLogic.parseGithubTree(
                         getText("https://api.github.com/repos/${r.owner}/${r.name}/git/trees/${URLEncoder.encode(r.branch, "UTF-8")}?recursive=1", 8_000_000L, true)
                     )
-                    for ((path, size) in SatDiscoveryLogic.pick(tree, SatDiscoveryLogic.MAX_FILES_PER_REPO, allowAdult)) {
+                    for ((path, size) in SatDiscoveryLogic.pick(tree, SatDiscoveryLogic.maxPerRepo(allowAdult), allowAdult)) {
                         found.add(SatFound("${r.owner}/${r.name}:$path", SatDiscoveryLogic.githubUrls(r.owner, r.name, r.branch, path), size))
                     }
                 } catch (_: Exception) {
@@ -246,8 +254,13 @@ object SatDiscovery {
         val found = ArrayList<SatFound>()
         for (kind in listOf("datasets", "models", "spaces")) {
             try {
-                val list = getText("https://huggingface.co/api/$kind?search=iptv&sort=lastModified&direction=-1&limit=4", 2_000_000L, true)
-                for (id in SatDiscoveryLogic.parseHfList(list).take(3)) {
+                val terms = if (allowAdult) listOf("iptv", "adult+iptv") else listOf("iptv")
+                val ids = LinkedHashSet<String>()
+                for (t in terms) {
+                    val list = getText("https://huggingface.co/api/$kind?search=$t&sort=lastModified&direction=-1&limit=4", 2_000_000L, true)
+                    ids.addAll(SatDiscoveryLogic.parseHfList(list).take(3))
+                }
+                for (id in ids) {
                     try {
                         val tree = SatDiscoveryLogic.parseHfTree(getText("https://huggingface.co/api/$kind/$id/tree/main", 2_000_000L, true))
                         for ((path, size) in SatDiscoveryLogic.pick(tree, 2, allowAdult)) {
@@ -296,7 +309,7 @@ object SatDiscovery {
         if (files == null) {
             val g = findOnGithub(errors, allowAdult)
             val h = findOnHuggingFace(errors, allowAdult)
-            val merged = (g + h).take(SatDiscoveryLogic.MAX_FILES_TOTAL)
+            val merged = (g + h).take(SatDiscoveryLogic.maxTotal(allowAdult))
             if (merged.isEmpty() && idx.isFile) {
                 files = readIndex(idx) ?: emptyList() // اینترنت/محدودیت نرخ: از فهرست قبلی استفاده کن
             } else {

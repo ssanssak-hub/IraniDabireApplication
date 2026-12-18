@@ -48,6 +48,8 @@ class StudioApp : Application() {
         com.example.persianfontkeyboard.onboarding.OnboardingUpdateScheduler.ensureScheduled(this)
         // بررسی دوره‌ایِ نسخهٔ جدید فونت‌ها (فقط اگر کاربر اعلان/دانلود خودکار را روشن کرده باشد)
         FontUpdateScheduler.ensureScheduled(this)
+        // به‌روزرسانی روزانهٔ لینک‌های «تماشای آنلاین شبکه‌های ماهواره‌ای» (فقط اگر کاربر آن بخش را پذیرفته و خاموشش نکرده)
+        SatUpdateScheduler.ensureScheduled(this)
         // همگام‌سازی خودکار «پی‌دی‌اف‌های ذخیره‌شده» با «فایل‌های من» (فرهنگ واژگان)
         com.example.persianfontkeyboard.library.sync.PdfSync.start(this)
     }

@@ -164,12 +164,16 @@ class SatelliteTvActivity : AppCompatActivity() {
             } else load(stale)
         }
         if (SatStore.noticeAccepted(this)) start() else showNotice(start)
+        // به‌روزرسانی روزانهٔ پس‌زمینه (اگر کاربر خاموش نکرده)
+        SatUpdateScheduler.ensureScheduled(this)
     }
 
     override fun onResume() {
         super.onResume()
         // بعد از برگشت از پخش‌کننده: علاقه‌مندی‌ها و آخرین دیده‌شده‌ها ممکن است عوض شده باشند
         if (all.isNotEmpty() && ::adapter.isInitialized) refreshUi()
+        // گزارش به‌روزرسانی خودکارِ پس‌زمینه که هنوز دیده نشده (یک بار)
+        if (SatStore.noticeAccepted(this)) SatUpdateUi.showUnseenIfAny(this)
     }
 
     // ------------------------------------------------------------------ ابزارهای ظاهر
@@ -321,6 +325,39 @@ class SatelliteTvActivity : AppCompatActivity() {
         statusText.text = if (force) AppLang.t("در حال به‌روزرسانی لینک کانال‌ها…", "Updating channel links…")
         else AppLang.t("در حال دریافت فهرست کانال‌ها… (بار اول چند ثانیه طول می‌کشد)", "Downloading the channel list… (the first time takes a few seconds)")
         val app = applicationContext
+        if (force) {
+            // به‌روزرسانی کامل: دریافت منبع‌ها + آزمون لینک‌ها + گزارش
+            Thread {
+                val rep = try {
+                    SatUpdater.run(
+                        app, auto, false, if (auto) SatUpdater.FOREGROUND_AUTO else SatUpdater.MANUAL,
+                        cancelled = { isFinishing || isDestroyed },
+                        onLoaded = { items ->
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                all = items
+                                refreshUi()
+                                openPendingKey()
+                            }
+                        },
+                        onStatus = { t -> runOnUiThread { if (!isFinishing && !isDestroyed) statusText.text = t } }
+                    )
+                } catch (_: Throwable) { null }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    progress.visibility = View.GONE
+                    if (rep == null) {
+                        statusText.text = AppLang.t("خطا در دریافت فهرست", "Error loading the list")
+                        return@runOnUiThread
+                    }
+                    all = SatRepo.current
+                    errors = rep.sources.filter { it.error != null }.map { it.title + ": " + it.error }
+                    refreshUi()
+                    if (!auto) SatUpdateUi.showReport(this, rep)
+                }
+            }.start()
+            return
+        }
         Thread {
             val r = try { SatRepo.load(app, force) } catch (_: Throwable) { null }
             runOnUiThread {
@@ -634,7 +671,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("📋 کپی لینک پخش", "📋 Copy stream link"),
             AppLang.t("ℹ لینک‌ها و جزئیات", "ℹ Links and details"),
             AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبله…", "🎛 Translation & dubbing preset…"),
-            AppLang.t("🩺 بررسی این کانال", "🩺 Check this channel")
+            AppLang.t("🩺 بررسی این کانال", "🩺 Check this channel"),
+            AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)")
         )
         AlertDialog.Builder(this)
             .setTitle(item.name)
@@ -653,6 +691,7 @@ class SatelliteTvActivity : AppCompatActivity() {
                         val ch = item.best
                         SatDiagnose.show(this, item.name, ch.url, SatRepo.headersFor(this, item, ch))
                     }
+                    6 -> SatUpdateUi.flagFromList(this, item) { all = SatRepo.current; refreshUi() }
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
@@ -721,7 +760,10 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("🔔 یادآورهای برنامه‌ها", "🔔 Programme reminders"),
             AppLang.t("🔗 کانال‌های سالم من (M3U شخصی)", "🔗 My healthy channels (personal M3U)"),
             AppLang.t("🩺 آزمون سلامت علاقه‌مندی‌ها (همین حالا)", "🩺 Test my favorites now"),
-            AppLang.t("🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)")
+            AppLang.t("🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)"),
+            AppLang.t("⚙ به‌روزرسانی خودکار و لینک‌های مرده", "⚙ Auto-update and dead links"),
+            AppLang.t("🗂 مخزن‌های من (گیت‌هاب / هاگینگ‌فیس)", "🗂 My repositories (GitHub / Hugging Face)"),
+            AppLang.t("📊 گزارش آخرین به‌روزرسانی", "📊 Last update report")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -746,6 +788,9 @@ class SatelliteTvActivity : AppCompatActivity() {
                     14 -> SatReminders.showListDialog(this) { key -> SatRepo.find(key)?.let { open(it) } }
                     15 -> SatHealthyList.showDialog(this, all, { pickHealthyLocation.launch("my_healthy_channels.m3u") }) { refreshList() }
                     17 -> SatParental.showAdultSettings(this) { load(false) }
+                    18 -> SatUpdateUi.showSettings(this, { load(true) }) { refreshList() }
+                    19 -> SatUpdateUi.showRepos(this) { load(true, true) }
+                    20 -> SatUpdateUi.showLast(this)
                     16 -> {
                         val favs = SatStore.favorites(this)
                         val favItems = all.filter { it.key in favs }
@@ -796,7 +841,7 @@ class SatelliteTvActivity : AppCompatActivity() {
     }
 
     private fun showSourcesDialog() {
-        val presets = SatPresets.all.filter { it.id != "nsfw" || SatParental.adultEnabled(this) }
+        val presets = SatPresets.all.filter { !SatPresets.isAdult(it.id) }
         val accounts = SatStore.accounts(this)
         val ids = presets.map { it.id } + accounts.map { it.id }
         val labels = presets.map { it.title(en()) } + accounts.map { "🔑 " + it.title }

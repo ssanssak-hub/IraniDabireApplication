@@ -30,7 +30,7 @@ object SatPresets {
     private const val SL_CDN = "https://cdn.jsdelivr.net/gh/streamline-iptv/iptv-playlists@dist/"
 
     /** هر بار منبع آماده‌ای اضافه شود این شماره بالا می‌رود. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     val all: List<SatPreset> = listOf(
         SatPreset("ir", "ایران (صداوسیما و …)", "Iran (IRIB and more)", BASE + "countries/ir.m3u", SatOrigin.IRANIAN, true),
@@ -73,6 +73,11 @@ object SatPresets {
         SatPreset("cat_rel", "دستهٔ مذهبی", "Category: Religious", BASE + "categories/religious.m3u", null, false),
         // فقط وقتی بزرگسال «کانال‌های ۱۸+» را روشن کرده باشد دانلود می‌شود (SatParental.adultEnabled)
         SatPreset("nsfw", "🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)", BASE + "index.nsfw.m3u", null, false, addedIn = 2),
+        // منبع‌های ۱۸+ بیشتر؛ مثل «nsfw» فقط وقتی بزرگسال با رمز برنامه حالت ۱۸+ را روشن کرده دانلود می‌شوند (SatPresets.isAdult)
+        SatPreset(
+            "nsfw_xxx", "🔞 دستهٔ XXX (فقط بزرگسالان)", "🔞 Category XXX (adults only)", BASE + "categories/xxx.m3u", null, false,
+            mirrors = listOf("https://raw.githubusercontent.com/iptv-org/iptv/gh-pages/categories/xxx.m3u"), addedIn = 3
+        ),
         // فهرست جداگانه با کانال‌های رایگان و رسمی (پروژهٔ Free-TV)
         SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false),
         // فهرست‌های Streamline (پروژهٔ متن‌باز streamline-iptv؛ شاخهٔ dist مرتب به‌روز می‌شود)
@@ -91,6 +96,9 @@ object SatPresets {
     )
 
     fun byId(id: String): SatPreset? = all.firstOrNull { it.id == id }
+
+    /** منبع‌هایی که فقط در حالت ۱۸+ (با رمز برنامه) دانلود می‌شوند. */
+    fun isAdult(id: String): Boolean = id.startsWith("nsfw")
 }
 
 /**

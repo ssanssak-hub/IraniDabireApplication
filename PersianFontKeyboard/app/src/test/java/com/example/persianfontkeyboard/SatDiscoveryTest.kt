@@ -80,4 +80,12 @@ class SatDiscoveryTest {
         assertEquals(2, SatClassifier.buildItems(chs, null, true).size)
         assertTrue(SatClassifier.buildItems(chs, null, true).any { it.info.adult })
     }
+
+    @Test fun adultModeReadsMoreFilesAndPresetsAreGated() {
+        assertTrue(SatDiscoveryLogic.maxTotal(true) > SatDiscoveryLogic.maxTotal(false))
+        assertTrue(SatDiscoveryLogic.maxPerRepo(true) > SatDiscoveryLogic.maxPerRepo(false))
+        assertTrue(SatPresets.isAdult("nsfw") && SatPresets.isAdult("nsfw_xxx"))
+        assertFalse(SatPresets.isAdult("ir"))
+        assertTrue(SatPresets.all.filter { SatPresets.isAdult(it.id) }.none { it.defaultOn })
+    }
 }
