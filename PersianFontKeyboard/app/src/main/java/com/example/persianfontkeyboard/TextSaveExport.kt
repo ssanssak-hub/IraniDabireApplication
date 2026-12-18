@@ -400,9 +400,10 @@ class TextSaveExport(
     }
 
     /** تخمینِ تقریبی: (تعداد فریم، ثانیه، مگابایت). */
-    private fun estimate(kind: String, durationMs: Long, fps: Int): Triple<Int, Float, Float> {
+    private fun estimate(kind: String, naturalMs: Long, o: AnimExportSettings.Opts): Triple<Int, Float, Float> {
         val sticker = kind == "STICKER"
-        val frames = (durationMs / 1000f * fps).toInt().coerceIn(8, if (sticker) 48 else 96)
+        val plan = AnimExportSettings.plan(o, naturalMs, 1f, ExportUtils.PAGE_WIDTH, ExportUtils.PAGE_WIDTH, if (sticker) 1024 else 720, sticker)
+        val frames = plan.count + plan.holdFrames
         val perFrameKb = when (kind) {
             "APNG", "ZIP" -> 90f
             "GIF" -> 18f
@@ -410,7 +411,7 @@ class TextSaveExport(
             "STICKER" -> 10f
             else -> 12f
         }
-        return Triple(frames, frames / fps.toFloat(), frames * perFrameKb / 1024f)
+        return Triple(frames, frames / plan.fps.toFloat(), frames * perFrameKb / 1024f)
     }
 
     /**
@@ -419,8 +420,6 @@ class TextSaveExport(
      */
     private fun showAnimOptions(fx: SubtitleEffect?, kind: String, bg: ExportBg?, onGo: (fps: Int) -> Unit) {
         if (working) return
-        val prefs = activity.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
-        var fps = prefs.getInt("anim_fps", FPS).let { if (it == 8 || it == 12 || it == 24) it else FPS }
         val snap = if (fx == null) richSnapshot() else null
         val dur = estimateDurationMs(fx, snap)
         val t = text(); val tf = typeface(); val px = sizePx(); val c = color()
@@ -436,36 +435,29 @@ class TextSaveExport(
         }
         box.addView(preview, LinearLayout.LayoutParams(-1, dp(150)))
         val info = TextView(activity).apply { textSize = 12f; setPadding(0, dp(8), 0, dp(4)) }
+        var readOpts: () -> AnimExportSettings.Opts = { AnimExportSettings.load(activity) }
         fun refreshInfo() {
-            val (n, sec, mb) = estimate(kind, dur, fps)
-            val warn = if (mb > 20f) AppLang.t("\nحجم زیاد است؛ فریم‌ریت «سبک» را امتحان کنید.", "\nThis is large; try the “Light” frame rate.") else ""
+            val (n, sec, mb) = estimate(kind, dur, readOpts())
+            val warn = if (mb > 20f) AppLang.t("\nحجم زیاد است؛ نرخ فریم را کمتر کنید.", "\nThis is large; lower the frame rate.") else ""
             info.text = AppLang.t(
                 "≈ $n فریم · ≈ ${"%.1f".format(sec)} ثانیه · ≈ ${"%.1f".format(mb)} مگابایت (تخمینی)$warn",
                 "≈ $n frames · ≈ ${"%.1f".format(sec)} s · ≈ ${"%.1f".format(mb)} MB (estimate)$warn"
             )
         }
-        val group = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
-        val opts = listOf(
-            8 to AppLang.t("سبک (۸)", "Light (8)"),
-            12 to AppLang.t("معمولی (۱۲)", "Normal (12)"),
-            24 to AppLang.t("روان (۲۴)", "Smooth (24)")
-        )
-        for ((v, label) in opts) {
-            group.addView(RadioButton(activity).apply { id = 1000 + v; text = label; textSize = 12f })
-        }
-        group.check(1000 + fps)
-        group.setOnCheckedChangeListener { _, id -> fps = id - 1000; refreshInfo() }
+        val (fields, reader) = AnimExportSettings.buildFields(activity, dur, 1f) { refreshInfo() }
+        readOpts = reader
         box.addView(info)
-        box.addView(TextView(activity).apply { textSize = 12f; text = AppLang.t("نرم‌بودن حرکت (فریم در ثانیه):", "Motion smoothness (frames per second):") })
-        box.addView(group)
+        box.addView(fields, LinearLayout.LayoutParams(-1, -2))
         refreshInfo()
+        val scroll = android.widget.ScrollView(activity).apply { addView(box) }
 
         val dlg = AlertDialog.Builder(activity)
             .setTitle(AppLang.t("تنظیمات خروجی متحرک", "Animated output options"))
-            .setView(box)
+            .setView(scroll)
             .setPositiveButton(AppLang.t("ساخت", "Create")) { _, _ ->
-                prefs.edit().putInt("anim_fps", fps).apply()
-                onGo(fps)
+                val o = readOpts()
+                AnimExportSettings.save(activity, o)
+                onGo(o.fps)
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
@@ -706,9 +698,12 @@ class TextSaveExport(
             top = ins.top + max(0f, (baseH - ins.top - ins.bottom - layout.height) / 2f)
         }
 
-        val k = minOf(1f, (if (sticker) 1024f else 720f) / baseW)
-        val rw = (baseW * k).toInt().and(1.inv()).coerceAtLeast(2)
-        val rh = (baseH * k).toInt().and(1.inv()).coerceAtLeast(2)
+        val duration = TextFxMotion.exportDurationMs(fx).coerceAtLeast(600L)
+        val plan = AnimExportSettings.plan(
+            AnimExportSettings.load(activity).copy(fps = fps), duration, 1f, baseW, baseH, if (sticker) 1024 else 720, sticker
+        )
+        val rw = plan.width
+        val rh = plan.height
         val sx = rw / baseW.toFloat()
         val sy = rh / baseH.toFloat()
 
@@ -719,10 +714,7 @@ class TextSaveExport(
             ExportBackgrounds.draw(activity, bc, baseW, baseH, bg)
         }
         try {
-            val duration = TextFxMotion.exportDurationMs(fx).coerceAtLeast(600L)
-            val byTime = (duration / 1000f * fps).toInt().coerceIn(8, if (sticker) 48 else 96)
-            val byMem = (120_000_000L / (rw.toLong() * rh * 4)).toInt().coerceAtLeast(8)
-            val count = minOf(byTime, byMem)
+            val count = plan.count
             for (i in 0 until count) {
                 val bmp = Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888)
                 out.add(bmp)
@@ -730,8 +722,9 @@ class TextSaveExport(
                 if (back != null) cv.drawBitmap(back, 0f, 0f, null)
                 cv.scale(sx, sy)
                 cv.translate(left, top)
-                TextFxStatic.draw(cv, layout, fx, ink, sizePx, 0, i * duration / (count - 1), false)
+                TextFxStatic.draw(cv, layout, fx, ink, sizePx, 0, plan.timeAt(i), false)
             }
+            if (out.isNotEmpty()) repeat(plan.holdFrames) { out.add(out.last()) }
         } finally {
             back?.recycle()
         }

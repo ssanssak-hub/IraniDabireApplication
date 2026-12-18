@@ -3137,8 +3137,11 @@ class FreeDesignActivity : AppCompatActivity() {
             obj.style ?: PenColorStyle.solid(obj.color),
             allowDefault = true
         ) { style, _ ->
-            // «پیش‌فرض» (style = null): رنگ حروف پیش‌فرض بوم، همان که متن تازه با آن ساخته می‌شود
-            val selected = style ?: canvas.letterStyle
+            // «پیش‌فرض» (style = null): اگر متن قلم دارد، رنگ‌بندی پیش‌فرضِ همان قلم؛ وگرنه رنگ حروف بوم
+            val brushSpec = obj.brush
+            val selected = style
+                ?: if (brushSpec != null) FreeDesignColors.defaultFor(BrushTextRenderer.penFor(brushSpec.penId))
+                else canvas.letterStyle
             canvas.setTextStyle(obj.id, selected)
             markDirty()
             canvas.invalidate()
@@ -3172,6 +3175,7 @@ class FreeDesignActivity : AppCompatActivity() {
             AppLang.t("رنگ / گرادیان پس‌زمینه", "Background color / gradient"),
             AppLang.t("طرح‌های آماده (${faCount(presetCount)} پس‌زمینه)", "Ready designs (${faCount(presetCount)} backgrounds)"),
             AppLang.t("عکس از گالری", "Photo from the gallery"),
+            AppLang.t("تصاویر من و طرح‌های ویرایشگر اصلی (مشترک)", "My images and main editor designs (shared)"),
             AppLang.t("حذف پس‌زمینهٔ عکس/طرح", "Remove the photo/design background")
         )
         AlertDialog.Builder(this)
@@ -3206,7 +3210,31 @@ class FreeDesignActivity : AppCompatActivity() {
                         }
                     }
                     2 -> pickBg.launch("image/*")
-                    3 -> {
+                    3 -> SharedBackgrounds.showPicker(this, SharedBackgrounds.Config(
+                        title = AppLang.t("تصاویر مشترک", "Shared backgrounds"),
+                        showImages = true,
+                        showExportDesigns = true,
+                        showPresets = false,
+                        onImage = { f ->
+                            thread {
+                                val b = SharedBackgrounds.decode(f)?.copy(Bitmap.Config.ARGB_8888, false)
+                                runOnUiThread { if (b != null) applySharedBackground(b) }
+                            }
+                        },
+                        onExportDesign = { bg ->
+                            thread {
+                                val cw = canvas.width.coerceAtLeast(1)
+                                val ch = canvas.height.coerceAtLeast(1)
+                                val k = minOf(1f, 1440f / maxOf(cw, ch))
+                                val bw = (cw * k).toInt().coerceAtLeast(2)
+                                val bh = (ch * k).toInt().coerceAtLeast(2)
+                                val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                                ExportBackgrounds.draw(this, android.graphics.Canvas(b), bw, bh, bg)
+                                runOnUiThread { applySharedBackground(b) }
+                            }
+                        }
+                    ))
+                    4 -> {
                         canvas.bgBitmap = null
                         canvas.bgPresetId = null
                         bgChanged = true
@@ -3219,9 +3247,21 @@ class FreeDesignActivity : AppCompatActivity() {
             .showStyled()
     }
 
+    private fun applySharedBackground(bmp: Bitmap) {
+        if (isFinishing || isDestroyed) return
+        canvas.bgBitmap = bmp
+        canvas.bgPresetId = null
+        bgChanged = true
+        markDirty()
+        canvas.invalidate()
+        buildActions()
+    }
+
     private fun loadBackground(uri: Uri) {
         thread {
             val bmp = decodeScaled(uri)
+            // هر عکسی که اینجا اضافه شود در کتابخانهٔ مشترک (ویرایشگر اصلی و رندر خودکار) هم می‌آید
+            if (bmp != null) SharedBackgrounds.addBitmap(this, bmp)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (bmp == null) {
@@ -3445,18 +3485,37 @@ class FreeDesignActivity : AppCompatActivity() {
             Toast.makeText(this, AppLang.t("برای خروجی متحرک ابتدا چیزی بکشید یا متنِ دارای افکت بنویسید", "For animated output, first draw something or write text with an effect"), Toast.LENGTH_SHORT).show()
             return
         }
+        // مدت زمان، نرخ فریم و مکث پایانی را کاربر تعیین می‌کند (مشترک با ویرایشگر اصلی و رندر خودکار)
+        AnimExportSettings.show(this, canvas.durationMs().coerceAtLeast(600L), playSpeed.toFloat()) { opts ->
+            exportAnimatedRun(kind, music, silent, alsoSoundFile, opts)
+        }
+    }
+
+    private fun exportAnimatedRun(
+        kind: FreeDesignExporter.AnimFormat,
+        music: PenMusic?,
+        silent: Boolean,
+        alsoSoundFile: Boolean,
+        opts: AnimExportSettings.Opts
+    ) {
+        if (!canvasReady()) return
         stopPlay()
         val loading = progress(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…"))
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
         val apng = kind == FreeDesignExporter.AnimFormat.APNG
         val soundEvents = canvas.soundTimeline()
-        val soundDuration = canvas.durationMs().coerceAtLeast(600L)
+        val plan = AnimExportSettings.plan(
+            opts, canvas.durationMs().coerceAtLeast(600L), playSpeed.toFloat(),
+            canvas.width.coerceAtLeast(1), canvas.height.coerceAtLeast(1),
+            if (sticker) 1024 else 720, sticker
+        )
+        val fps = plan.fps
         thread {
             var frames: List<Bitmap> = emptyList()
             var use: List<Bitmap> = emptyList()
             try {
                 // APNG مثل استیکر پس‌زمینهٔ شفاف و برش دور محتوا دارد (ولی به ۵۱۲ کوچک نمی‌شود)
-                frames = captureFrames(12, sticker || apng)
+                frames = captureFrames(plan, sticker || apng)
                 if (frames.isEmpty()) throw IllegalStateException(AppLang.t("فریمی ساخته نشد", "No frame was created"))
                 use = if (sticker) FreeDesignExporter.stickerFrames(frames) else frames
                 val ext = when (kind) {
@@ -3468,22 +3527,21 @@ class FreeDesignActivity : AppCompatActivity() {
                 val prefix = if (sticker) "sticker" else "anim"
                 val file = FreeDesignStore.newFile(this, prefix, ext)
                 if (apng) {
-                    FreeDesignExporter.saveAnimatedApng(use, 12, file)
+                    FreeDesignExporter.saveAnimatedApng(use, fps, file)
                 } else if (kind == FreeDesignExporter.AnimFormat.GIF) {
                     try {
-                        FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, 12, file, kind)
+                        FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, fps, file, kind)
                     } catch (_: Exception) {
-                        FreeDesignExporter.saveAnimatedGif(use, 12, file)
+                        FreeDesignExporter.saveAnimatedGif(use, fps, file)
                     }
                 } else {
-                    FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, 12, file, kind)
+                    FreeDesignExporter.saveAnimatedWithFfmpeg(this, use, fps, file, kind)
                 }
-                // صدای قلم‌ها روی فیلم MP4 (فریم‌ها ۱۲ در ثانیه + یک ثانیه مکث پایانی)
-                val animMs = (frames.size - 12).coerceAtLeast(1) * 1000L / 12
-                val scaledEvents = PenSoundMixer.scale(soundEvents, animMs.toDouble() / soundDuration)
+                // صدای قلم‌ها روی فیلم MP4: زمان رویدادها با همان مقیاس زمانیِ فریم‌ها تبدیل می‌شود
+                val scaledEvents = PenSoundMixer.scale(soundEvents, 1.0 / plan.timeScale)
                 if (kind == FreeDesignExporter.AnimFormat.MP4 && !silent && (soundEvents.isNotEmpty() || music != null)) {
                     try {
-                        PenSoundMixer.muxIntoVideo(this, file, scaledEvents, frames.size * 1000L / 12, music)
+                        PenSoundMixer.muxIntoVideo(this, file, scaledEvents, plan.totalMs, music)
                     } catch (_: Throwable) {}
                 }
                 // فایل صدای جدا برای GIF/WebP/APNG یا MP4 بی‌صدا
@@ -3491,7 +3549,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 if (alsoSoundFile && soundEvents.isNotEmpty()) {
                     try {
                         val sf = FreeDesignStore.newFile(this, "anim_sound", "m4a")
-                        if (PenSoundMixer.exportAudioOnly(this, scaledEvents, frames.size * 1000L / 12, sf)) soundFile = sf
+                        if (PenSoundMixer.exportAudioOnly(this, scaledEvents, plan.totalMs, sf)) soundFile = sf
                     } catch (_: Throwable) {}
                 }
                 val extra = soundFile
@@ -3510,16 +3568,10 @@ class FreeDesignActivity : AppCompatActivity() {
         }
     }
 
-    private fun captureFrames(fps: Int, sticker: Boolean): List<Bitmap> {
-        val w = canvas.width.coerceAtLeast(1)
-        val h = canvas.height.coerceAtLeast(1)
-        val maxW = if (sticker) 1024 else 720
-        val scale = if (w > maxW) maxW / w.toFloat() else 1f
-        val rw = (w * scale).toInt().and(1.inv()).coerceAtLeast(2)
-        val rh = (h * scale).toInt().and(1.inv()).coerceAtLeast(2)
-        val duration = canvas.durationMs().coerceAtLeast(600L)
-        val maxCount = if (sticker) 48 else 96
-        val count = ((duration / playSpeed) / 1000f * fps).toInt().coerceIn(8, maxCount)
+    private fun captureFrames(plan: AnimExportSettings.Plan, sticker: Boolean): List<Bitmap> {
+        val rw = plan.width
+        val rh = plan.height
+        val count = plan.count
 
         var box: Rect? = null
         if (sticker) {
@@ -3529,9 +3581,10 @@ class FreeDesignActivity : AppCompatActivity() {
             last.recycle()
         }
 
-        val out = ArrayList<Bitmap>(count + fps)
+        val out = ArrayList<Bitmap>(count + plan.holdFrames)
         for (i in 0 until count) {
-            val t = if (count == 1) duration else (i * duration / (count - 1))
+            // زمانِ واقعی (ثانیه‌ای که کاربر می‌خواهد)؛ دیگر فشرده‌سازیِ ۰..مدت و مکث ثابتِ اجباری نیست
+            val t = plan.timeAt(i)
             val bmp = Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888)
             canvas.renderAt(t, bmp, sticker)
             val b = box
@@ -3543,8 +3596,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 out.add(bmp)
             }
         }
-        val hold = if (sticker) fps / 2 else fps
-        if (out.isNotEmpty()) repeat(hold) { out.add(out.last()) }
+        if (out.isNotEmpty()) repeat(plan.holdFrames) { out.add(out.last()) }
         return out
     }
 

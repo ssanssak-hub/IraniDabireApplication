@@ -46,6 +46,7 @@ object TextExportDialogs {
         }
         for (bg in ExportBg.values()) {
             if (onTransparent != null && bg == ExportBg.WHITE) continue
+            if (bg == ExportBg.SHARED) continue
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -71,6 +72,38 @@ object TextExportDialogs {
                 setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(row)
+        }
+        // تصاویر مشترک (با طراحی آزاد و رندر خودکار) و ۱۰۰ طرح آمادهٔ طراحی آزاد
+        val act = context as? android.app.Activity
+        if (act != null) {
+            list.addView(TextView(context).apply {
+                text = (if (last == ExportBg.SHARED) "✓ " else "") + AppLang.t(
+                    "🖼 تصاویر من و طرح‌های آمادهٔ طراحی آزاد…",
+                    "🖼 My images and Free design ready backgrounds…"
+                )
+                textSize = 14f
+                setTextColor(fg)
+                textDirection = AppLang.textDirection
+                setPadding((4 * d).toInt(), (16 * d).toInt(), (4 * d).toInt(), (16 * d).toInt())
+                setOnClickListener {
+                    dialog?.dismiss()
+                    SharedBackgrounds.showPicker(act, SharedBackgrounds.Config(
+                        title = AppLang.t("پس‌زمینهٔ خروجی", "Output background"),
+                        showImages = true,
+                        showPresets = true,
+                        onImage = { f ->
+                            SharedBackgrounds.selectExportImage(context, f)
+                            prefs.edit().putString(prefKey, ExportBg.SHARED.id).apply()
+                            onChosen(ExportBg.SHARED)
+                        },
+                        onPreset = { id, _ ->
+                            SharedBackgrounds.selectExportPreset(context, id)
+                            prefs.edit().putString(prefKey, ExportBg.SHARED.id).apply()
+                            onChosen(ExportBg.SHARED)
+                        }
+                    ))
+                }
+            })
         }
         dialog = androidx.appcompat.app.AlertDialog.Builder(context)
             .setTitle(AppLang.t("پس‌زمینهٔ خروجی", "Output background"))

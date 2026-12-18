@@ -299,6 +299,8 @@ object GlyphExport {
 
     /** گفتگوی انتخاب قالب خروجی برای یک واژهٔ رندرشده. */
     fun showDialog(ctx: Context, w: RenderedWord) {
+        // با Activity: همان مجموعهٔ خروجی‌های ویرایشگر اصلی (ثابت + متحرک + پس‌زمینهٔ مشترک)
+        if (ctx is android.app.Activity) { GlyphMediaExport.showDialog(ctx, w); return }
         val items = arrayOf(
             AppLang.t("SVG برداری (کل واژه)", "Vector SVG (whole word)"),
             AppLang.t("SVG برداری (حرف‌به‌حرف، هر حرف یک مسیر)", "Vector SVG (letter by letter, one path each)"),

@@ -261,9 +261,12 @@ object RichTextExport {
         }
         warmUp(doc)
 
-        val k = minOf(1f, (if (sticker) 1024f else 720f) / baseW)
-        val rw = (baseW * k).toInt().and(1.inv()).coerceAtLeast(2)
-        val rh = (baseH * k).toInt().and(1.inv()).coerceAtLeast(2)
+        val plan = AnimExportSettings.plan(
+            AnimExportSettings.load(ctx).copy(fps = fps), duration.coerceAtLeast(1200L), 1f,
+            baseW, baseH, if (sticker) 1024 else 720, sticker
+        )
+        val rw = plan.width
+        val rh = plan.height
         val sx = rw / baseW.toFloat()
         val sy = rh / baseH.toFloat()
         val back: Bitmap? = if (bg == null) null else Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888).also {
@@ -272,10 +275,7 @@ object RichTextExport {
             ExportBackgrounds.draw(ctx, bc, baseW, baseH, bg)
         }
         try {
-            val d = duration.coerceAtLeast(1200L)
-            val byTime = (d / 1000f * fps).toInt().coerceIn(8, if (sticker) 48 else 96)
-            val byMem = (120_000_000L / (rw.toLong() * rh * 4)).toInt().coerceAtLeast(8)
-            val count = minOf(byTime, byMem)
+            val count = plan.count
             for (i in 0 until count) {
                 val bmp = Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888)
                 out.add(bmp)
@@ -283,10 +283,10 @@ object RichTextExport {
                 if (back != null) cv.drawBitmap(back, 0f, 0f, null)
                 cv.scale(sx, sy)
                 cv.translate(left, top)
-                // ساعت: حلقهٔ کامل انیمیشن در طول فریم‌ها (آخرین فریم کمی قبل از شروع دوباره)
-                doc.setClock(i * d / count)
+                doc.setClock(plan.timeAt(i))
                 doc.layout.draw(cv)
             }
+            if (out.isNotEmpty()) repeat(plan.holdFrames) { out.add(out.last()) }
         } finally {
             back?.recycle()
         }

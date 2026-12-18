@@ -96,6 +96,9 @@ object KeyboardBackgroundManager {
             } ?: return false
 
             ThemeManager.setBackgroundPath(context, target.absolutePath)
+            // نسخه‌ای هم در کتابخانهٔ مشترک پس‌زمینه‌ها (طراحی آزاد و خروجی‌ها) نگه داشته می‌شود
+            val appCtx = context.applicationContext
+            Thread { SharedBackgrounds.addFile(appCtx, target) }.start()
             true
         } catch (_: Exception) {
             false

@@ -42,7 +42,10 @@ enum class ExportBg(
     PERSEPOLIS("persepolis", "تخت‌جمشید (سنگ ماسه‌ای)", "Persepolis sandstone", Color.rgb(196, 170, 132), Color.rgb(44, 32, 22)),
     TILEWORK("tilework", "کاشی‌کاری صفوی", "Safavid tilework", Color.rgb(22, 92, 110), Color.rgb(248, 236, 196)),
     ILLUMINATED("illuminated", "نسخهٔ خطی تذهیب‌شده", "Illuminated manuscript", Color.rgb(246, 236, 208), Color.rgb(34, 26, 18)),
-    LEATHER("leather", "پوست‌نوشتهٔ کهن", "Ancient leather scroll", Color.rgb(156, 108, 68), Color.rgb(250, 236, 205));
+    LEATHER("leather", "پوست‌نوشتهٔ کهن", "Ancient leather scroll", Color.rgb(156, 108, 68), Color.rgb(250, 236, 205)),
+
+    /** تصویر یا طرح آماده‌ای که از کتابخانهٔ مشترک ([SharedBackgrounds]) انتخاب شده است. */
+    SHARED("shared", "تصویر / طرح مشترک", "Shared image / design", Color.WHITE, Color.BLACK);
 
     val title: String get() = AppLang.t(titleFa, titleEn)
 
@@ -91,6 +94,7 @@ object ExportBackgrounds {
         ExportBg.TILEWORK -> (w * 0.15f).toInt().let { Insets(it, it, it) }
         ExportBg.ILLUMINATED -> Insets((w * 0.22f).toInt(), (w * 0.12f).toInt(), (w * 0.12f).toInt())
         ExportBg.LEATHER -> (w * 0.10f).toInt().let { Insets(it, it, it) }
+        ExportBg.SHARED -> (w * 0.08f).toInt().let { Insets(it, it, it) }
     }
 
     // ------------------------------------------------------------------ رنگ مرکب
@@ -113,12 +117,19 @@ object ExportBackgrounds {
     fun inkFor(bg: ExportBg, userColor: Int): Int {
         if (bg == ExportBg.WHITE) return ExportUtils.readableOnWhite(userColor)
         val opaque = Color.rgb(Color.red(userColor), Color.green(userColor), Color.blue(userColor))
+        if (bg == ExportBg.SHARED) {
+            return if (contrast(opaque, SharedBackgrounds.baseColor()) >= 4.0) opaque else SharedBackgrounds.inkColor()
+        }
         return if (contrast(opaque, bg.base) >= 4.0) opaque else bg.ink
     }
 
     // ------------------------------------------------------------------ رسم
 
     fun draw(ctx: Context?, canvas: Canvas, w: Int, h: Int, bg: ExportBg) {
+        if (bg == ExportBg.SHARED) {
+            SharedBackgrounds.drawSelected(ctx, canvas, w, h)
+            return
+        }
         canvas.drawColor(bg.base)
         if (bg == ExportBg.WHITE) return
         val rnd = Random(bg.id.hashCode().toLong())
@@ -146,7 +157,7 @@ object ExportBackgrounds {
         val cv = Canvas(bmp)
         draw(ctx, cv, w, h, bg)
         val ins = insets(bg, w)
-        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg.ink; alpha = 200 }
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (bg == ExportBg.SHARED) SharedBackgrounds.inkColor() else bg.ink; alpha = 200 }
         val bar = max(2f, h * 0.045f)
         var y = ins.top + h * 0.06f
         val widths = floatArrayOf(0.95f, 0.8f, 0.9f, 0.55f)

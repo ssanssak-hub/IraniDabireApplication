@@ -277,6 +277,7 @@ object BrushTextGeometry {
             b
         } else {
             thin(mask, bw, bh)
+            unitWidth(mask, bw, bh)
             mask
         }
 
@@ -414,6 +415,61 @@ object BrushTextGeometry {
                     for (k in 0 until n) { val i = pix[k]; if (m[i].toInt() == 1) pix[w2++] = i }
                     n = w2
                 }
+            }
+        }
+    }
+
+    // حلقهٔ همسایگان: N, NE, E, SE, S, SW, W, NW
+    private val RING_DX = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
+    private val RING_DY = intArrayOf(-1, -1, 0, 1, 1, 1, 0, -1)
+
+    /** جدول تعداد مؤلفه‌های ۸-همبند بین همسایگان (برای هر ترکیب ۸ بیتی). */
+    private val COMP8: IntArray by lazy {
+        val t = IntArray(256)
+        for (v in 0 until 256) {
+            val seen = BooleanArray(8)
+            var c = 0
+            for (i in 0 until 8) {
+                if ((v shr i) and 1 == 0 || seen[i]) continue
+                c++
+                val st = ArrayList<Int>()
+                st.add(i); seen[i] = true
+                while (st.isNotEmpty()) {
+                    val a = st.removeAt(st.size - 1)
+                    for (b in 0 until 8) {
+                        if ((v shr b) and 1 == 0 || seen[b]) continue
+                        val d = max(abs(RING_DX[a] - RING_DX[b]), abs(RING_DY[a] - RING_DY[b]))
+                        if (d == 1) { seen[b] = true; st.add(b) }
+                    }
+                }
+            }
+            t[v] = c
+        }
+        t
+    }
+
+    /**
+     * Zhang–Suen روی خط‌های قطری اسکلت «نردبانی» دو پیکسلی می‌گذارد که همهٔ پیکسل‌هایش گره حساب
+     * می‌شد و trace() آن‌ها را دور می‌ریخت؛ نتیجه: قلم روی بعضی حروف (دبیرهٔ ایرانی، پهلوی کتابی و ...)
+     * ساقه‌های کج را نمی‌کشید. این تابع پیکسل‌های «ساده» (حذفشان اتصال را تغییر نمی‌دهد) را برمی‌دارد.
+     */
+    private fun unitWidth(m: ByteArray, w: Int, h: Int) {
+        var changed = true
+        var guard = 0
+        while (changed && guard < 20) {
+            changed = false
+            guard++
+            for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                val i = y * w + x
+                if (m[i].toInt() != 1) continue
+                var v = 0
+                var n = 0
+                for (k in 0 until 8) {
+                    if (m[(y + RING_DY[k]) * w + x + RING_DX[k]].toInt() == 1) { v = v or (1 shl k); n++ }
+                }
+                if (n < 2) continue
+                if ((v and 0x55) == 0x55) continue // هر چهار همسایهٔ ۴-جهته پر است
+                if (COMP8[v] == 1) { m[i] = 0; changed = true }
             }
         }
     }
