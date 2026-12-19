@@ -155,6 +155,7 @@ object DabirehCore {
      * لاتین (واج‌نویسی) ← دبیره ایرانی.
      * [simple] = true: ey ← «Iy» و ow ← «Uv» (ویرهٔ دوم)؛ false: حرف‌های ۳۵ و ۳۶ (E و ^).
      * «-e» و «-ye» در پایان واژه ← P (کسره نقش‌نمای اضافه).
+     * توجه: «av» (a + v) ← «AV»؛ و برعکس AV ← av و ← اَو (فارسی-عربی).
      */
     fun latinToKeys(latin: String, simple: Boolean = true): String {
         val s = normalizeLatin(latin)
@@ -254,7 +255,12 @@ object DabirehCore {
             val last = idx == w.length - 1
             when (c) {
                 'a' -> sb.append(if (start) "آ" else "ا")
-                'A', 'U' -> if (start) sb.append("ا")
+                // AV ← اَو (آغاز واژه) یا ـَو (پس از همخوان): فتحه + «و» همخوان؛ برعکسِ اَو/ـَو ← AV
+                'A' -> if (idx + 1 < w.length && w[idx + 1] == 'V') {
+                    sb.append(if (start) "ا\u064Eو" else "\u064Eو")
+                    idx++
+                } else if (start) sb.append("ا")
+                'U' -> if (start) sb.append("ا")
                 'I' -> if (start) sb.append("ا") else if (last || (idx == w.length - 2 && w[idx + 1] == 'P')) sb.append("ه")
                 'u' -> sb.append(if (start) "او" else "و")
                 'i' -> sb.append(if (start) "ای" else "ی")
@@ -321,6 +327,7 @@ object DabirehCore {
      *  • پایان واژه «گی» ← IGi: همیشه برای خواجگی و «ه + گی» (خواجه گی ← xajIGi)، و برای هر واژهٔ گی‌دار
      *    (زندگی، رنگی…) فقط اگر [igiAll] روشن باشد (پیش‌فرض خاموش؛ رنگی ← rnGi).
      *  • ـِی / اِی ← Iy ؛ دو «ی» پشت هم ← iy ؛ اُو و ـُو ← Uv.
+     *  • «اَو» و «ـَو» (فتحه + و، در آغاز یا میان واژه) ← AV (لاتین av)؛ مانند اَو AV، نَو nAV.
      *  • آ در میانهٔ واژه ← Pa . پایان «های» ← hayP و پایان «هایی» ← hayi . واژهٔ «تغییر» ← tAPwir.
      */
     private fun persianWordToKeys(raw: String, zalRule: Boolean, igiAll: Boolean = false, uvDamma: Boolean = true): String {
@@ -392,7 +399,9 @@ object DabirehCore {
                 }
                 'و' -> {
                     val pv = prevLetter(i)
-                    out.add(if (pv == null || isVowelLetter(pv)) "V" else "u")
+                    // فتحه + و (اَو، ـَو، نَو) ← «و» همخوان: V  (AV ⇄ av)
+                    val afterFatha = i > 0 && w[i - 1] == FATHA
+                    out.add(if (afterFatha || pv == null || isVowelLetter(pv)) "V" else "u")
                 }
                 FATHA -> out.add("A")
                 KASRA -> out.add("I")
@@ -533,6 +542,7 @@ object DabirehCore {
             if (bare.contains("یی") && !bare.endsWith("هایی") && !taghyirRe.containsMatchIn(w)) add("$word: دو «ی» پشت هم ← iy")
             if (w.indexOf('آ') > 0 && w[w.indexOf('آ') - 1] != ZWNJ) add("$word: آ در میانهٔ واژه ← Pa")
             if (w.contains("ا\u064Fو") || (uvDamma && w.contains("\u064Fو"))) add("$word: ـُو ← Uv")
+            if (w.contains("\u064Eو")) add("$word: اَو / ـَو ← AV (لاتین av)")
         }
         return lines
     }
