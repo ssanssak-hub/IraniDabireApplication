@@ -211,6 +211,15 @@ object TranslateSettings {
     fun showEngineInfo(c: Context): Boolean = p(c).getBoolean("show_info", true)
     fun setShowEngineInfo(c: Context, v: Boolean) = p(c).edit().putBoolean("show_info", v).apply()
 
+    // ───────── ترجمهٔ لحظه‌ای هنگام نوشتن ─────────
+    /** اگر روشن باشد، مترجم (صفحهٔ موتور ترجمه و پنجرهٔ سریع) با هر تغییر متن خودکار ترجمه می‌کند و نیازی به دکمهٔ «ترجمه» نیست. */
+    fun liveTyping(c: Context): Boolean = p(c).getBoolean("live_typing", true)
+    fun setLiveTyping(c: Context, v: Boolean) = p(c).edit().putBoolean("live_typing", v).apply()
+
+    /** مکث پس از آخرین نویسه (میلی‌ثانیه) پیش از ترجمهٔ لحظه‌ای؛ بین ۳۰۰ تا ۳۰۰۰. */
+    fun liveDelayMs(c: Context): Long = p(c).getInt("live_delay_ms", 700).coerceIn(300, 3000).toLong()
+    fun setLiveDelayMs(c: Context, v: Int) = p(c).edit().putInt("live_delay_ms", v.coerceIn(300, 3000)).apply()
+
     // ───────── تصحیح‌های جامعه ─────────
     fun communityEnabled(c: Context): Boolean = p(c).getBoolean("community", true)
     fun setCommunityEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("community", v).apply()
