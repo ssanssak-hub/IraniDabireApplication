@@ -13,6 +13,8 @@ import com.example.persianfontkeyboard.security.PinStore
  * دسته‌هایی که کاربر انتخاب می‌کند (مثلاً «کودک» یا «اخبار») فقط با «رمز برنامه» (همان رمز بخش امنیت) باز می‌شوند.
  * بعد از وارد کردن رمز درست، برای همهٔ دسته‌های قفل‌شده به‌اندازهٔ «مدت باز ماندن» باز می‌ماند؛ این مدت را کاربر
  * انتخاب می‌کند (پیش‌فرض ۱ ساعت) و بر پایهٔ ساعت خودِ گوشی کاربر شمرده می‌شود.
+ * دو حالت ویژه هم هست: «تا زمانی که خودم قفل کنم» (باز می‌ماند تا دکمهٔ قفل یا بسته‌شدن کامل برنامه) و
+ * «نامحدود» (باز می‌ماند تا کاربر خودش دستی قفل کند، حتی با بسته و باز شدن برنامه).
  * رمز و محدودیت‌های اشتباه‌زدن را همان [PinStore] مدیریت می‌کند؛ این‌جا رمز جداگانه‌ای ذخیره نمی‌شود.
  */
 object SatParental {
@@ -21,8 +23,15 @@ object SatParental {
     /** مدت پیش‌فرض باز ماندن بعد از وارد کردن رمز: ۱ ساعت. */
     const val DEFAULT_SESSION_MIN = SatParentalMath.DEFAULT_SESSION_MIN
 
+    /** حالت‌های ویژهٔ «مدت باز ماندن» (به‌جای دقیقه). */
+    const val UNLIMITED = SatParentalMath.UNLIMITED
+    const val UNTIL_LOCK = SatParentalMath.UNTIL_LOCK
+
     /** گزینه‌های «مدت باز ماندن» به دقیقه. */
     val sessionChoicesMin: List<Int> = SatParentalMath.CHOICES_MIN
+
+    /** همهٔ گزینه‌های پنجره: دقیقه‌ها، سپس «تا قفل دستی» و «نامحدود». */
+    private val allChoices: List<Int> = sessionChoicesMin + listOf(UNTIL_LOCK, UNLIMITED)
 
     @Volatile private var unlockedAt = -1L
 
@@ -32,10 +41,16 @@ object SatParental {
 
     private fun setLocked(ctx: Context, ids: Set<String>) = prefs(ctx).edit().putStringSet("cats", ids).apply()
 
-    /** مدت باز ماندن (دقیقه)؛ پیش‌فرض ۶۰. */
-    fun sessionMinutes(ctx: Context): Int = prefs(ctx).getInt("session_min", DEFAULT_SESSION_MIN).coerceIn(1, 1440)
+    /** مدت باز ماندن (دقیقه)؛ پیش‌فرض ۶۰. مقدار [UNLIMITED] یا [UNTIL_LOCK] هم ممکن است. */
+    fun sessionMinutes(ctx: Context): Int {
+        val v = prefs(ctx).getInt("session_min", DEFAULT_SESSION_MIN)
+        return if (v == UNLIMITED || v == UNTIL_LOCK) v else v.coerceIn(1, 1440)
+    }
 
-    private fun setSessionMinutes(ctx: Context, v: Int) = prefs(ctx).edit().putInt("session_min", v.coerceIn(1, 1440)).apply()
+    private fun setSessionMinutes(ctx: Context, v: Int) {
+        val ok = if (v == UNLIMITED || v == UNTIL_LOCK) v else v.coerceIn(1, 1440)
+        prefs(ctx).edit().putInt("session_min", ok).apply()
+    }
 
     /** زمان آخرین ورود رمز (ساعت گوشی)؛ در حافظه و (برای بعد از بسته‌شدن برنامه) در تنظیمات نگه داشته می‌شود. */
     private fun unlockStamp(ctx: Context): Long {
@@ -57,11 +72,20 @@ object SatParental {
     /** منطق خالص: آیا [now] داخل بازهٔ [unlockedAt] تا [unlockedAt]+[minutes] است؟ اگر ساعت به عقب برگردد قفل بسته می‌ماند. */
     fun isOpenAt(unlockedAt: Long, now: Long, minutes: Int): Boolean = SatParentalMath.isOpenAt(unlockedAt, now, minutes)
 
-    private fun sessionOpen(ctx: Context) = isOpenAt(unlockStamp(ctx), System.currentTimeMillis(), sessionMinutes(ctx))
+    private fun sessionOpen(ctx: Context): Boolean {
+        val mode = sessionMinutes(ctx)
+        if (mode == UNTIL_LOCK) {
+            // فقط پروندهٔ حافظه: با بسته‌شدن کامل برنامه (و از بین رفتن پردازش) دوباره قفل می‌شود
+            return isOpenAt(unlockedAt, System.currentTimeMillis(), mode)
+        }
+        return isOpenAt(unlockStamp(ctx), System.currentTimeMillis(), mode)
+    }
 
-    /** «۱۰ دقیقه»، «۱ ساعت»، «۲ ساعت و ۳۰ دقیقه». */
+    /** «۱۰ دقیقه»، «۱ ساعت»، «۲ ساعت و ۳۰ دقیقه»، «تا قفل دستی»، «نامحدود». */
     fun durationText(min: Int): String {
         val en = AppLang.isEnglish
+        if (min == UNLIMITED) return if (en) "Unlimited" else "نامحدود"
+        if (min == UNTIL_LOCK) return if (en) "Until I lock it" else "تا زمانی که خودم قفل کنم"
         fun n(i: Int) = if (en) i.toString() else TehranTime.faDigits(i.toString())
         val h = min / 60
         val m = min % 60
@@ -72,15 +96,28 @@ object SatParental {
         }
     }
 
+    private fun choiceLabel(v: Int): String = when (v) {
+        UNTIL_LOCK -> AppLang.t(
+            "🔓 تا زمانی که خودم قفل کنم (با بستن کامل برنامه هم قفل می‌شود)",
+            "🔓 Until I lock it (also locks when the app is fully closed)"
+        )
+        UNLIMITED -> AppLang.t(
+            "♾ نامحدود (فقط با قفل دستی بسته می‌شود؛ مراقب باشید)",
+            "♾ Unlimited (closes only when you lock it manually; be careful)"
+        )
+        else -> durationText(v)
+    }
+
     /** پنجرهٔ انتخاب «مدت باز ماندن»؛ تغییرش رمز می‌خواهد (تا کودک نتواند مدت را زیاد کند). */
     fun showSessionDialog(act: AppCompatActivity, onChanged: () -> Unit) {
         val show = {
             val cur = sessionMinutes(act)
-            val labels = sessionChoicesMin.map { durationText(it) }.toTypedArray()
+            val labels = allChoices.map { choiceLabel(it) }.toTypedArray()
+            val sel = allChoices.indexOf(cur).let { if (it < 0) allChoices.indexOf(DEFAULT_SESSION_MIN) else it }
             AlertDialog.Builder(act)
                 .setTitle(AppLang.t("⏱ مدت باز ماندن بعد از وارد کردن رمز", "⏱ How long it stays open after the PIN"))
-                .setSingleChoiceItems(labels, sessionChoicesMin.indexOf(cur).let { if (it < 0) sessionChoicesMin.indexOf(DEFAULT_SESSION_MIN) else it }) { d, which ->
-                    setSessionMinutes(act, sessionChoicesMin[which])
+                .setSingleChoiceItems(labels, sel) { d, which ->
+                    setSessionMinutes(act, allChoices[which])
                     d.dismiss()
                     onChanged()
                 }
@@ -95,7 +132,8 @@ object SatParental {
         val input = android.widget.EditText(act).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             hint = AppLang.t("دقیقه (۱ تا ۱۴۴۰)", "Minutes (1–1440)")
-            setText(sessionMinutes(act).toString())
+            val cur = sessionMinutes(act)
+            setText((if (cur > 0) cur else DEFAULT_SESSION_MIN).toString())
         }
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("مدت دلخواه (دقیقه)", "Custom duration (minutes)"))
@@ -157,11 +195,11 @@ object SatParental {
             .setMessage(AppLang.t(
                 "این کانال‌ها محتوای مخصوص بزرگسالان دارند و فقط برای افراد ۱۸ سال به بالا هستند.\n" +
                     "• روشن‌کردن رمز برنامه می‌خواهد (اگر رمز ندارید، اول ساخته می‌شود).\n" +
-                    "• بعد از روشن‌شدن، هر بار برای دیدنشان باید رمز را وارد کنید (پیش‌فرض ۱ ساعت باز می‌ماند؛ مدتش را خودتان تعیین می‌کنید).\n" +
+                    "• بعد از روشن‌شدن، هر بار برای دیدنشان باید رمز را وارد کنید (پیش‌فرض ۱ ساعت باز می‌ماند؛ مدتش را خودتان تعیین می‌کنید، حتی «نامحدود» یا «تا قفل دستی»).\n" +
                     "• مسئولیت استفاده با خود کاربر است و قوانین کشور شما برعهدهٔ شماست.",
                 "These channels contain adult content and are only for people aged 18 or over.\n" +
                     "• Turning them on needs the app PIN (one is created first if you have none).\n" +
-                    "• Once on, you must enter the PIN each time to see them (stays open for 1 hour by default; you choose the duration).\n" +
+                    "• Once on, you must enter the PIN each time to see them (stays open for 1 hour by default; you choose the duration, even “Unlimited” or “Until I lock it”).\n" +
                     "• Use is your own responsibility, and your country's laws are yours to follow."
             ))
             .setPositiveButton(AppLang.t("من ۱۸ سال یا بیشتر دارم", "I am 18 or older")) { _, _ ->
@@ -223,7 +261,19 @@ object SatParentalMath {
     const val DEFAULT_SESSION_MIN = 60
     val CHOICES_MIN: List<Int> = listOf(10, 30, 60, 120, 240, 480, 720)
 
-    /** آیا [now] داخل بازهٔ [unlockedAt] تا [unlockedAt]+[minutes] دقیقه است؟ اگر ساعت گوشی به عقب برگردد، قفل بسته می‌ماند. */
-    fun isOpenAt(unlockedAt: Long, now: Long, minutes: Int): Boolean =
-        unlockedAt > 0L && now >= unlockedAt && now - unlockedAt < minutes * 60_000L
+    /** مقدار ویژه: هیچ‌وقت خودکار قفل نمی‌شود (فقط قفل دستی). */
+    const val UNLIMITED = -1
+
+    /** مقدار ویژه: تا قفل دستی؛ با بسته‌شدن کامل برنامه هم قفل می‌شود (این را [SatParental] اعمال می‌کند). */
+    const val UNTIL_LOCK = -2
+
+    /**
+     * آیا [now] داخل بازهٔ [unlockedAt] تا [unlockedAt]+[minutes] دقیقه است؟ اگر ساعت گوشی به عقب برگردد، قفل بسته می‌ماند.
+     * برای [UNLIMITED] و [UNTIL_LOCK] بازه پایان ندارد؛ فقط باید رمز یک بار زده شده باشد و ساعت به عقب نرفته باشد.
+     */
+    fun isOpenAt(unlockedAt: Long, now: Long, minutes: Int): Boolean {
+        if (unlockedAt <= 0L || now < unlockedAt) return false
+        if (minutes == UNLIMITED || minutes == UNTIL_LOCK) return true
+        return now - unlockedAt < minutes * 60_000L
+    }
 }

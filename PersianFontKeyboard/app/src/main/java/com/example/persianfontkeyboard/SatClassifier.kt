@@ -17,7 +17,10 @@ enum class SatCategory(val id: String, val fa: String, val en: String, val icon:
     BUSINESS("business", "اقتصادی", "Business", "💼"),
     PROVINCIAL("provincial", "شبکه‌های استانی", "Provincial", "🗺"),
     GENERAL("general", "عمومی", "General", "📺"),
-    OTHER("other", "سایر", "Other", "📂");
+    OTHER("other", "سایر", "Other", "📂"),
+
+    /** فقط وقتی بزرگسال حالت ۱۸+ را (با رمز برنامه) روشن کرده باشد کانالی در این دسته می‌آید. */
+    ADULT("adult", "۱۸+ (فقط بزرگسالان)", "18+ (adults only)", "🔞");
 
     fun title(english: Boolean): String = if (english) en else fa
 }
@@ -104,7 +107,13 @@ object SatClassifier {
         "boyer", "ostani", "sahand", "namak", "khazar", "sabalan", "abadan", "aflak", "aftab", "atrak", "hamoon", "dena", "eshragh",
         "baran", "استان", "دنا", "سهند", "نمک", "خزر", "سبلان", "آبادان", "افلاک", "آفتاب", "اترک", "هامون", "اشراق", "باران", "فارس", "خوزستان", "خراسان", "مازندران", "گیلان", "اصفهان", "کرمان", "کرمانشاه", "کردستان",
         "گلستان", "همدان", "هرمزگان", "ایلام", "لرستان", "مرکزی", "قم", "قزوین", "سمنان", "سیستان", "یزد", "زنجان", "آذربایجان",
-        "اردبیل", "البرز", "بوشهر", "چهارمحال", "کهگیلویه"
+        "اردبیل", "البرز", "بوشهر", "چهارمحال", "کهگیلویه",
+        // تهران و نام شهرهای مرکز استان‌ها که شبکهٔ استانی‌شان با نام شهر شناخته می‌شود
+        "tehran", "mashhad", "razavi", "kordestan", "tabriz", "urmia", "urumiyeh", "oroumieh", "rasht", "sari", "gorgan", "shiraz",
+        "ahvaz", "ahwaz", "arak", "bandar abbas", "birjand", "bojnord", "sanandaj", "yasuj", "shahrekord", "khorramabad", "zahedan",
+        "kish", "makran", "karun", "zagros", "tehran",
+        "تهران", "مشهد", "رضوی", "تبریز", "ارومیه", "رشت", "ساری", "گرگان", "شیراز", "اهواز", "اراک", "بندرعباس", "بیرجند",
+        "بجنورد", "سنندج", "یاسوج", "شهرکرد", "خرم آباد", "زاهدان", "کیش", "مکران", "کارون", "زاگرس"
     )
 
     // کلیدواژه‌ها به ترتیب اولویت؛ واژهٔ لاتین کوتاه با مرز واژه (\b) و واژهٔ غیر لاتین با «شامل بودن» سنجیده می‌شود.
@@ -240,6 +249,8 @@ object SatClassifier {
         if (cat == null) {
             cat = if (n.contains("irib") || n.contains("صداوسیما") || n.contains("شبکه") || n.contains("سیمای")) SatCategory.GENERAL else SatCategory.OTHER
         }
+        // کانال ۱۸+ همیشه در دستهٔ «۱۸+» می‌نشیند (این دسته فقط وقتی حالت ۱۸+ با رمز روشن باشد پدیدار می‌شود)
+        if (adult) cat = SatCategory.ADULT
         return SatInfo(cat!!, origin, ch.country, adult)
     }
 
