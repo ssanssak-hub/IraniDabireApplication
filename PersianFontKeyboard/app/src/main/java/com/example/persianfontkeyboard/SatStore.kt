@@ -138,6 +138,15 @@ object SatPresets {
             "nsfw_xxx", "🔞 دستهٔ XXX (فقط بزرگسالان)", "🔞 Category XXX (adults only)", BASE + "categories/xxx.m3u", null, false,
             mirrors = listOf("https://raw.githubusercontent.com/iptv-org/iptv/gh-pages/categories/xxx.m3u"), addedIn = 3
         ),
+        // فهرست‌های ۱۸+ شخص ثالث (غیررسمی؛ پایداری و محتوایشان در اختیار نگه‌دارندهٔ آن‌هاست)
+        SatPreset(
+            "nsfw_moexin", "🔞 فهرست Moexin (فقط بزرگسالان)", "🔞 Moexin list (adults only)",
+            "https://raw.githubusercontent.com/Moexin/IPTV/main/Adult.m3u", null, false, addedIn = 4
+        ),
+        SatPreset(
+            "nsfw_jaychou", "🔞 فهرست jaychou123 (فقط بزرگسالان)", "🔞 jaychou123 list (adults only)",
+            "https://raw.githubusercontent.com/wliqi495-create/jaychou123/main/18%2B.m3u", null, false, addedIn = 4
+        ),
         // فهرست جداگانه با کانال‌های رایگان و رسمی (پروژهٔ Free-TV)
         SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false),
         // فهرست‌های Streamline (پروژهٔ متن‌باز streamline-iptv؛ شاخهٔ dist مرتب به‌روز می‌شود)
