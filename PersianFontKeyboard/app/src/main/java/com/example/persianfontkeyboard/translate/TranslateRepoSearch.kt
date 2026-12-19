@@ -22,7 +22,9 @@ object TranslateRepoSearch {
 
     /**
      * انتخاب‌ها از جستجو در GitHub و Hugging Face: مخزن‌هایی با داده‌ٔ ترجمهٔ فارسی–انگلیسی.
-     * فهرست فایل‌ها زنده خوانده می‌شود و فقط قالب‌هایی که برنامه می‌فهمد (TSV، CSV، JSON، TMX، PO …) نشان داده می‌شوند.
+     * فهرست فایل‌ها زنده خوانده می‌شود و فقط قالب‌هایی که برنامه می‌فهمد (TSV، CSV، JSON، TMX، PO، ZIP …) نشان داده می‌شوند.
+     * توجه: فایل‌های parquet و مدل‌ها در مرورگر دیده نمی‌شوند؛ اگر یک مخزن Hugging Face فقط parquet یا اسکریپت دارد،
+     * پوشه‌اش خالی دیده می‌شود (برای همین چند لینک مستقیم فایل هم در فهرست هست).
      */
     val PICKS: List<Pick> = listOf(
         Pick(
@@ -72,6 +74,47 @@ object TranslateRepoSearch {
             "The MIZAN corpus: about a million parallel Persian–English sentences from literature, as two text files whose lines match one to one. Tick both files together; a file over 80 MB is rejected.",
             "gh:omidkashefi/Mizan",
             "https://github.com/omidkashefi/Mizan"
+        ),
+        // ───────── افزوده‌های تازه ─────────
+        Pick(
+            "لینک مستقیم ← پیکرهٔ TEP (دانشگاه تهران، OPUS) — zip",
+            "Direct link ← TEP corpus (University of Tehran, OPUS) — zip",
+            "پیکرهٔ موازی انگلیسی–فارسی تهران با حدود ۶۰۰ هزار جمله، به‌صورت zip با دو فایل متنی هم‌خط (TEP.en-fa.en و TEP.en-fa.fa). پس از باز شدن آرشیو هر دو فایل را با هم تیک بزنید. حجم بالا ممکن است از سقف برنامه بگذرد. مجوز در منبع مشخص نشده؛ پیش از استفادهٔ تجاری بررسی کنید.",
+            "The Tehran English–Persian parallel corpus with about 600k sentences, a zip with two line-aligned text files (TEP.en-fa.en and TEP.en-fa.fa). After the archive opens, tick both files together. The size may exceed the app's limit. The licence isn't stated at the source; check it before commercial use.",
+            "https://object.pouta.csc.fi/OPUS-TEP/v1/moses/en-fa.txt.zip",
+            "https://opus.nlpl.eu/legacy/TEP.php"
+        ),
+        Pick(
+            "Hugging Face ← Helsinki-NLP/tep_en_fa_para",
+            "Hugging Face ← Helsinki-NLP/tep_en_fa_para",
+            "همان پیکرهٔ TEP روی Hugging Face. این مخزن بیشتر اسکریپت یا parquet دارد و ممکن است در مرورگر فایلی نشان ندهد؛ اگر خالی بود از «لینک مستقیم TEP» بالا استفاده کنید.",
+            "The same TEP corpus on Hugging Face. This repository mostly holds a script or parquet and may show no files in the browser; if it's empty use the “TEP direct link” above.",
+            "hfd:Helsinki-NLP/tep_en_fa_para",
+            "https://huggingface.co/datasets/Helsinki-NLP/tep_en_fa_para"
+        ),
+        Pick(
+            "Hugging Face ← mehr32/Persian_English_translation",
+            "Hugging Face ← mehr32/Persian_English_translation",
+            "حدود دو میلیون خط ترجمهٔ انگلیسی–فارسی (ساخته‌شده برای آموزش مدل LibreTranslate). مجوز GPL-3.0 است. فایل‌های قالب‌های پشتیبانی‌شده در فهرست دیده می‌شوند و فایل‌های بزرگ ممکن است از سقف حجم بگذرند.",
+            "About two million English–Persian translation lines (made for training LibreTranslate models). Licensed GPL-3.0. Files in supported formats show in the list, and big ones may exceed the size limit.",
+            "hfd:mehr32/Persian_English_translation",
+            "https://huggingface.co/datasets/mehr32/Persian_English_translation"
+        ),
+        Pick(
+            "Hugging Face ← persiannlp/parsinlu_translation_en_fa",
+            "Hugging Face ← persiannlp/parsinlu_translation_en_fa",
+            "جهت انگلیسی←فارسی ParsiNLU. این مخزن فقط اسکریپت بارگذاری دارد و داده‌اش در GitHub است؛ برای فایل واقعی «GitHub ← persiannlp/parsinlu (پوشهٔ translation)» را بزنید. مجوز CC BY-NC-SA 4.0.",
+            "The English→Persian direction of ParsiNLU. This repository only holds a loading script and the data lives on GitHub; for the real files use “GitHub ← persiannlp/parsinlu (translation folder)”. Licensed CC BY-NC-SA 4.0.",
+            "hfd:persiannlp/parsinlu_translation_en_fa",
+            "https://huggingface.co/datasets/persiannlp/parsinlu_translation_en_fa"
+        ),
+        Pick(
+            "GitHub ← acdh-oeaw/pes_eng_dict-data",
+            "GitHub ← acdh-oeaw/pes_eng_dict-data",
+            "«فرهنگ کوچک فارسی معاصر» (SFEID) از مؤسسهٔ ACDH-CH وین، با حدود ۱۶ هزار مدخل فارسی–انگلیسی در قالب TEI-XML. اگر برنامه قالب XML آن را نخواند، فایل را نادیده بگیرید.",
+            "The “Small Dictionary of Contemporary Persian” (SFEID) from ACDH-CH Vienna, with about 16 thousand Persian–English entries in TEI-XML. If the app can't read its XML format, skip the file.",
+            "gh:acdh-oeaw/pes_eng_dict-data",
+            "https://github.com/acdh-oeaw/pes_eng_dict-data"
         )
     )
 

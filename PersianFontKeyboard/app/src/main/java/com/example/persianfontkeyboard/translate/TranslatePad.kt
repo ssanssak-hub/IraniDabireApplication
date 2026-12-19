@@ -7,7 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.AdapterView
 import android.widget.Button
@@ -19,6 +22,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.AppLang
@@ -39,11 +43,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * صفحهٔ کار مترجم: انتخاب زبان مبدأ/مقصد، جعبهٔ متن، نتیجه و دکمه‌ها (کپی، خواندن، ⭐، جایگزین/افزودن، مقایسه، اصلاح).
  * هم داخل صفحهٔ «موتور ترجمه» و هم داخل پنجرهٔ سریع آیکون‌های ترجمه استفاده می‌شود.
+ *
+ * «ترجمهٔ لحظه‌ای»: وقتی روشن باشد ([TranslateSettings.liveTyping])، با هر تغییر متن مبدأ (پس از چند صدم ثانیه مکث)
+ * خودکار ترجمه می‌شود و لازم نیست دکمهٔ «ترجمه» زده شود. ترجمه‌های نیمه‌کاره در تاریخچه ذخیره نمی‌شوند.
  *
  * @param place شناسهٔ جایی که صدا زده شده (برای زبان مقصد اختصاصی هر بخش؛ «engine» = خود صفحهٔ موتور ترجمه)
  * @param target اگر داده شود، دکمه‌های «جایگزین کردن / افزودن» نتیجه را در همین کادر می‌نویسند
@@ -66,6 +74,7 @@ class TranslatePad(
     private val outView = TextView(act)
     private val infoView = TextView(act)
     private val progress = ProgressBar(act)
+    private val liveSwitch = SwitchCompat(act)
     private val translateBtn: Button
     private val starBtn: Button
     private val tableBtn: Button
@@ -75,6 +84,15 @@ class TranslatePad(
     private var job: Job? = null
     private var last: TranslateEngine.Result? = null
     private var lastSrc: String = ""
+
+    /** وقتی متن یا زبان با کد عوض می‌شود (نه با دست کاربر)، ترجمهٔ لحظه‌ای نباید راه بیفتد. */
+    private var muteLive = false
+
+    /** آخرین ترجمهٔ لحظه‌ای انجام‌شده («متن|مبدأ|مقصد») تا همان متن دوباره ترجمه نشود. */
+    private var liveKey = ""
+
+    /** کاربر با دست روی انتخاب‌گر زبان زده است؟ (برای فرق گذاشتن با انتخاب برنامه‌ای) */
+    private var langTouched = false
 
     private fun dp(v: Int): Int = (v * act.resources.displayMetrics.density).toInt()
     private fun col(attr: Int): Int = ThemeManager.themeColor(act, attr)
@@ -123,11 +141,24 @@ class TranslatePad(
         toSpin.background = round(surface, sec)
         fromSpin.setSelection(fromCodes.indexOf(TranslateSettings.from(act)).coerceAtLeast(0))
         toSpin.setSelection(toCodes.indexOf(TranslateSettings.toFor(act, place)).coerceAtLeast(0))
+        val touch = View.OnTouchListener { _, ev ->
+            if (ev.action == MotionEvent.ACTION_DOWN) langTouched = true
+            false
+        }
+        fromSpin.setOnTouchListener(touch)
+        toSpin.setOnTouchListener(touch)
         val listener = { isFrom: Boolean ->
             object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    if (!saveLangChoice) return
-                    if (isFrom) TranslateSettings.setFrom(act, fromCodes[pos]) else TranslateSettings.setTo(act, toCodes[pos])
+                    if (saveLangChoice) {
+                        if (isFrom) TranslateSettings.setFrom(act, fromCodes[pos]) else TranslateSettings.setTo(act, toCodes[pos])
+                    }
+                    // تغییر زبان با دست کاربر: اگر ترجمهٔ لحظه‌ای روشن است، همان متن به زبان تازه ترجمه شود
+                    if (langTouched) {
+                        langTouched = false
+                        liveKey = ""
+                        scheduleLive()
+                    }
                 }
 
                 override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -161,10 +192,40 @@ class TranslatePad(
             background = round(surface, sec)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        // ترجمهٔ لحظه‌ای: با هر تغییر متن (و پس از مکث کوتاه) خودکار ترجمه می‌شود
+        sourceBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!muteLive) scheduleLive()
+            }
+        })
         addView(sourceBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         if (stt != null) {
             addView(VoiceInputButtons.pair(act, stt, sourceBox, 36), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }
+
+        // ── ترجمهٔ لحظه‌ای (بدون زدن دکمه) ──
+        liveSwitch.apply {
+            text = AppLang.t(
+                "⚡ ترجمهٔ لحظه‌ای هنگام نوشتن (بدون زدن دکمهٔ ترجمه)",
+                "⚡ Live translation while typing (no need to tap Translate)"
+            )
+            textSize = 12.5f
+            setTextColor(txt)
+            isChecked = TranslateSettings.liveTyping(act)
+            setOnCheckedChangeListener { _, on ->
+                TranslateSettings.setLiveTyping(act, on)
+                liveKey = ""
+                if (on) {
+                    scheduleLive()
+                } else {
+                    job?.cancel()
+                    setBusy(false)
+                }
+            }
+        }
+        addView(liveSwitch, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
 
         // ── دکمه‌های اصلی ──
         translateBtn = btn(AppLang.t("🌐 ترجمه", "🌐 Translate"), filled = true) { translateNow() }
@@ -225,18 +286,32 @@ class TranslatePad(
         addView(row3, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
     }
 
+    /** متن مبدأ با کد گذاشته می‌شود؛ ترجمهٔ لحظه‌ای را راه نمی‌اندازد (خود صدازننده تصمیم می‌گیرد). */
     fun setSource(text: String) {
-        sourceBox.setText(text)
-        sourceBox.setSelection(sourceBox.text.length)
+        muteLive = true
+        try {
+            sourceBox.setText(text)
+            sourceBox.setSelection(sourceBox.text.length)
+        } finally {
+            muteLive = false
+        }
     }
 
     /** نتیجه‌ای که از تاریخچه انتخاب شده بدون ترجمهٔ دوباره نمایش داده شود. */
     fun showEntry(e: TranslateHistory.Entry) {
-        sourceBox.setText(e.src)
+        muteLive = true
+        try {
+            sourceBox.setText(e.src)
+        } finally {
+            muteLive = false
+        }
+        job?.cancel()
+        setBusy(false)
+        liveKey = "${e.src.trim()}|${e.from}|${e.to}"
         val r = TranslateEngine.Result(e.out, e.from, e.to, e.engine, TEngineIds.title(e.engine), TEngineIds.isOffline(e.engine), 0, true)
         selectLang(fromSpin, fromCodes, e.from)
         selectLang(toSpin, toCodes, e.to)
-        show(e.src, r)
+        show(e.src, r, speak = false)
     }
 
     private fun selectLang(sp: Spinner, codes: List<String>, code: String) {
@@ -251,17 +326,72 @@ class TranslatePad(
         val newTo = if (f == TranslateLangs.AUTO || f == TranslateLangs.ANCIENT) (detected ?: "en") else f
         selectLang(fromSpin, fromCodes, t)
         selectLang(toSpin, toCodes, newTo)
+        liveKey = ""
         last?.let {
-            sourceBox.setText(it.text)
+            muteLive = true
+            try {
+                sourceBox.setText(it.text)
+            } finally {
+                muteLive = false
+            }
             outView.text = ""
             infoView.text = ""
             last = null
+            // با ترجمهٔ لحظه‌ای روشن، متن جابه‌جاشده فوراً به زبان تازه ترجمه می‌شود
+            scheduleLive()
         }
     }
 
     private fun setBusy(b: Boolean) {
         progress.visibility = if (b) View.VISIBLE else View.GONE
         translateBtn.isEnabled = !b
+    }
+
+    /**
+     * ترجمهٔ لحظه‌ای: پس از مکث کوتاه در نوشتن، متن را بی‌صدا ترجمه می‌کند.
+     * هر تغییر تازه کار قبلی را لغو می‌کند؛ ترجمه در تاریخچه ذخیره نمی‌شود و نتیجه بلند خوانده نمی‌شود.
+     */
+    private fun scheduleLive() {
+        if (!TranslateSettings.liveTyping(act)) return
+        val text = sourceBox.text.toString().trim()
+        job?.cancel()
+        if (text.isEmpty()) {
+            setBusy(false)
+            outView.text = ""
+            infoView.text = ""
+            last = null
+            liveKey = ""
+            return
+        }
+        // یک نویسهٔ لاتین تنها معنایی ندارد؛ منتظر نویسه‌های بعدی می‌مانیم
+        if (text.length == 1 && text[0].code < 0x2E80) {
+            setBusy(false)
+            return
+        }
+        val from = fromCode()
+        val to = toCode()
+        val key = "$text|$from|$to"
+        if (key == liveKey && last != null) {
+            setBusy(false)
+            return
+        }
+        job = scope.launch {
+            delay(TranslateSettings.liveDelayMs(act))
+            setBusy(true)
+            try {
+                val r = TranslateEngine.translate(act, text, from, to, record = false)
+                liveKey = key
+                show(text, r, speak = false)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (f: TranslateEngine.Failure) {
+                showError(f.message.orEmpty(), f.details)
+            } catch (e: Throwable) {
+                showError(e.message ?: e.javaClass.simpleName, emptyList())
+            } finally {
+                setBusy(false)
+            }
+        }
     }
 
     fun translateNow() {
@@ -277,6 +407,7 @@ class TranslatePad(
         job = scope.launch {
             try {
                 val r = TranslateEngine.translate(act, text, fromCode(), toCode())
+                liveKey = "$text|${fromCode()}|${toCode()}"
                 show(text, r)
             } catch (ce: CancellationException) {
                 throw ce
@@ -290,7 +421,7 @@ class TranslatePad(
         }
     }
 
-    private fun show(src: String, r: TranslateEngine.Result) {
+    private fun show(src: String, r: TranslateEngine.Result, speak: Boolean = true) {
         last = r
         lastSrc = src
         outView.text = r.text
@@ -302,7 +433,7 @@ class TranslatePad(
         infoView.text = parts.joinToString("\n")
         starBtn.text = if (TranslateHistory.isFav(act, src, r.from, r.to)) "⭐" else "☆"
         tableBtn.visibility = if (r.from == TranslateLangs.ANCIENT) View.VISIBLE else View.GONE
-        if (TranslateSettings.autoSpeak(act) && r.engineId != "same") SpeechQuick.speak(act, r.text)
+        if (speak && TranslateSettings.autoSpeak(act) && r.engineId != "same") SpeechQuick.speak(act, r.text)
     }
 
     private fun showError(msg: String, details: List<String>) {
