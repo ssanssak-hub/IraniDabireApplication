@@ -382,7 +382,7 @@ object HandwritingUi {
                 HandwritingSettings.setAutoRenderPlace(act, p, v)
             })
         }
-        check(AppLang.t("حروف جدا از هم (یکی‌درمیان دو رنگ) به‌جای کل واژه", "Separate letters (alternating two colors) instead of the whole word"), HandwritingSettings.autoRenderLetters(act)) {
+        check(AppLang.t("نمایش اولیهٔ حروف جدا از هم (یکی‌درمیان دو رنگ)؛ خاموش = واژهٔ متصل، و با لمس روی واژه جدا می‌شود", "Show letters separated at first (alternating two colors); off = connected word, and tapping the word separates it"), HandwritingSettings.autoRenderLetters(act)) {
             HandwritingSettings.setAutoRenderLetters(act, it)
         }
         check(AppLang.t("در ترجمه AR، عکس کتیبه و جستجو با عکس کتیبه: شکل حروف اسکن‌شده رندر و با رندر خودکار و دست‌خط من مقایسه شود", "In AR translation, inscription photo and inscription-photo search: render the scanned letter shapes and compare them with the automatic render and my handwriting"), HandwritingSettings.scanCompare(act)) {

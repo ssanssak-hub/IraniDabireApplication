@@ -125,6 +125,7 @@ object ExportUtils {
             }
 
             canvas.restore()
+            ExportSignature.draw(context, canvas, PAGE_WIDTH, PAGE_HEIGHT)
             document.finishPage(page)
             pageNumber++
         }
@@ -188,6 +189,7 @@ object ExportUtils {
                     lineIndex++
                 }
                 canvas.restore()
+                ExportSignature.draw(context, canvas, PAGE_WIDTH, PAGE_HEIGHT)
 
                 val bos = java.io.ByteArrayOutputStream()
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
@@ -281,6 +283,7 @@ object ExportUtils {
         canvas.translate(ins.side.toFloat(), ins.top + (if (background != ExportBg.WHITE && free > 0) free / 2f else 0f))
         layout.draw(canvas)
         canvas.restore()
+        ExportSignature.draw(context, canvas, width, height)
 
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
@@ -299,6 +302,7 @@ object ExportUtils {
         outFile: File
     ) {
         val bitmap = renderTransparentBitmap(text, typeface, textSizePx, textColor)
+        ExportSignature.drawOnBitmap(null, bitmap)
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
         }
@@ -379,6 +383,7 @@ object ExportUtils {
         canvas.drawBitmap(scaled, left, top, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
         if (scaled !== textBmp) scaled.recycle()
         textBmp.recycle()
+        ExportSignature.draw(context, canvas, side, side)
         return out
     }
 
@@ -404,6 +409,7 @@ object ExportUtils {
     ): TextLayers {
         if (bg == null) {
             val t = renderTransparentBitmap(text, typeface, textSizePx, textColor)
+            ExportSignature.drawOnBitmap(context, t)
             return TextLayers(t.width, t.height, null, t, t)
         }
         val paint = buildTextPaint(typeface, textSizePx).apply { color = ExportBackgrounds.inkFor(bg, textColor) }
@@ -417,8 +423,11 @@ object ExportUtils {
         ExportBackgrounds.draw(context, Canvas(back), PAGE_WIDTH, height, bg)
         val front = Bitmap.createBitmap(PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
         Canvas(front).apply {
+            save()
             translate(ins.side.toFloat(), ins.top + (if (bg != ExportBg.WHITE && free > 0) free / 2f else 0f))
             layout.draw(this)
+            restore()
+            ExportSignature.draw(context, this, PAGE_WIDTH, height)
         }
         val merged = Bitmap.createBitmap(PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
         Canvas(merged).apply {

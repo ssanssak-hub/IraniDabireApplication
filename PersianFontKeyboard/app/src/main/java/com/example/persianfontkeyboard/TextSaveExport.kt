@@ -27,6 +27,7 @@ import java.io.FileOutputStream
 import kotlin.concurrent.thread
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * «ذخیره ثابت» و «ذخیره متحرک» ویرایشگر اصلی؛ همان خروجی‌های «طراحی آزاد» برای متن ویرایشگر.
@@ -433,7 +434,8 @@ class TextSaveExport(
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(0x22888888)
         }
-        box.addView(preview, LinearLayout.LayoutParams(-1, dp(150)))
+        // با افکت: پیش‌نمایش پخش‌شونده در پنجرهٔ مشترک است؛ بدون افکت (متن غنی): پیش‌نمایش ثابت
+        if (fx == null) box.addView(preview, LinearLayout.LayoutParams(-1, dp(150)))
         val info = TextView(activity).apply { textSize = 12f; setPadding(0, dp(8), 0, dp(4)) }
         var readOpts: () -> AnimExportSettings.Opts = { AnimExportSettings.load(activity) }
         fun refreshInfo() {
@@ -444,7 +446,18 @@ class TextSaveExport(
                 "≈ $n frames · ≈ ${"%.1f".format(sec)} s · ≈ ${"%.1f".format(mb)} MB (estimate)$warn"
             )
         }
-        val (fields, reader) = AnimExportSettings.buildFields(activity, dur, 1f) { refreshInfo() }
+        val sticker0 = kind == "STICKER"
+        val (fields, reader) = AnimExportSettings.buildFields(
+            activity, dur, 1f,
+            AnimExportSettings.Hooks(
+                sizing = AnimExportSettings.Sizing(ExportUtils.PAGE_WIDTH, ExportUtils.PAGE_WIDTH, if (sticker0) 1024 else 720, sticker0),
+                preview = if (fx != null) ({ p: Float, side: Int ->
+                    val tmp = ArrayList<Bitmap>(1)
+                    renderFrames(tmp, t, tf, px, c, fx, bg, sticker0, FPS, side, p)
+                    tmp.firstOrNull()
+                }) else null
+            )
+        ) { refreshInfo() }
         readOpts = reader
         box.addView(info)
         box.addView(fields, LinearLayout.LayoutParams(-1, -2))
@@ -462,7 +475,7 @@ class TextSaveExport(
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
         // پیش‌نمایشِ ثابت (همان رندر «ذخیره ثابت») روی نخ پس‌زمینه
-        thread {
+        if (fx == null) thread {
             var layers: ExportUtils.TextLayers? = null
             try {
                 val l = if (snap != null) RichTextExport.renderLayers(activity, snap, tf, px, c, bg)
@@ -662,7 +675,7 @@ class TextSaveExport(
      * فریم‌های ورود افکت را در [out] می‌ریزد. متن با همان چیدمان «ذخیره عکس» (پس‌زمینه‌دار) یا چسبیده به متن (شفاف)
      * کشیده می‌شود؛ عرض خروجی حداکثر ۷۲۰ پیکسل (استیکر ۱۰۲۴) و ابعاد زوج است (لازم MP4).
      */
-    private fun renderFrames(out: MutableList<Bitmap>, text: String, tf: Typeface, sizePx: Float, color: Int, fx: SubtitleEffect, bg: ExportBg?, sticker: Boolean, fps: Int) {
+    private fun renderFrames(out: MutableList<Bitmap>, text: String, tf: Typeface, sizePx: Float, color: Int, fx: SubtitleEffect, bg: ExportBg?, sticker: Boolean, fps: Int, previewSide: Int = 0, previewProgress: Float = -1f) {
         val ink = if (bg != null) ExportBackgrounds.inkFor(bg, color) else color
         val paint = ExportUtils.buildTextPaint(tf, sizePx).apply {
             this.color = ink
@@ -699,6 +712,19 @@ class TextSaveExport(
         }
 
         val duration = TextFxMotion.exportDurationMs(fx).coerceAtLeast(600L)
+        if (previewProgress >= 0f) {
+            // حالت پیش‌نمایش: فقط یک فریم کوچک در لحظهٔ دلخواه
+            val k = min(1f, previewSide / max(baseW, baseH).toFloat())
+            val pb = Bitmap.createBitmap(max(2, (baseW * k).toInt()), max(2, (baseH * k).toInt()), Bitmap.Config.ARGB_8888)
+            val pc = Canvas(pb)
+            pc.scale(k, k)
+            if (bg != null) ExportBackgrounds.draw(activity, pc, baseW, baseH, bg)
+            ExportSignature.draw(activity, pc, baseW, baseH, previewProgress)
+            pc.translate(left, top)
+            TextFxStatic.draw(pc, layout, fx, ink, sizePx, 0, (previewProgress * duration).toLong(), false)
+            out.add(pb)
+            return
+        }
         val plan = AnimExportSettings.plan(
             AnimExportSettings.load(activity).copy(fps = fps), duration, 1f, baseW, baseH, if (sticker) 1024 else 720, sticker
         )
@@ -721,6 +747,7 @@ class TextSaveExport(
                 val cv = Canvas(bmp)
                 if (back != null) cv.drawBitmap(back, 0f, 0f, null)
                 cv.scale(sx, sy)
+                ExportSignature.draw(activity, cv, baseW, baseH, i.toFloat() / maxOf(1, plan.count - 1))
                 cv.translate(left, top)
                 TextFxStatic.draw(cv, layout, fx, ink, sizePx, 0, plan.timeAt(i), false)
             }

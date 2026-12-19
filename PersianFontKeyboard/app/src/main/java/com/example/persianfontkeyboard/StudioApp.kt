@@ -25,6 +25,8 @@ class StudioApp : Application() {
         super.onCreate()
         // موتور بومی Vosk جداشدنی است (اگر دانلود شده باشد پیدایش می‌کند)؛ فقط Context را نگه می‌دارد
         VoskRuntime.attach(this)
+        // امضای خروجی‌ها (برند) برای رسم در همهٔ خروجی‌ها
+        ExportSignature.attach(this)
         // فرایند کمکیِ ری‌استارت زبان (:lang_restart) فقط چند لحظه زنده است؛ کار سنگینی نکند
         if (isLangRestartProcess()) return
         // زبان اپلیکیشن (فارسی/English) باید پیش از هر چیز دیگری اعمال شود

@@ -28,7 +28,8 @@ object HandwritingSettings {
 
     private const val KEY_AUTO_MASTER = "autorender_master"
     private const val KEY_AUTO_PLACE = "autorender_place_"
-    private const val KEY_AUTO_LETTERS = "autorender_letters"
+    // کلید جدید: پیش‌فرض «واژهٔ متصل» است؛ مقدارهای قدیمیِ پیش‌فرضِ «حروف جدا» نادیده گرفته می‌شود
+    private const val KEY_AUTO_LETTERS = "autorender_letters_v2"
     private const val KEY_AUTO_SCAN = "autorender_scan_compare"
 
     /** بخش‌هایی از برنامه که دست‌خط (در صورت وجود) زیر واژه نشان داده می‌شود. */
@@ -155,8 +156,8 @@ object HandwritingSettings {
     fun setAutoRenderPlace(c: Context, place: Place, on: Boolean) =
         prefs(c).edit().putBoolean(KEY_AUTO_PLACE + place.key, on).apply()
 
-    /** حروف جدا از هم (و یکی‌درمیان دو رنگ) به‌جای کل واژه. */
-    fun autoRenderLetters(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_LETTERS, true)
+    /** حروف جدا از هم (و یکی‌درمیان دو رنگ) به‌جای کل واژه. پیش‌فرض: خاموش (واژه متصل؛ با لمس جدا می‌شود). */
+    fun autoRenderLetters(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_LETTERS, false)
     fun setAutoRenderLetters(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO_LETTERS, on).apply()
 
     /**

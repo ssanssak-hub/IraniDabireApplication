@@ -108,6 +108,7 @@ object RichTextExport {
             val cv = Canvas(bmp)
             cv.translate(pad.toFloat(), pad.toFloat())
             doc.layout.draw(cv)
+            ExportSignature.drawOnBitmap(ctx, bmp)
             return ExportUtils.TextLayers(bmp.width, bmp.height, null, bmp, bmp)
         }
         val ins = ExportBackgrounds.insets(bg, ExportUtils.PAGE_WIDTH)
@@ -121,8 +122,11 @@ object RichTextExport {
         val front = Bitmap.createBitmap(ExportUtils.PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
         doc.setClock(TextFxStatic.REST)
         Canvas(front).apply {
+            save()
             translate(ins.side.toFloat(), ins.top + (if (bg != ExportBg.WHITE && free > 0) free / 2f else 0f))
             doc.layout.draw(this)
+            restore()
+            ExportSignature.draw(ctx, this, ExportUtils.PAGE_WIDTH, height)
         }
         val merged = Bitmap.createBitmap(ExportUtils.PAGE_WIDTH, height, Bitmap.Config.ARGB_8888)
         Canvas(merged).apply { drawBitmap(back, 0f, 0f, null); drawBitmap(front, 0f, 0f, null) }
@@ -282,6 +286,7 @@ object RichTextExport {
                 val cv = Canvas(bmp)
                 if (back != null) cv.drawBitmap(back, 0f, 0f, null)
                 cv.scale(sx, sy)
+                ExportSignature.draw(ctx, cv, baseW, baseH, i.toFloat() / maxOf(1, plan.count - 1))
                 cv.translate(left, top)
                 doc.setClock(plan.timeAt(i))
                 doc.layout.draw(cv)

@@ -368,6 +368,7 @@ object GlyphRenderUi {
         tools.addView(tool(AppLang.t("✍ تمرین", "✍ Practice")) { GlyphPractice.show(act, input.script, r.text) }, LinearLayout.LayoutParams(0, -2, 1f))
         tools.addView(tool(AppLang.t("📈 تاریخچه", "📈 History")) { CompareHistoryUi.showWord(act, r.text, input.script) }, LinearLayout.LayoutParams(0, -2, 1f))
         tools.addView(tool(AppLang.t("⬇ ذخیره", "⬇ Save")) { GlyphExport.showDialog(act, auto) }, LinearLayout.LayoutParams(0, -2, 1f))
+        tools.addView(tool(AppLang.t("📦 گروهی", "📦 Batch")) { GlyphMediaExport.showBatchDialog(act, input.script, r.text) }, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(tools, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(act, 6) })
         if (onTable != null) {
             col.addView(android.widget.Button(act).apply {

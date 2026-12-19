@@ -105,6 +105,24 @@ object TextExportDialogs {
                 }
             })
         }
+        // خوانایی متن روی عکس (تیرگی و تاری) و امضای خروجی؛ پنجره‌های جدا که این فهرست را نمی‌بندند
+        if (act != null) {
+            fun tool(text: String, click: () -> Unit) = TextView(context).apply {
+                this.text = text
+                textSize = 14f
+                setTextColor(fg)
+                textDirection = AppLang.textDirection
+                setPadding((4 * d).toInt(), (14 * d).toInt(), (4 * d).toInt(), (14 * d).toInt())
+                setOnClickListener { click() }
+            }
+            list.addView(tool(AppLang.t(
+                "🎚 تیرگی و تاری عکس پس‌زمینه (برای خوانایی بهتر)…",
+                "🎚 Photo darkening & blur (for readability)…"
+            )) { SharedBackgrounds.showReadability(act) })
+            list.addView(tool(
+                (if (ExportSignature.load(context).enabled) "✓ " else "") + AppLang.t("✍ امضا / برند روی خروجی…", "✍ Output signature / brand…")
+            ) { ExportSignature.showSettings(act) })
+        }
         dialog = androidx.appcompat.app.AlertDialog.Builder(context)
             .setTitle(AppLang.t("پس‌زمینهٔ خروجی", "Output background"))
             .setView(ScrollView(context).apply { addView(list) })

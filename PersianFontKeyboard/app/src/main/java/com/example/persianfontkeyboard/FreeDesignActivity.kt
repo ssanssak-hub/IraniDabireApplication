@@ -3377,6 +3377,7 @@ class FreeDesignActivity : AppCompatActivity() {
                 when (which) {
                     0, 1, 2 -> {
                         bmp = canvas.renderFinal(scale)
+                        ExportSignature.drawOnBitmap(this, bmp)
                         val (fmt, ext) = when (which) {
                             0 -> FreeDesignExporter.StaticFormat.PNG to "png"
                             1 -> FreeDesignExporter.StaticFormat.JPEG to "jpg"
@@ -3387,6 +3388,7 @@ class FreeDesignActivity : AppCompatActivity() {
                     }
                     3 -> {
                         bmp = canvas.renderFinal(scale, transparent = true)
+                        ExportSignature.drawOnBitmap(this, bmp)
                         file = FreeDesignStore.newFile(this, "design_transparent", "png")
                         FreeDesignExporter.saveStatic(bmp, file, FreeDesignExporter.StaticFormat.PNG)
                     }
@@ -3486,7 +3488,24 @@ class FreeDesignActivity : AppCompatActivity() {
             return
         }
         // مدت زمان، نرخ فریم و مکث پایانی را کاربر تعیین می‌کند (مشترک با ویرایشگر اصلی و رندر خودکار)
-        AnimExportSettings.show(this, canvas.durationMs().coerceAtLeast(600L), playSpeed.toFloat()) { opts ->
+        val stickerKind = kind == FreeDesignExporter.AnimFormat.STICKER
+        val previewDur = canvas.durationMs().coerceAtLeast(600L)
+        val hooks = AnimExportSettings.Hooks(
+            sizing = AnimExportSettings.Sizing(
+                canvas.width.coerceAtLeast(1), canvas.height.coerceAtLeast(1), if (stickerKind) 1024 else 720, stickerKind
+            ),
+            // پیش‌نمایش پخش‌شونده: همان رسم صحنه در زمان‌های مختلف (روی نخ پس‌زمینه)
+            preview = { p, side ->
+                val cw = canvas.width.coerceAtLeast(1)
+                val ch = canvas.height.coerceAtLeast(1)
+                val k = minOf(1f, side / maxOf(cw, ch).toFloat())
+                val bmp = Bitmap.createBitmap(maxOf(2, (cw * k).toInt()), maxOf(2, (ch * k).toInt()), Bitmap.Config.ARGB_8888)
+                canvas.renderAt((p * previewDur).toLong(), bmp, stickerKind)
+                ExportSignature.drawOnBitmap(this, bmp, p)
+                bmp
+            }
+        )
+        AnimExportSettings.show(this, canvas.durationMs().coerceAtLeast(600L), playSpeed.toFloat(), hooks) { opts ->
             exportAnimatedRun(kind, music, silent, alsoSoundFile, opts)
         }
     }
@@ -3588,11 +3607,14 @@ class FreeDesignActivity : AppCompatActivity() {
             val bmp = Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888)
             canvas.renderAt(t, bmp, sticker)
             val b = box
+            val sigProg = i.toFloat() / maxOf(1, count - 1)
             if (b != null) {
                 val cropped = cropTo(bmp, b)
                 bmp.recycle()
+                ExportSignature.drawOnBitmap(this, cropped, sigProg)
                 out.add(cropped)
             } else {
+                ExportSignature.drawOnBitmap(this, bmp, sigProg)
                 out.add(bmp)
             }
         }
