@@ -5,7 +5,8 @@
 // │ (فیلد dataDir نادیده گرفته می‌شود). مدل‌های Piper (از جمله fa_IR-gyro-medium) برای تبدیل متن به واج به espeak-ng نیاز دارند │
 // │ و در ۲٫x فقط پیام «phoneme_codepoints is empty, no lexicon, and no frontend available» می‌دهند و صدای خالی برمی‌گردد   │
 // │ (در برنامه: «موتور آفلاین صدایی نساخت»). برای همین قبلاً هم کار نمی‌کرد و خاموش‌کردن AAR فرقی نداشت.                     │
-// │ راه‌حل: مسیر سبک پیش‌فرض روی آخرین نسخهٔ ۱٫۱۳ (که هنوز espeak-ng دارد) می‌رود: اول 1.13.7 و اگر نبود 1.13.6.            │
+// │ راه‌حل: مسیر سبک پیش‌فرض جدیدترین نسخه‌های پایدار ۱٫x را از فهرست releaseهای GitHub پیدا می‌کند (حداکثر ۳ نسخه) و بعد       │
+// │ نسخه‌های ثابت 1.13.7 و 1.13.6 را امتحان می‌کند؛ نسخهٔ ۲٫x هرگز خودکار انتخاب نمی‌شود.                                    │
 // │ نسخهٔ دلخواه با -PsherpaVersion=… یا gradle.properties قابل تعیین است (نسخهٔ ۲٫x با هشدار؛ Piper در آن کار نمی‌کند).     │
 // │ دانلود فایل‌های Kotlin هم مقاوم‌تر شد: فایل‌های اختیاری اگر نبودند کل موتور حذف نمی‌شود، و در صورت نیاز همهٔ فایل‌های     │
 // │ kotlin-api با فهرست GitHub API گرفته می‌شود. اگر کتابخانهٔ بومی دانلود نشود، فایل‌های Kotlin هم گرفته نمی‌شوند           │
@@ -107,6 +108,13 @@ if (sherpaEnabled && sherpaCandidates.any { it.startsWith('2.') }) {
 // پوشهٔ Kotlin دانلودشده: پوشهٔ استاندارد منبع (همیشه کامپایل می‌شود؛ بدون وابستگی به DSL ثبت پوشهٔ منبع در AGP 9)
 def sherpaGenSrc = new File(projectDir, 'src/main/java/com/k2fsa/sherpa/onnx')
 
+// نسخهٔ موتور داخل APK: برنامه آن را با بازتاب می‌خواند (SherpaDiagnostics) و build.yml از روی dex می‌سنجد
+def writeSherpaBuildInfo = { File dir, String v ->
+    dir.mkdirs()
+    new File(dir, 'SherpaBuildInfo.kt').setText(
+            'package com.k2fsa.sherpa.onnx\n\nobject SherpaBuildInfo {\n    const val MARK = "sherpa-onnx-version:' + v + '"\n}\n', 'UTF-8')
+}
+
 if (sherpaEnabled && !sherpaAarPresent) {
     def sherpaRoot = new File(layout.buildDirectory.get().asFile, 'sherpa')
     def sherpaJni = new File(sherpaRoot, 'jniLibs')
@@ -162,6 +170,114 @@ if (sherpaEnabled && !sherpaAarPresent) {
             logger.warn("sherpa: could not read ${url} (${t.message})")
             return null
         }
+    }
+
+    // جدیدترین نسخه‌های پایدار 1.x که فایل اندروید دارند (از فهرست releaseهای GitHub)؛ نسخهٔ 2.x عمداً کنار گذاشته می‌شود
+    // چون espeak-ng ندارد. خطا/بدون‌شبکه = فهرست خالی و فقط نسخه‌های ثابت (1.13.7، 1.13.6) امتحان می‌شوند.
+    def discoverSherpaVersions = {
+        def json = fetchText('https://api.github.com/repos/k2-fsa/sherpa-onnx/releases?per_page=100')
+        if (json == null) return []
+        try {
+            def found = []
+            new groovy.json.JsonSlurper().parseText(json).each { r ->
+                def tag = (r.tag_name ?: '').toString()
+                def m = (tag =~ /^v1\.(\d+)\.(\d+)$/)
+                if (!m.find() || r.prerelease || r.draft) return
+                def v = tag.substring(1)
+                def asset = "sherpa-onnx-v${v}-android.tar.bz2".toString()
+                if ((r.assets ?: []).any { it.name.toString() == asset }) {
+                    found << [v, m.group(1).toInteger(), m.group(2).toInteger()]
+                }
+            }
+            found.sort { a, b -> b[1] <=> a[1] ?: b[2] <=> a[2] }
+            return found.collect { it[0] }.take(3)
+        } catch (Throwable t) {
+            logger.warn("sherpa: could not read the releases list (${t.message})")
+            return []
+        }
+    }
+
+    // ───────── چک‌سام: دانلود نیمه‌کاره یا فایل دست‌کاری‌شده بیلد را صریح می‌شکند ─────────
+    def hexOf = { byte[] b -> b.collect { String.format('%02x', it & 0xff) }.join('') }
+    def sha256Of = { File f ->
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        f.withInputStream { ins ->
+            byte[] buf = new byte[65536]
+            int n
+            while ((n = ins.read(buf)) > 0) md.update(buf, 0, n)
+        }
+        hexOf(md.digest())
+    }
+    // هش Git blob (همان sha که GitHub API برای هر فایل مخزن می‌دهد)
+    def gitBlobSha = { File f ->
+        byte[] body = f.bytes
+        def md = java.security.MessageDigest.getInstance('SHA-1')
+        md.update(('blob ' + body.length + '\u0000').getBytes('UTF-8'))
+        md.update(body)
+        hexOf(md.digest())
+    }
+    // sha256 رسمی یک فایل ضمیمهٔ release از GitHub API (null = در دسترس نیست)
+    def assetDigest = { String ver, String assetName ->
+        def json = fetchText("https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/v${ver}".toString())
+        if (json == null) return null
+        try {
+            def a = (new groovy.json.JsonSlurper().parseText(json).assets ?: []).find { it.name.toString() == assetName }
+            def d = a?.digest?.toString()
+            return (d != null && d.startsWith('sha256:')) ? d.substring(7).toLowerCase() : null
+        } catch (Throwable t) {
+            return null
+        }
+    }
+    // نام فایل ← git sha برای kotlin-api (null = فهرست در دسترس نیست)
+    def kotlinShaMap = { String ver ->
+        def json = fetchText("https://api.github.com/repos/k2-fsa/sherpa-onnx/contents/sherpa-onnx/kotlin-api?ref=v${ver}".toString())
+        if (json == null) return null
+        try {
+            def m = [:]
+            new groovy.json.JsonSlurper().parseText(json).each { if (it.type == 'file') m[it.name.toString()] = it.sha.toString() }
+            return m
+        } catch (Throwable t) {
+            return null
+        }
+    }
+    def verifyKotlinShas = { File dir, Map shaMap ->
+        if (shaMap == null) {
+            logger.warn('sherpa: the kotlin-api listing is unavailable; Kotlin files were not checksum-verified')
+            return true
+        }
+        for (f in (dir.listFiles() ?: [] as File[]).findAll { it.name.endsWith('.kt') }) {
+            def want = shaMap[f.name]
+            if (want != null && gitBlobSha(f) != want) {
+                logger.warn("sherpa: checksum mismatch for ${f.name} (expected git sha ${want})")
+                return false
+            }
+        }
+        return true
+    }
+
+    // ───────── نگهبان نام کلاس‌ها: پل‌های بازتابی (Piper، تشخیص گفتار، جداسازی) به این نام‌ها در Kotlin رسمی تکیه دارند ─────────
+    // هستهٔ لازم (نبودنش = بیلد می‌ماند) و بقیهٔ نام‌هایی که در کد برنامه دیده می‌شود (نبودنشان فقط هشدار: همان خانوادهٔ مدل
+    // در این نسخهٔ sherpa-onnx نیست و بازتاب آن را مؤدبانه رد می‌کند).
+    def coreSherpaClasses = ['OfflineTts', 'OfflineTtsConfig', 'OfflineTtsModelConfig', 'OfflineTtsVitsModelConfig',
+                             'OfflineRecognizer', 'OfflineRecognizerConfig', 'OfflineModelConfig', 'FeatureConfig',
+                             'OnlineRecognizer', 'OnlineRecognizerConfig', 'OnlineModelConfig',
+                             'OfflineSpeechDenoiser', 'OfflineSpeechDenoiserConfig', 'OfflineSpeechDenoiserModelConfig',
+                             'OfflineSpeechDenoiserGtcrnModelConfig']
+    def checkReflectedClasses = { File dir ->
+        def texts = (dir.listFiles() ?: [] as File[]).findAll { it.name.endsWith('.kt') }.collect { it.getText('UTF-8') }
+        def declared = { String n ->
+            def pat = java.util.regex.Pattern.compile('(class|object|interface)\\s+' + n + '\\b')
+            texts.any { pat.matcher(it).find() }
+        }
+        def seen = [] as Set
+        new File(projectDir, 'src/main/java/com/example').eachFileRecurse { f ->
+            if (f.name.endsWith('.kt')) {
+                (f.getText('UTF-8') =~ /"((?:Offline|Online)[A-Za-z]+)"/).each { m -> seen << m[1] }
+            }
+        }
+        def hard = coreSherpaClasses.findAll { !declared(it) }
+        def soft = (seen - coreSherpaClasses).findAll { !declared(it) }.sort()
+        return [hard: hard, soft: soft]
     }
 
     // یک فایل kotlin-api را از چند آینه می‌گیرد؛ true = موفق
@@ -256,15 +372,33 @@ if (sherpaEnabled && !sherpaAarPresent) {
             def ver = chosenFile.text.trim()
             def tmp = new File(sherpaRoot, 'kotlin.tmp')
             def ok = false
+            def classProblem = null
+            def shaMap = kotlinShaMap(ver)
             // ۱) مجموعهٔ کوچک؛ ۲) اگر نشد، همهٔ فایل‌های kotlin-api
             for (mode in ['minimal', 'full']) {
                 tmp.deleteDir()
                 tmp.mkdirs()
                 ok = (mode == 'minimal') ? downloadMinimalKotlin(ver, tmp) : downloadFullKotlin(ver, tmp)
+                if (ok && !verifyKotlinShas(tmp, shaMap)) ok = false
+                if (ok) {
+                    def chk = checkReflectedClasses(tmp)
+                    if (!chk.hard.isEmpty()) {
+                        classProblem = "sherpa: Kotlin API v${ver} lacks classes the app uses by reflection: ${chk.hard}. " +
+                                'A renamed/removed class would break speech at runtime; pin sherpaVersion to a compatible release or update the bridges.'
+                        logger.warn(classProblem)
+                        ok = false
+                    } else if (!chk.soft.isEmpty()) {
+                        logger.warn("sherpa: these optional model families are not in v${ver} (they will be reported as unsupported): ${chk.soft}")
+                    }
+                }
                 if (ok) {
                     logger.lifecycle("sherpa: Kotlin API ${ver} downloaded (${mode} set)")
                     break
                 }
+            }
+            if (!ok && classProblem != null) {
+                tmp.deleteDir()
+                throw new GradleException(classProblem)
             }
             if (!ok) {
                 tmp.deleteDir()
@@ -281,6 +415,7 @@ if (sherpaEnabled && !sherpaAarPresent) {
             tmp.listFiles()?.each { f -> f.renameTo(new File(sherpaGenSrc, f.name)) }
             tmp.deleteDir()
             new File(sherpaGenSrc, ".ok-${ver}").setText('ok')
+            writeSherpaBuildInfo(sherpaGenSrc, ver)
             // آیا این نسخه پشتیبانی DPDFNet دارد؟ (فقط گزارش؛ نبودنش چیزی را نمی‌شکند)
             def hasDpdf = sherpaGenSrc.listFiles().any { it.name.endsWith('.kt') && it.getText('UTF-8').contains('OfflineSpeechDenoiserDpdfNetModelConfig') }
             logger.lifecycle("sherpa: Kotlin API ${ver} ready in ${sherpaGenSrc} (DPDFNet support: ${hasDpdf})")
@@ -290,14 +425,33 @@ if (sherpaEnabled && !sherpaAarPresent) {
     // دانلود بستهٔ بومی؛ نسخه‌ها به ترتیب امتحان می‌شوند تا اولین موفق
     tasks.register('downloadSherpaLibs') {
         group = 'sherpa'
-        outputs.upToDateWhen { chosenFile.isFile() && sherpaCandidates.contains(chosenFile.text.trim()) }
+        outputs.upToDateWhen {
+            chosenFile.isFile() &&
+                    (sherpaPinned ? chosenFile.text.trim() == sherpaPinned : !chosenFile.text.trim().startsWith('2.'))
+        }
         doLast {
             def got = null
-            for (v in sherpaCandidates) {
+            // قفل‌شده: فقط همان نسخه. وگرنه: جدیدترین‌های 1.x از GitHub، بعد نسخه‌های ثابت
+            def tryList = sherpaPinned ? [sherpaPinned] : (discoverSherpaVersions() + sherpaCandidates).unique()
+            logger.lifecycle("sherpa: versions to try: ${tryList}")
+            for (v in tryList) {
                 def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${v}/sherpa-onnx-v${v}-android.tar.bz2".toString()
                 if (downloadTo(url, sherpaTar, 3)) {
-                    got = v
-                    break
+                    def want = assetDigest(v, "sherpa-onnx-v${v}-android.tar.bz2".toString())
+                    if (want == null) {
+                        logger.warn("sherpa: no official sha256 for v${v} (API unavailable); only the download size was checked")
+                        got = v
+                        break
+                    }
+                    def have = sha256Of(sherpaTar)
+                    if (have == want) {
+                        logger.lifecycle("sherpa: native libraries v${v} sha256 verified")
+                        got = v
+                        break
+                    }
+                    logger.warn("sherpa: sha256 mismatch for v${v} (expected ${want}, got ${have}); the file is discarded")
+                    sherpaTar.delete()
+                    continue
                 }
                 logger.warn("sherpa: native libraries v${v} could not be downloaded; trying the next version")
             }
@@ -350,6 +504,8 @@ if (sherpaEnabled && !sherpaAarPresent) {
 if (sherpaEnabled && sherpaAarPresent) {
     // کلاس‌های Kotlin دانلودشدهٔ مسیر سبک با کلاس‌های AAR تکراری می‌شدند؛ بقایای بیلد قبلی پاک می‌شود
     if (sherpaGenSrc.isDirectory()) sherpaGenSrc.deleteDir()
+    def aarVer = (usableAars[0].name =~ /sherpa-onnx-(\d+\.\d+\.\d+)\.aar/).with { it.find() ? it.group(1) : 'unknown' }
+    writeSherpaBuildInfo(sherpaGenSrc, aarVer)
     android {
         packaging {
             jniLibs {

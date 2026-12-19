@@ -28,6 +28,20 @@ object SherpaDiagnostics {
 
     fun abiSupported(): Boolean = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
 
+    /**
+     * نسخهٔ sherpa-onnx که داخل APK است (sherpa.gradle هنگام بیلد کلاس SherpaBuildInfo را می‌نویسد). null = نامشخص
+     * (موتور در این بیلد نیست یا بیلد قدیمی است).
+     */
+    fun engineVersion(): String? = try {
+        val c = Class.forName(PKG + "SherpaBuildInfo", false, SherpaDiagnostics::class.java.classLoader)
+        (c.getField("MARK").get(null) as? String)?.substringAfter(':')?.trim()?.takeIf { it.isNotEmpty() }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** نسخهٔ ۲٫x espeak-ng ندارد؛ Piper در آن صدای خالی می‌دهد. */
+    fun isEngineV2(): Boolean = engineVersion()?.startsWith("2.") == true
+
     /** نام فایل مدل‌های نصب‌شدهٔ جداسازی (برای گزارش). */
     private fun separationModels(ctx: Context?): String {
         if (ctx == null) return ""
@@ -69,6 +83,14 @@ object SherpaDiagnostics {
                 )
             )
         }
+        val ver = engineVersion()
+        out.add(
+            Item(
+                AppLang.t("نسخهٔ sherpa-onnx (برای Piper فارسی باید ۱٫x باشد)", "sherpa-onnx version (must be 1.x for Persian Piper)"),
+                ver != null && !ver.startsWith("2."),
+                ver ?: AppLang.t("نامشخص", "unknown")
+            )
+        )
         return out
     }
 
@@ -82,6 +104,11 @@ object SherpaDiagnostics {
             sb.append('\n')
         }
         sb.append('\n').append(verdict(list))
+        // آخرین «آزمایش کامل» / «بررسی پس از نصب» Piper (ذخیره‌شده؛ بدون اجرای دوباره)
+        if (ctx != null) {
+            val last = try { com.example.persianfontkeyboard.dictionary.PiperLocal.lastSelfTest(ctx) } catch (_: Throwable) { null }
+            sb.append("\n\n").append(last ?: AppLang.t("آزمایش Piper هنوز انجام نشده (موتور گفتار ← آزمایش کامل).", "Piper hasn't been tested yet (Speech engine → Full test)."))
+        }
         sb.append("\n\nAndroid ").append(Build.VERSION.RELEASE).append(" · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
         return sb.toString().trim()
     }
@@ -93,6 +120,10 @@ object SherpaDiagnostics {
         val classes = list.drop(3).take(2).all { it.ok }
         val sep = list.drop(5).firstOrNull()?.ok ?: false
         return when {
+            isEngineV2() -> AppLang.t(
+                "نسخهٔ sherpa-onnx داخل برنامه ۲٫x است و espeak-ng ندارد؛ Piper (صدای فارسی آفلاین) صدای خالی می‌دهد. برنامه را با نسخهٔ ۱٫۱۳ دوباره بسازید.",
+                "The app's sherpa-onnx is 2.x, which has no espeak-ng; Piper (offline Persian voice) produces empty audio. Rebuild the app with 1.13.x."
+            )
             !abi -> AppLang.t(
                 "این گوشی ۶۴بیتی (arm64) نیست؛ موتور sherpa-onnx روی آن اجرا نمی‌شود. تشخیص گفتار با Vosk/Whisper و صدای گوشی کار می‌کند.",
                 "This phone isn't 64-bit (arm64); the sherpa-onnx engine can't run on it. Recognition with Vosk/Whisper and the phone voice still work."

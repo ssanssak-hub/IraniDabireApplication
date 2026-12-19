@@ -54,6 +54,8 @@ android {
 
     defaultConfig {
         applicationId = "irani.script.keyboards"
+        // آزمایش‌های واقعی روی دستگاه/امولاتور (src/androidTest): gradle connectedDebugAndroidTest
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // توجه: minSdk قبلاً ۲۳ بود (برای پشتیبانی از اندروید ۶)؛ کتابخانه‑ی
         // ffmpeg-kit که برای «زیرنویس روی فیلم» اضافه شد حداقل ۲۴ (اندروید ۷)
         // نیاز دارد، پس این تغییر اجتناب‌ناپذیر بود.
@@ -342,4 +344,8 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     // org.json واقعی برای آزمون‌های JVM (نسخهٔ stub اندروید در آزمون‌ها کار نمی‌کند)
     testImplementation 'org.json:json:20231013'
+
+    // آزمایش‌های روی دستگاه/امولاتور (فقط هنگام connectedDebugAndroidTest دانلود می‌شوند)
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
 }

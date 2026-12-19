@@ -51,7 +51,9 @@ class SpeechEngineActivity : BaseDictActivity() {
     private lateinit var piperOfflineBox: LinearLayout
     private lateinit var piperServerBox: LinearLayout
     private lateinit var piperStatus: TextView
+    private lateinit var piperHealth: TextView
     private lateinit var piperDownloadBtn: android.widget.Button
+    private lateinit var piperTestBtn: android.widget.Button
     private lateinit var installedVoicesBox: LinearLayout
     @Volatile private var piperDownloading = false
     @Volatile private var piperCancel = false
@@ -66,23 +68,47 @@ class SpeechEngineActivity : BaseDictActivity() {
 
     override fun screenTitle(): String = AppLang.t("موتور گفتار", "Speech engine")
 
-    /** انتخاب دستی بستهٔ مدل Piper (tar.bz2 / tar.gz / zip) از حافظه. */
-    private val pickPiperModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
+    /**
+     * انتخاب دستی مدل از حافظه (چندفایلی): بستهٔ tar.bz2 / tar.gz / zip، یا دو فایل x.onnx + x.onnx.json (مدل خام Piper که روی
+     * گوشی تبدیل می‌شود)، یا یک وکودر Matcha (hifigan / vocos .onnx).
+     */
+    private val pickPiperModel = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNullOrEmpty()) return@registerForActivityResult
         piperStatus.text = AppLang.t("در حال نصب مدل…", "Installing the model…")
         Thread {
+            val before = PiperLocal.installed(this)
             val err: String? = try {
-                val stream = contentResolver.openInputStream(uri)
-                if (stream == null) AppLang.t("فایل باز نشد.", "Couldn't open the file.")
-                else stream.use { PiperLocal.importArchive(this, it) }
+                val dir = java.io.File(cacheDir, "tts_import").apply { deleteRecursively(); mkdirs() }
+                val files = uris.mapIndexedNotNull { i, uri -> copyPicked(uri, dir, i) }
+                if (files.isEmpty()) AppLang.t("فایل باز نشد.", "Couldn't open the file.")
+                else PiperLocal.importFiles(this, files)
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
             }
             runOnUiThread {
                 refreshPiperStatus()
-                toast(err ?: AppLang.t("مدل Piper نصب شد.", "The Piper model is installed."))
+                toast(err ?: AppLang.t("مدل نصب شد.", "The model is installed."))
+                if (err == null && !isFinishing && !isDestroyed) {
+                    checkInstalledVoice(PiperLocal.installed(this).firstOrNull { it !in before })
+                }
             }
         }.start()
+    }
+
+    /** فایل انتخاب‌شده را با نام اصلی در [dir] کپی می‌کند (نام برای تشخیص نوع مدل لازم است). */
+    private fun copyPicked(uri: Uri, dir: java.io.File, index: Int): java.io.File? {
+        var name: String? = null
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0)
+            }
+        } catch (_: Exception) {
+        }
+        val safe = (name ?: uri.lastPathSegment ?: "file$index").substringAfterLast('/').ifBlank { "file$index" }
+        val out = java.io.File(dir, safe)
+        val stream = contentResolver.openInputStream(uri) ?: return null
+        stream.use { ins -> out.outputStream().use { ins.copyTo(it) } }
+        return out
     }
 
     /** «جداسازی صدا برای دوبلهٔ پیشرفته»: انتخاب دستی فایل مدل ONNX از حافظه. */
@@ -433,6 +459,9 @@ class SpeechEngineActivity : BaseDictActivity() {
         // — بخش آفلاین
         piperOfflineBox = box()
         piperOfflineBox.addView(label(AppLang.t("Piper آفلاین (روی خود گوشی؛ بدون اینترنت و بدون سرور)", "Offline Piper (on the phone itself; no internet, no server)"), 11.5f, secondary = true), lp(10))
+        // نوار سلامت: نسخهٔ موتور · مدل فعال · آخرین آزمایش
+        piperHealth = label("", 10.5f, secondary = true)
+        piperOfflineBox.addView(piperHealth, lp(3))
         piperStatus = label("", 11f)
         piperOfflineBox.addView(piperStatus, lp(3))
         val voiceSpinner = spinner(PiperLocal.VOICES.map { "${it.title} · ≈${it.sizeMb} MB" })
@@ -442,7 +471,7 @@ class SpeechEngineActivity : BaseDictActivity() {
         }
         piperOfflineBox.addView(piperDownloadBtn, lp(4))
         piperOfflineBox.addView(
-            button(AppLang.t("📂 انتخاب فایل مدل (tar.bz2 / zip)", "📂 Choose model file (tar.bz2 / zip)"), filled = false) {
+            button(AppLang.t("📂 انتخاب فایل مدل (بسته، یا .onnx + .json، یا وکودر)", "📂 Choose model file (package, .onnx + .json, or vocoder)"), filled = false) {
                 pickPiperModel.launch(arrayOf("*/*"))
             },
             lp(4)
@@ -456,6 +485,9 @@ class SpeechEngineActivity : BaseDictActivity() {
             lp(4)
         )
 
+        piperTestBtn = button(AppLang.t("🧪 آزمایش کامل موتور آفلاین", "🧪 Full offline engine test"), filled = false) { runPiperSelfTest() }
+        piperOfflineBox.addView(piperTestBtn, lp(4))
+
         // صداهای نصب‌شده (انتخاب / حذف هر کدام)
         piperOfflineBox.addView(label(AppLang.t("صداهای نصب‌شده", "Installed voices"), 11.5f, secondary = true), lp(14))
         installedVoicesBox = box()
@@ -468,7 +500,11 @@ class SpeechEngineActivity : BaseDictActivity() {
             lp(4)
         )
         piperOfflineBox.addView(
-            button(AppLang.t("🔗 مخزن‌ها و لینک مدل‌های صدا", "🔗 Voice model repositories and links"), filled = false) { showRepoLinks() },
+            button(AppLang.t("🏪 مخازن مدل (GitHub / Hugging Face)", "🏪 Model stores (GitHub / Hugging Face)")) { showModelStores() },
+            lp(4)
+        )
+        piperOfflineBox.addView(
+            button(AppLang.t("🔗 لینک مخزن‌ها در مرورگر", "🔗 Repository links in the browser"), filled = false) { showRepoLinks() },
             lp(4)
         )
         piperOfflineBox.addView(
@@ -591,6 +627,17 @@ class SpeechEngineActivity : BaseDictActivity() {
     private fun refreshPiperStatus() {
         if (!::piperStatus.isInitialized || piperDownloading) return
         piperStatus.text = PiperLocal.statusText(this)
+        if (::piperHealth.isInitialized) piperHealth.text = PiperLocal.healthLine(this)
+        // موتور 2.x (بدون espeak-ng): دکمه‌های Piper خاکستری می‌شوند و توضیحش بالا در وضعیت آمده است
+        val usable = PiperLocal.engineBlocked() == null
+        if (::piperDownloadBtn.isInitialized) {
+            piperDownloadBtn.isEnabled = usable
+            piperDownloadBtn.alpha = if (usable) 1f else 0.45f
+        }
+        if (::piperTestBtn.isInitialized) {
+            piperTestBtn.isEnabled = usable
+            piperTestBtn.alpha = if (usable) 1f else 0.45f
+        }
         renderInstalledVoices()
     }
 
@@ -608,6 +655,15 @@ class SpeechEngineActivity : BaseDictActivity() {
             val card = card()
             val isActive = n == active
             card.addView(label((if (isActive) "✅ " else "") + n, 12.5f, bold = isActive))
+            val fnd = PiperLocal.foundFor(this, n)
+            if (fnd != null) {
+                val extra = when (fnd.kind) {
+                    PiperLocal.Kind.MATCHA -> " · " + AppLang.t("وکودر: ", "vocoder: ") + (fnd.vocoder?.name ?: "—")
+                    else -> ""
+                }
+                card.addView(label(AppLang.t("خانواده: ", "Family: ") + PiperLocal.kindLabel(fnd.kind) + extra, 10.5f, secondary = true))
+                card.addView(button(AppLang.t("🎙 گوینده: ", "🎙 Speaker: ") + PiperLocal.speakerOf(this, n), filled = false) { askSpeaker(n) }, lp(2))
+            }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             if (!isActive) {
                 row.addView(button(AppLang.t("فعال کن", "Use this"), filled = false) {
@@ -729,6 +785,242 @@ class SpeechEngineActivity : BaseDictActivity() {
         load(false)
     }
 
+    /** انتخاب شمارهٔ گوینده (sid) برای مدل‌های چندگوینده؛ تعداد گوینده‌ها از خود موتور پرسیده می‌شود. */
+    private fun askSpeaker(name: String) {
+        Thread {
+            val f = PiperLocal.foundFor(this, name)
+            val count = if (f != null) PiperLocal.speakerCount(f) else 0
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val field = input(AppLang.t("شمارهٔ گوینده", "Speaker number")).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    setText(PiperLocal.speakerOf(this@SpeechEngineActivity, name).toString())
+                }
+                val hint = when {
+                    count > 1 -> AppLang.t("این مدل $count گوینده دارد: شماره ۰ تا ${count - 1}.", "This model has $count speakers: 0 to ${count - 1}.")
+                    count == 1 -> AppLang.t("این مدل تک‌گوینده است.", "This model has a single speaker.")
+                    else -> AppLang.t("تعداد گوینده‌ها خوانده نشد؛ شماره‌ای بدهید (۰ = پیش‌فرض).", "The speaker count couldn't be read; enter a number (0 = default).")
+                }
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(8), dp(16), dp(4))
+                    addView(label(hint, 11f, secondary = true))
+                    addView(field, lp(6))
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(AppLang.t("گوینده", "Speaker") + " · " + name)
+                    .setView(box)
+                    .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
+                        val v = field.text.toString().trim().toIntOrNull() ?: 0
+                        val fixed = if (count > 0) v.coerceIn(0, count - 1) else v.coerceAtLeast(0)
+                        PiperLocal.setSpeaker(this, name, fixed)
+                        refreshPiperStatus()
+                        toast(AppLang.t("گوینده $fixed ذخیره شد.", "Speaker $fixed saved."))
+                    }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                    .showStyled()
+            }
+        }.start()
+    }
+
+    /** مخازن مدل: مخزن‌های آماده + مخزن‌های کاربر (GitHub / Hugging Face)؛ مرور، جستجو و دانلود جدیدترین نسخه‌ها. */
+    private fun showModelStores() {
+        var dlg: AlertDialog? = null
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        fun render() {
+            body.removeAllViews()
+            body.addView(
+                label(
+                    AppLang.t(
+                        "یک مخزن را باز کنید تا جدیدترین مدل‌هایش فهرست شود. بسته‌های sherpa-onnx (Piper، VITS، Kokoro، Matcha، Kitten)، مدل خام Piper (.onnx + .json)، پوشهٔ کامل مدل و وکودر پشتیبانی می‌شود. می‌توانید مخزن خودتان را هم اضافه کنید.",
+                        "Open a repository to list its newest models. sherpa-onnx packages (Piper, VITS, Kokoro, Matcha, Kitten), raw Piper models (.onnx + .json), complete model folders and vocoders are supported. You can add your own repository too."
+                    ),
+                    11f, secondary = true
+                )
+            )
+            for (spec in TtsModelRepos.allRepos(this)) {
+                val card = card()
+                card.addView(label(spec.label, 12.5f, bold = true))
+                val where = (if (spec.source == TtsModelRepos.Source.HF) "Hugging Face" else "GitHub") + " · " + spec.shortName +
+                    (if (spec.tags.isNotEmpty()) " · " + spec.tags.joinToString(", ") else "")
+                card.addView(label(where, 10f, secondary = true).apply { textDirection = View.TEXT_DIRECTION_LTR }, lp(2))
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(button(AppLang.t("📂 مرور و دانلود", "📂 Browse and download")) {
+                    dlg?.dismiss()
+                    browseRepo(spec)
+                }, lp(0, 1f))
+                if (!spec.builtin) {
+                    row.addView(button(AppLang.t("🗑 حذف", "🗑 Remove"), filled = false) {
+                        TtsModelRepos.removeCustom(this, spec)
+                        render()
+                    }, lp(0, 1f))
+                }
+                card.addView(row, lp(4))
+                body.addView(card, lp(6))
+            }
+            body.addView(button(AppLang.t("➕ افزودن مخزن (GitHub / Hugging Face)", "➕ Add a repository (GitHub / Hugging Face)")) {
+                askAddRepo { render() }
+            }, lp(8))
+            val hasToken = TtsModelRepos.githubToken(this).isNotBlank()
+            body.addView(
+                button(
+                    if (hasToken) AppLang.t("🔑 توکن GitHub: ذخیره شده ✅", "🔑 GitHub token: saved ✅")
+                    else AppLang.t("🔑 توکن GitHub (اختیاری؛ رفع محدودیت ۶۰ درخواست در ساعت)", "🔑 GitHub token (optional; lifts the 60 requests/hour limit)"),
+                    filled = false
+                ) { askGithubToken { render() } },
+                lp(4)
+            )
+            body.addView(button(AppLang.t("🌐 لینک مخزن‌ها در مرورگر", "🌐 Repository links in the browser"), filled = false) { showRepoLinks() }, lp(4))
+        }
+        render()
+        dlg = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("مخازن مدل صدا", "Voice model stores"))
+            .setView(ScrollView(this).apply { addView(body, -1, -2) })
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /**
+     * توکن شخصی GitHub (اختیاری). بدون توکن GitHub ساعتی ۶۰ درخواست API می‌دهد؛ با توکن ۵٬۰۰۰. توکن بدون هیچ مجوز ویژه‌ای
+     * (public read-only) کافی است. فقط در حافظهٔ خصوصی برنامه می‌ماند و فقط به api.github.com فرستاده می‌شود.
+     */
+    private fun askGithubToken(onDone: () -> Unit) {
+        val field = input(AppLang.t("ghp_… یا github_pat_…", "ghp_… or github_pat_…")).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(
+                label(
+                    AppLang.t(
+                        "بدون توکن، GitHub ساعتی فقط ۶۰ درخواست می‌دهد و فهرست مخزن‌ها ممکن است «محدودیت درخواست» بدهد. در github.com ← Settings ← Developer settings ← Personal access tokens یک توکن بدون هیچ مجوزی بسازید و اینجا بگذارید (۵٬۰۰۰ درخواست در ساعت). توکن فقط روی همین گوشی و فقط برای api.github.com استفاده می‌شود.",
+                        "Without a token GitHub allows only 60 requests per hour and repository lists may be rate-limited. Create a token with no scopes at github.com → Settings → Developer settings → Personal access tokens and paste it here (5,000 requests per hour). It stays on this phone and is only sent to api.github.com."
+                    ),
+                    11f, secondary = true
+                )
+            )
+            addView(field, lp(6))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("توکن GitHub", "GitHub token"))
+            .setView(box)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
+                TtsModelRepos.setGithubToken(this, field.text.toString())
+                toast(AppLang.t("ذخیره شد.", "Saved."))
+                onDone()
+            }
+            .setNeutralButton(AppLang.t("حذف توکن", "Remove token")) { _, _ ->
+                TtsModelRepos.setGithubToken(this, "")
+                toast(AppLang.t("توکن حذف شد.", "Token removed."))
+                onDone()
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun askAddRepo(onAdded: () -> Unit) {
+        val field = urlInput("owner/repo  |  https://github.com/…  |  https://huggingface.co/…", "")
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("افزودن مخزن", "Add a repository"))
+            .setView(field)
+            .setPositiveButton(AppLang.t("افزودن", "Add")) { _, _ ->
+                val spec = TtsModelRepos.parseSpec(field.text.toString())
+                when {
+                    spec == null -> toast(AppLang.t("نشانی مخزن را درست وارد کنید (مثلاً k2-fsa/sherpa-onnx یا hf:rhasspy/piper-voices).", "Enter a valid repository (e.g. k2-fsa/sherpa-onnx or hf:rhasspy/piper-voices)."))
+                    !TtsModelRepos.addCustom(this, spec) -> toast(AppLang.t("این مخزن از قبل هست.", "This repository is already there."))
+                    else -> {
+                        toast(AppLang.t("مخزن افزوده شد.", "Repository added."))
+                        onAdded()
+                    }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    /** فهرست مدل‌های یک مخزن با جستجو؛ «دانلود» همان دانلود و نصب معمول را شروع می‌کند. */
+    private fun browseRepo(spec: TtsModelRepos.Spec) {
+        var dlg: AlertDialog? = null
+        var items: List<TtsModelRepos.Item> = emptyList()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val filter = input(AppLang.t("جستجو: زبان، نام یا خانواده (مثلاً fa، kokoro، matcha، amir)", "Search: language, name or family (e.g. fa, kokoro, matcha, amir)"))
+        val info = label(AppLang.t("در حال دریافت فهرست…", "Loading the list…"), 11f, secondary = true)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(filter)
+        body.addView(info, lp(6))
+        body.addView(list, lp(6))
+
+        fun render() {
+            list.removeAllViews()
+            val have = PiperLocal.installed(this).toSet()
+            val shown = items.filter { TtsModelRepos.matches(it, filter.text.toString()) }
+            for (m in shown.take(60)) {
+                val card = card()
+                val safeId = m.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val mark = if (safeId in have) "✅ " else ""
+                card.addView(label(mark + m.title, 12.5f, bold = true).apply { textDirection = View.TEXT_DIRECTION_LTR })
+                val size = if (m.sizeBytes > 0) " · ≈${m.sizeBytes / 1_048_576L} MB" else ""
+                card.addView(label(m.detail + size, 10.5f, secondary = true))
+                val btnText = when {
+                    m.kind == TtsModelRepos.Kind.VOCODER -> AppLang.t("⬇ دانلود وکودر", "⬇ Download vocoder")
+                    safeId in have -> AppLang.t("↻ دانلود دوباره", "↻ Download again")
+                    else -> AppLang.t("⬇ دانلود و نصب", "⬇ Download and install")
+                }
+                card.addView(button(btnText) {
+                    if (startVoiceDownloadFromList(m.toVoice())) dlg?.dismiss()
+                }, lp(4))
+                list.addView(card, lp(6))
+            }
+            if (shown.size > 60) {
+                list.addView(
+                    label(AppLang.t("${shown.size - 60} مورد دیگر هست؛ جستجو را دقیق‌تر کنید.", "${shown.size - 60} more; narrow your search."), 10.5f, secondary = true),
+                    lp(6)
+                )
+            }
+            if (shown.isEmpty() && items.isNotEmpty()) {
+                list.addView(label(AppLang.t("موردی با این جستجو پیدا نشد.", "Nothing matches this search."), 11f, secondary = true))
+            }
+        }
+
+        fun load(force: Boolean) {
+            info.text = AppLang.t("در حال دریافت فهرست…", "Loading the list…")
+            Thread {
+                val r = TtsModelRepos.list(this, spec, force)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    items = r.items
+                    info.text = when {
+                        r.error != null && r.items.isEmpty() -> r.error
+                        r.items.isEmpty() -> AppLang.t("در این مخزن مدل قابل‌نصبی پیدا نشد.", "No installable model was found in this repository.")
+                        else -> AppLang.t("${r.items.size} مورد", "${r.items.size} items") +
+                            (if (r.updated.isNotEmpty()) " · " + AppLang.t("آخرین به‌روزرسانی: ", "latest update: ") + r.updated else "") +
+                            (if (r.fromCache) " · " + AppLang.t("(نسخهٔ ذخیره‌شده؛ اینترنت در دسترس نبود)", "(cached copy; no internet)") else "")
+                    }
+                    render()
+                }
+            }.start()
+        }
+
+        watch(filter) { render() }
+        body.addView(button(AppLang.t("🔄 به‌روزرسانی فهرست", "🔄 Refresh the list"), filled = false) { load(true) }, lp(8))
+        body.addView(button(AppLang.t("🌐 باز کردن مخزن در مرورگر", "🌐 Open the repository in the browser"), filled = false) { openLink(spec.webUrl) }, lp(4))
+
+        dlg = AlertDialog.Builder(this)
+            .setTitle(spec.label)
+            .setView(ScrollView(this).apply { addView(body, -1, -2) })
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+        load(false)
+    }
+
     /** مخزن‌های مدل صدا؛ هر ردیف را می‌توان در مرورگر باز یا لینکش را کپی کرد. */
     private fun showRepoLinks() {
         class Repo(val title: String, val note: String, val url: String)
@@ -827,9 +1119,94 @@ class SpeechEngineActivity : BaseDictActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 piperDownloadBtn.text = AppLang.t("⬇ دانلود مدل صدا", "⬇ Download voice model")
                 refreshPiperStatus()
-                toast(err ?: AppLang.t("مدل Piper نصب شد؛ حالا آفلاین کار می‌کند.", "The Piper model is installed; it now works offline."))
+                toast(
+                    err ?: if (v.vocoder) AppLang.t("وکودر نصب شد.", "The vocoder is installed.")
+                    else AppLang.t("مدل نصب شد؛ حالا آفلاین کار می‌کند.", "The model is installed; it now works offline.")
+                )
+                if (err == null) {
+                    val installedNow = PiperLocal.installed(this)
+                    val safeId = v.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    checkInstalledVoice(if (safeId in installedNow) safeId else null)
+                }
             }
         }.start()
+    }
+
+    /**
+     * بررسی سریع پس از نصب مدل: یک جملهٔ کوتاه در پس‌زمینه ساخته می‌شود تا اگر مدل یا موتور مشکل دارد،
+     * همان لحظه (نه وقتی بعداً متنی می‌خواند) به کاربر گفته شود.
+     */
+    private fun checkInstalledVoice(name: String?) {
+        Thread {
+            val problem = try {
+                PiperLocal.quickCheck(this, name)
+            } catch (t: Throwable) {
+                t.message ?: t.javaClass.simpleName
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                refreshPiperStatus()
+                if (problem != null) {
+                    AlertDialog.Builder(this)
+                        .setTitle(AppLang.t("مدل نصب شد، ولی صدا نمی‌سازد", "Model installed, but it makes no sound"))
+                        .setMessage(problem)
+                        .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                        .setNeutralButton(AppLang.t("آزمایش کامل", "Full test")) { _, _ -> runPiperSelfTest() }
+                        .showStyled()
+                } else {
+                    toast(AppLang.t("✅ بررسی سریع: مدل صدا می‌سازد.", "✅ Quick check: the model makes sound."))
+                }
+            }
+        }.start()
+    }
+
+    /** آزمایش کامل Piper آفلاین (نسخهٔ موتور، مدل، یک جملهٔ فارسی و یک آوانگاری لاتین)؛ گزارش در دیالوگ، قابل کپی. */
+    private fun runPiperSelfTest() {
+        toast(AppLang.t("در حال آزمایش موتور آفلاین…", "Testing the offline engine…"))
+        Thread {
+            val wav = java.io.File(cacheDir, "piper_selftest.wav")
+            wav.delete()
+            val report = try {
+                PiperLocal.selfTest(this, wav)
+            } catch (t: Throwable) {
+                AppLang.t("آزمایش با خطا متوقف شد: ", "The test stopped with an error: ") + (t.message ?: t.javaClass.simpleName)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                refreshPiperStatus()
+                AlertDialog.Builder(this)
+                    .setTitle(AppLang.t("آزمایش کامل موتور آفلاین", "Full offline engine test"))
+                    .setMessage(report)
+                    .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                    .setNeutralButton(AppLang.t("کپی گزارش", "Copy report")) { _, _ ->
+                        try {
+                            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("piper-self-test", report))
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    .apply {
+                        if (wav.isFile && wav.length() > 44) {
+                            setNegativeButton(AppLang.t("▶ پخش نمونه", "▶ Play sample")) { _, _ -> playSelfTestSample(wav) }
+                        }
+                    }
+                    .showStyled()
+            }
+        }.start()
+    }
+
+    /** نمونهٔ صدای ساخته‌شده در آزمایش را پخش می‌کند تا شنیدنی‌بودنش (نه فقط خالی‌نبودنش) سنجیده شود. */
+    private fun playSelfTestSample(wav: java.io.File) {
+        try {
+            val mp = android.media.MediaPlayer()
+            mp.setDataSource(wav.absolutePath)
+            mp.setOnCompletionListener { it.release() }
+            mp.setOnErrorListener { m, _, _ -> m.release(); true }
+            mp.prepare()
+            mp.start()
+        } catch (t: Throwable) {
+            toast(AppLang.t("پخش نمونه ناموفق بود: ", "Playing the sample failed: ") + (t.message ?: t.javaClass.simpleName))
+        }
     }
 
     /** آزمایش دسترسی به سرور Piper/XTTS؛ نتیجه به‌صورت پیام نمایش داده می‌شود. */
