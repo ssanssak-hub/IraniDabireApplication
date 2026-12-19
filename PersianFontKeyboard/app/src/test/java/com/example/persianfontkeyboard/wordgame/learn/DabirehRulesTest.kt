@@ -131,4 +131,37 @@ class DabirehRulesTest {
             }
         }
     }
+
+    // ───────── اَو / ـَو ⇄ AV ⇄ av ─────────
+
+    @Test fun fathaVavIsAvInDabireh() {
+        assertEquals("AV", k("اَو"))
+        assertEquals("AV", k("\u0640\u064Eو"))   // ـَو (کشیده + فتحه + و)
+        assertEquals("nAV", k("نَو"))
+        assertEquals("sAV", k("سَو"))
+        // بدون فتحه رفتار پیشین می‌ماند (و پس از همخوان = u)
+        assertEquals("nu", k("نو"))
+    }
+
+    @Test fun avIsAvInLatinAndBack() {
+        assertEquals("av", DabirehCore.keysToLatin("AV"))
+        assertEquals("AV", DabirehCore.latinToKeys("av"))
+        assertEquals("nav", DabirehCore.keysToLatin("nAV"))
+        assertEquals("nAV", DabirehCore.latinToKeys("nav"))
+    }
+
+    @Test fun avWritesFathaVavInArabicPersian() {
+        assertEquals("ا\u064Eو", DabirehCore.keysToPersian("AV"))
+        assertEquals("ن\u064Eو", DabirehCore.keysToPersian("nAV"))
+        // رفت‌وبرگشت: فارسی ← دبیره ← فارسی
+        assertEquals("ا\u064Eو", DabirehCore.keysToPersian(k("اَو")))
+        assertEquals("ن\u064Eو", DabirehCore.keysToPersian(k("نَو")))
+        // لاتین ← دبیره ← فارسی
+        assertEquals("ا\u064Eو", DabirehCore.keysToPersian(DabirehCore.latinToKeys("av")))
+    }
+
+    @Test fun explainRulesMentionsAv() {
+        assertTrue(DabirehCore.explainRules("اَو").any { it.contains("AV") })
+        assertTrue(DabirehCore.explainRules("نَو").any { it.contains("AV") })
+    }
 }
