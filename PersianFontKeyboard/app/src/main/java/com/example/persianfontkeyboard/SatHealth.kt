@@ -219,7 +219,7 @@ object SatHealth {
      * پس یک بار بدون Range دوباره سنجیده می‌شوند. کد ۵xx موقتی است و «نامشخص» می‌ماند.
      * [fast] = true (برای «مسابقهٔ لینک‌ها» هنگام باز کردن کانال): مهلت‌ها کوتاه‌تر است.
      */
-    private fun probe(ctx: Context, item: SatItem, ch: SatChannel, withRange: Boolean = true, fast: Boolean = false): Probed {
+    private fun probe(ctx: Context, item: SatItem, ch: SatChannel, withRange: Boolean = true, fast: Boolean = false, attempt: Int = 0): Probed {
         if (!online(ctx)) return Probed(UNKNOWN, 0L) // اینترنت قطع است: هیچ کانالی را مرده علامت نزن
         val t0 = System.nanoTime()
         fun ms(): Long = (System.nanoTime() - t0) / 1_000_000L
@@ -235,13 +235,26 @@ object SatHealth {
                 if (k.equals("User-Agent", true)) ua = true
                 b.header(k, v)
             }
+            // تلاش دوم و سوم بعد از ۴۰۱/۴۰۳ (بیشتر کانال‌های ۱۸+ و سرورهای ضدربات): Referer/Origin مرورگرمانند، سپس User-Agent پخش‌کنندهٔ VLC
+            val hdrs = SatProbeHeaders.forAttempt(attempt, ch.url)
+            for ((k, v) in hdrs) {
+                if (k.equals("User-Agent", true)) { b.header(k, v); ua = true }
+                else if (!SatRepo.headersFor(ctx, item, ch).keys.any { it.equals(k, true) }) b.header(k, v)
+            }
             if (!ua) b.header("User-Agent", SatRepo.DEFAULT_UA)
-            if (withRange) b.header("Range", "bytes=0-4095")
+            // با Range برخی سرورهای ضدربات ۴۰۳ می‌دهند؛ از تلاش دوم به بعد بدون Range می‌خوانیم
+            if (withRange && attempt == 0) b.header("Range", "bytes=0-4095")
             client.newCall(b.build()).execute().use { r ->
                 val code = r.code
+                if ((code == 401 || code == 403) && attempt < SatProbeHeaders.MAX_ATTEMPT) {
+                    // اگر تلاش دوباره هم به خطای شبکه خورد، لینک مرده حساب نمی‌شود (سرور قبلاً جواب ۴۰۱/۴۰۳ داده و زنده است)
+                    val q = probe(ctx, item, ch, false, fast, attempt + 1)
+                    return if (q.status == DEAD) Probed(UNKNOWN, ms()) else q
+                }
+                // هنوز ۴۰۱/۴۰۳/۴۲۹: «نامشخص» (نیاز به ورود، منطقهٔ دیگر یا محدودیت نرخ)؛ کانال مرده حساب نمی‌شود
                 if (code == 401 || code == 403 || code == 429) return Probed(UNKNOWN, ms())
-                if (withRange && (code == 416 || code == 400 || code == 405 || code == 406 || code == 501)) {
-                    return probe(ctx, item, ch, false, fast)
+                if (withRange && attempt == 0 && (code == 416 || code == 400 || code == 405 || code == 406 || code == 501)) {
+                    return probe(ctx, item, ch, false, fast, attempt)
                 }
                 if (code >= 500) return Probed(UNKNOWN, ms())
                 if (code !in 200..299) return Probed(DEAD, ms())
@@ -417,4 +430,38 @@ object SatHealth {
      */
     fun checkQuiet(ctx: Context, items: List<SatItem>, cancelled: () -> Boolean): Summary =
         check(ctx, items, true, cancelled, { _, _ -> }, 3)
+}
+
+
+/**
+ * سرآیندهای تلاش‌های پشت‌سرهم برای سنجش لینکی که ۴۰۱/۴۰۳ می‌دهد (بدون وابستگی به اندروید؛ با SatProbeHeadersTest آزموده می‌شود).
+ *  • تلاش ۰: همان سرآیندهای عادی؛
+ *  • تلاش ۱: Referer و Origin از خود سرور لینک (مثل مرورگر)؛
+ *  • تلاش ۲: User-Agent پخش‌کنندهٔ VLC + همان Referer.
+ */
+object SatProbeHeaders {
+    const val MAX_ATTEMPT = 2
+    const val VLC_UA = "VLC/3.0.20 LibVLC/3.0.20"
+
+    /** «https://host:port» لینک، یا خالی اگر خوانده نشد. */
+    fun originOf(url: String): String {
+        val i = url.indexOf("://")
+        if (i < 0) return ""
+        val rest = url.substring(i + 3)
+        val end = rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it }
+        val host = rest.substring(0, end).substringAfter('@')
+        return if (host.isEmpty()) "" else url.substring(0, i + 3) + host
+    }
+
+    fun forAttempt(attempt: Int, url: String): Map<String, String> {
+        if (attempt <= 0) return emptyMap()
+        val origin = originOf(url)
+        val out = LinkedHashMap<String, String>()
+        if (origin.isNotEmpty()) {
+            out["Referer"] = "$origin/"
+            out["Origin"] = origin
+        }
+        if (attempt >= 2) out["User-Agent"] = VLC_UA
+        return out
+    }
 }

@@ -28,13 +28,73 @@ object SatPresets {
     private const val BASE = "https://iptv-org.github.io/iptv/"
     private const val SL_RAW = "https://raw.githubusercontent.com/streamline-iptv/iptv-playlists/dist/"
     private const val SL_CDN = "https://cdn.jsdelivr.net/gh/streamline-iptv/iptv-playlists@dist/"
+    // فهرست‌های فارسی و استانی (پروژهٔ متن‌باز shayanline/iptv-iran، مجوز MIT؛ هر دو هفته با دریافت واقعی تصویر آزموده می‌شود)
+    private const val IR_RAW = "https://raw.githubusercontent.com/shayanline/iptv-iran/main/playlists/"
+    private const val IR_CDN = "https://cdn.jsdelivr.net/gh/shayanline/iptv-iran@main/playlists/"
 
     /** هر بار منبع آماده‌ای اضافه شود این شماره بالا می‌رود. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     val all: List<SatPreset> = listOf(
         SatPreset("ir", "ایران (صداوسیما و …)", "Iran (IRIB and more)", BASE + "countries/ir.m3u", SatOrigin.IRANIAN, true),
-        SatPreset("fas", "فارسی‌زبان در سراسر جهان", "Persian-language worldwide", BASE + "languages/fas.m3u", SatOrigin.IRANIAN, true),
+        SatPreset(
+            "fas", "فارسی‌زبان در سراسر جهان", "Persian-language worldwide", BASE + "languages/fas.m3u", SatOrigin.IRANIAN, true,
+            mirrors = listOf("https://raw.githubusercontent.com/iptv-org/iptv/gh-pages/languages/fas.m3u")
+        ),
+        // فهرست‌های فارسی بیشتر؛ همه به‌طور پیش‌فرض روشن‌اند و لینک‌های تکراری با فهرست‌های دیگر یکی می‌شوند
+        SatPreset(
+            "ir_provincial", "شبکه‌های استانی صداوسیما (آبادان، دنا، فارس، اصفهان، …)", "IRIB provincial networks (Abadan, Dena, Fars, Isfahan, …)",
+            IR_RAW + "categories/irib-provincial.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/irib-provincial.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "ir_national", "شبکه‌های سراسری سیما", "IRIB national networks",
+            IR_RAW + "categories/irib-national.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/irib-national.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "ir_international", "شبکه‌های برون‌مرزی صداوسیما", "IRIB international networks",
+            IR_RAW + "categories/irib-international.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/irib-international.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_all", "همهٔ شبکه‌های فارسی (فهرست کامل ایران، ماهواره و استانی)", "All Persian channels (full Iran list: satellite, provincial)",
+            IR_RAW + "fa/iran.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "fa/iran.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_general", "ماهوارهٔ فارسی — عمومی", "Persian satellite — general",
+            IR_RAW + "categories/sat-general.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-general.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_news", "ماهوارهٔ فارسی — خبر", "Persian satellite — news",
+            IR_RAW + "categories/sat-news.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-news.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_movies", "ماهوارهٔ فارسی — فیلم و سریال", "Persian satellite — movies & series",
+            IR_RAW + "categories/sat-movies.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-movies.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_music", "ماهوارهٔ فارسی — موسیقی", "Persian satellite — music",
+            IR_RAW + "categories/sat-music.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-music.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_sports", "ماهوارهٔ فارسی — ورزش", "Persian satellite — sports",
+            IR_RAW + "categories/sat-sports.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-sports.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_kids", "ماهوارهٔ فارسی — کودک", "Persian satellite — kids",
+            IR_RAW + "categories/sat-kids.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-kids.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_sat_doc", "ماهوارهٔ فارسی — مستند", "Persian satellite — documentary",
+            IR_RAW + "categories/sat-documentary.m3u", SatOrigin.IRANIAN, true, mirrors = listOf(IR_CDN + "categories/sat-documentary.m3u"), addedIn = 4
+        ),
+        SatPreset(
+            "fa_islamic", "فارسی — مذهبی", "Persian — religious",
+            IR_RAW + "categories/religious-islamic.m3u", SatOrigin.IRANIAN, false, mirrors = listOf(IR_CDN + "categories/religious-islamic.m3u"), addedIn = 4
+        ),
+        // فهرست رسمی و رایگان Free-TV برای ایران
+        SatPreset(
+            "freetv_ir", "Free-TV — ایران (رسمی و رایگان)", "Free-TV — Iran (official, free)",
+            "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_iran.m3u8", SatOrigin.IRANIAN, true, addedIn = 4
+        ),
         SatPreset("prs", "دری (افغانستان)", "Dari (Afghan Persian)", BASE + "languages/prs.m3u", SatOrigin.AFGHAN, true),
         SatPreset("af", "افغانستان", "Afghanistan", BASE + "countries/af.m3u", SatOrigin.AFGHAN, true),
         SatPreset("tj", "تاجیکستان", "Tajikistan", BASE + "countries/tj.m3u", SatOrigin.AFGHAN, false),

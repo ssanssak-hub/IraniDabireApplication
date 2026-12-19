@@ -284,9 +284,9 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
         }
         choice(edgeSec, AppLang.t("کیفیت دریافت صدای FFmpeg جدا", "Quality of the separate FFmpeg download"),
             LiveEdgeUi.qualityLabels(), LiveTranslateSettings.liveEdgeQuality(c)) { LiveTranslateSettings.setLiveEdgeQuality(c, it) }
-        switchRow(edgeSec, AppLang.t("هم‌ترازی خودکار زمان زیرنویس (مقایسهٔ صدای پلیر با صدای FFmpeg)", "Automatic subtitle timing (compares the player's audio with FFmpeg's)"),
+        switchRow(edgeSec, AppLang.t("هم‌ترازی خودکار زیرنویس/دوبله با صدای شبکه (پیش‌فرض؛ بر پایهٔ تأخیر عمدی و بافر؛ مقایسهٔ صدای پلیر با صدای FFmpeg)", "Automatic subtitle/dubbing sync with the channel's audio (default; based on the deliberate delay and buffer; compares the player's audio with FFmpeg's)"),
             LiveTranslateSettings.liveEdgeAutoSync(c)) { LiveTranslateSettings.setLiveEdgeAutoSync(c, it) }
-        choice(edgeSec, AppLang.t("جابه‌جایی دستی زیرنویس/دوبله", "Manual subtitle/dubbing shift"),
+        choice(edgeSec, AppLang.t("جابه‌جایی دستی زیرنویس/دوبله (علاوه بر حالت خودکار؛ برای تنظیم دقیق‌تر)", "Manual subtitle/dubbing shift (on top of auto mode, for fine tuning)"),
             LiveEdgeUi.syncLabels(), LiveEdgeUi.syncIndex(LiveTranslateSettings.liveEdgeSyncMs(c))) {
             LiveTranslateSettings.setLiveEdgeSyncMs(c, LiveEdgeUi.syncChoicesMs[it.coerceIn(0, LiveEdgeUi.syncChoicesMs.size - 1)])
         }

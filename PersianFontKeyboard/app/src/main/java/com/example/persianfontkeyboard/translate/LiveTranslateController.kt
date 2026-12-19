@@ -1201,6 +1201,7 @@ class LiveTranslateController(
         var swEdge: SwitchCompat? = null
         var spEdgeDelay: Spinner? = null
         var spEdgeSync: Spinner? = null
+        var swAutoSync: SwitchCompat? = null
         if (!liveEdgeUrl.isNullOrBlank()) {
             box.addView(label(AppLang.t("📡 کانال زنده: تأخیر عمدی + FFmpeg جدا", "📡 Live channel: deliberate delay + separate FFmpeg"), bold = true))
             swEdge = switch(AppLang.t("پلیر را عقب‌تر ببر و صدا را با FFmpeg جدا بخوان", "Delay the player and read the audio with a separate FFmpeg"), LiveTranslateSettings.liveEdgeEnabled(app))
@@ -1208,7 +1209,12 @@ class LiveTranslateController(
             box.addView(label(AppLang.t("تأخیر پلیر از پخش زنده", "Player delay behind live"), bold = true, top = 8))
             spEdgeDelay = spinner(LiveEdgeUi.delayLabels(), LiveEdgeUi.delayIndex(LiveTranslateSettings.liveEdgeDelaySec(app)))
             box.addView(spEdgeDelay)
-            box.addView(label(AppLang.t("جابه‌جایی دستی زیرنویس/دوبله", "Manual subtitle/dubbing shift"), bold = true, top = 8))
+            swAutoSync = switch(
+                AppLang.t("هم‌ترازی خودکار زیرنویس/دوبله با صدای شبکه (پیش‌فرض)", "Automatic subtitle/dubbing sync with the channel's audio (default)"),
+                LiveTranslateSettings.liveEdgeAutoSync(app)
+            )
+            box.addView(swAutoSync)
+            box.addView(label(AppLang.t("جابه‌جایی دستی زیرنویس/دوبله (علاوه بر حالت خودکار؛ برای تنظیم دقیق‌تر)", "Manual subtitle/dubbing shift (on top of auto mode, for fine tuning)"), bold = true, top = 8))
             spEdgeSync = spinner(LiveEdgeUi.syncLabels(), LiveEdgeUi.syncIndex(LiveTranslateSettings.liveEdgeSyncMs(app)))
             box.addView(spEdgeSync)
         }
@@ -1346,6 +1352,7 @@ class LiveTranslateController(
                 LiveTranslateSettings.setAheadBatteryPause(app, swBattery.isChecked)
                 LiveTranslateSettings.setHallucinationFilter(app, swHall.isChecked)
                 swEdge?.let { LiveTranslateSettings.setLiveEdgeEnabled(app, it.isChecked) }
+                swAutoSync?.let { LiveTranslateSettings.setLiveEdgeAutoSync(app, it.isChecked) }
                 spEdgeDelay?.let { LiveTranslateSettings.setLiveEdgeDelaySec(app, LiveEdgeUi.delayValues()[it.selectedItemPosition.coerceIn(0, LiveEdgeUi.delayValues().size - 1)]) }
                 spEdgeSync?.let { LiveTranslateSettings.setLiveEdgeSyncMs(app, LiveEdgeUi.syncChoicesMs[it.selectedItemPosition.coerceIn(0, LiveEdgeUi.syncChoicesMs.size - 1)]) }
                 LiveTranslateSettings.setCacheMaxMb(app, cacheSizes[spCache.selectedItemPosition.coerceIn(0, cacheSizes.size - 1)])

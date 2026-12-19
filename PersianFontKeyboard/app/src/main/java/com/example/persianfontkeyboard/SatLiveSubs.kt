@@ -126,7 +126,7 @@ object SatLiveSubs {
         val cues = ctl.liveCuesSnapshot()
         if (cues.isEmpty()) return
         val pos = (player?.currentPosition ?: 0L) / 1000.0
-        val off = try { player?.currentLiveOffset ?: C.TIME_UNSET } catch (_: Throwable) { C.TIME_UNSET }
+        val off = try { player?.let { com.example.persianfontkeyboard.translate.LiveEdgeSession.liveOffsetOf(it) } ?: C.TIME_UNSET } catch (_: Throwable) { C.TIME_UNSET }
         core.update(
             now, if (off == C.TIME_UNSET) -1L else off, ctl.liveTimelineSec(pos), epoch,
             cues.map { SatLiveCueIn(it.id, it.start, it.end, it.original, it.translated) }

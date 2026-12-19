@@ -443,3 +443,13 @@ class EnvelopeAligner(private val capacityFrames: Int = 6000) {
         return Result(bestLag * FRAME_SEC, best)
     }
 }
+
+
+/** محاسبهٔ فاصلهٔ از لبهٔ زنده وقتی ExoPlayer آن را نمی‌دهد (HLS بدون PROGRAM-DATE-TIME)؛ با LiveEdgeOffsetTest آزموده می‌شود. */
+object LiveEdgeOffsetMath {
+    const val UNSET = Long.MIN_VALUE + 1
+
+    /** [windowDurationMs] طول پنجرهٔ زنده و [positionInWindowMs] جای پخش در همان پنجره؛ [UNSET] اگر معلوم نیست. */
+    fun fromWindow(windowDurationMs: Long, positionInWindowMs: Long): Long =
+        if (windowDurationMs <= 0L) UNSET else (windowDurationMs - positionInWindowMs).coerceAtLeast(0L)
+}

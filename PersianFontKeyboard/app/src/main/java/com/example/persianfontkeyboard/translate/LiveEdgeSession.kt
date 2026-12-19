@@ -41,6 +41,28 @@ class LiveEdgeSession(
     enum class State { IDLE, WAITING, RUNNING, SUSPENDED, FAILED }
 
     companion object {
+        /**
+         * فاصلهٔ پلیر از لبهٔ زنده (میلی‌ثانیه) یا [C.TIME_UNSET].
+         *
+         * بعضی کانال‌های HLS (مثل شبکه‌های استانی؛ مثلاً «دنا») در فهرست خود `EXT-X-PROGRAM-DATE-TIME` ندارند و ExoPlayer برایشان
+         * `currentLiveOffset` را نامعلوم می‌گذارد؛ در این حالت فاصله را از پنجرهٔ زنده حساب می‌کنیم
+         * (طول پنجره منهای جای فعلیِ پخش در همان پنجره).
+         */
+        fun liveOffsetOf(p: ExoPlayer): Long {
+            val direct = try { p.currentLiveOffset } catch (_: Throwable) { C.TIME_UNSET }
+            if (direct != C.TIME_UNSET) return direct
+            return try {
+                if (!p.isCurrentMediaItemLive) return C.TIME_UNSET
+                val tl = p.currentTimeline
+                if (tl.isEmpty) return C.TIME_UNSET
+                val w = tl.getWindow(p.currentMediaItemIndex, Timeline.Window())
+                val d = w.durationMs
+                if (d == C.TIME_UNSET || d <= 0L) C.TIME_UNSET else LiveEdgeOffsetMath.fromWindow(d, p.currentPosition)
+            } catch (_: Throwable) {
+                C.TIME_UNSET
+            }
+        }
+
         private const val RATE = 16_000
         private const val FRAME = 800
         /** مهلت آماده‌شدن پلیر وقتی در حال بارگذاری نیست (مثلاً بی‌حرکت یا بدون پخش). */
@@ -133,7 +155,7 @@ class LiveEdgeSession(
 
     fun currentDelaySec(): Double? {
         val p = player() ?: return null
-        val off = try { p.currentLiveOffset } catch (_: Throwable) { C.TIME_UNSET }
+        val off = liveOffsetOf(p)
         return if (off == C.TIME_UNSET) null else off / 1000.0
     }
 
@@ -178,7 +200,7 @@ class LiveEdgeSession(
     fun goLive() {
         try {
             val p = player() ?: return
-            val off = p.currentLiveOffset
+            val off = liveOffsetOf(p)
             if (off != C.TIME_UNSET && off > 8_000L) p.seekTo(p.currentPosition + off - 4_000L)
         } catch (_: Throwable) {
         }
@@ -192,7 +214,7 @@ class LiveEdgeSession(
     fun tick(dubbing: Boolean, p95LatencySec: Double?) {
         val p = player() ?: return
         val now = System.currentTimeMillis()
-        val off = try { p.currentLiveOffset } catch (_: Throwable) { C.TIME_UNSET }
+        val off = liveOffsetOf(p)
         if (off != C.TIME_UNSET) {
             clock.liveOffsetMs = off
             reader?.playerOffsetSec = off / 1000.0
@@ -291,8 +313,8 @@ class LiveEdgeSession(
             "This stream isn't recognised as live (the HLS playlist isn't live); live-edge translation only works on live channels."
         )
         off == C.TIME_UNSET -> AppLang.t(
-            "پلیر تأخیر نسبت به پخش زنده را گزارش نکرد.",
-            "The player didn't report its offset from the live edge."
+            "پلیر تأخیر نسبت به پخش زنده را گزارش نکرد و از روی پنجرهٔ کانال هم محاسبه نشد (فهرست HLS این کانال پنجرهٔ زندهٔ معتبر ندارد).",
+            "The player didn't report its offset from the live edge and it couldn't be derived from the channel window either (this channel's HLS playlist has no valid live window)."
         )
         else -> AppLang.t("پلیر کانال زنده آماده نشد.", "The live channel player wasn't ready.")
     }
@@ -301,7 +323,7 @@ class LiveEdgeSession(
         val target = targetDelaySec(dubbing, p95)
         targetSec = target
         lastFixed = LiveTranslateSettings.liveEdgeDelaySec(app)
-        var offMs = p.currentLiveOffset
+        var offMs = liveOffsetOf(p).let { if (it == C.TIME_UNSET) (target * 1000.0).toLong() else it }
         val diff = offMs - (target * 1000.0).toLong()
         if (abs(diff) > 6_000L) {
             // پلیر هنوز روی تأخیر دلخواه نیست (مثلاً از لبهٔ زنده شروع کرده)

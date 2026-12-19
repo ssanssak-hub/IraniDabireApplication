@@ -32,8 +32,8 @@ object SatDiscoveryLogic {
     const val MAX_FILES_TOTAL = 12
 
     /** با حالت ۱۸+ روشن، فایل‌های بیشتری (و از مخزن‌های بیشتر) خوانده می‌شود. */
-    fun maxTotal(allowAdult: Boolean): Int = if (allowAdult) 28 else MAX_FILES_TOTAL
-    fun maxPerRepo(allowAdult: Boolean): Int = if (allowAdult) 5 else MAX_FILES_PER_REPO
+    fun maxTotal(allowAdult: Boolean): Int = if (allowAdult) 40 else MAX_FILES_TOTAL
+    fun maxPerRepo(allowAdult: Boolean): Int = if (allowAdult) 6 else MAX_FILES_PER_REPO
 
     private val ADULT = listOf("nsfw", "adult", "xxx", "porn", "sex")
     private val BAD = listOf("vod", "movie", "movies", "series", "film")
@@ -188,11 +188,30 @@ object SatDiscovery {
         .callTimeout(40, TimeUnit.SECONDS)
         .build()
 
+    /** API گیت‌هاب برای کاربر بدون ورود فقط ساعتی ۶۰ درخواست می‌دهد؛ بعد از آن «HTTP 403» برمی‌گرداند. */
+    private class GhRateLimit : IOException("HTTP 403 (rate limit)")
+
+    /** تا این زمان (میلی‌ثانیه) به API گیت‌هاب درخواست نمی‌فرستیم، چون محدودیت نرخ خورده‌ایم. */
+    @Volatile private var ghLimitedUntil = 0L
+
+    private fun rateLimitText(): String = AppLang.t(
+        "محدودیت درخواست گیت‌هاب (HTTP 403)؛ چند دقیقه بعد دوباره امتحان کنید. تا آن موقع از فهرست ذخیره‌شدهٔ قبلی استفاده می‌شود.",
+        "GitHub rate limit (HTTP 403); try again in a few minutes. The previously saved list is used meanwhile."
+    )
+
     private fun getText(url: String, cap: Long, json: Boolean = false): String {
         val b = Request.Builder().url(url).header("User-Agent", SatRepo.DEFAULT_UA)
         if (json) b.header("Accept", "application/vnd.github+json, application/json")
         client().newCall(b.build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP " + r.code)
+            if (!r.isSuccessful) {
+                if ((r.code == 403 || r.code == 429) && url.startsWith("https://api.github.com/")) {
+                    val now = System.currentTimeMillis()
+                    val reset = r.header("x-ratelimit-reset")?.toLongOrNull()?.times(1000L) ?: (now + 20L * 60_000L)
+                    ghLimitedUntil = reset.coerceIn(now + 60_000L, now + 60L * 60_000L)
+                    throw GhRateLimit()
+                }
+                throw IOException("HTTP " + r.code)
+            }
             val len = r.body.contentLength()
             if (len > cap) throw IOException("too large")
             val out = ByteArrayOutputStream()
@@ -213,26 +232,40 @@ object SatDiscovery {
 
     private fun findOnGithub(errors: MutableList<String>, allowAdult: Boolean): List<SatFound> {
         val found = ArrayList<SatFound>()
+        if (System.currentTimeMillis() < ghLimitedUntil) {
+            errors.add("GitHub: " + rateLimitText())
+            return found
+        }
         try {
             val since = SatDiscoveryLogic.searchDate(System.currentTimeMillis(), 14)
             val queries = listOf(
                 "iptv m3u in:name,description,readme stars:>30 pushed:>$since fork:false archived:false",
-                "iran persian iptv m3u in:name,description,readme pushed:>$since fork:false archived:false"
+                "iran persian iptv m3u in:name,description,readme pushed:>$since fork:false archived:false",
+                "irib iran tv channels m3u8 in:name,description,readme pushed:>$since fork:false archived:false",
+                "persian farsi iptv playlist in:name,description pushed:>$since fork:false archived:false"
             ) + (if (allowAdult) listOf(
                 "adult iptv m3u in:name,description,readme pushed:>$since fork:false archived:false",
                 "xxx iptv playlist in:name,description pushed:>$since fork:false archived:false",
-                "nsfw iptv m3u8 in:name,description,readme pushed:>$since fork:false archived:false"
+                "nsfw iptv m3u8 in:name,description,readme pushed:>$since fork:false archived:false",
+                "18+ iptv m3u playlist in:name,description pushed:>$since fork:false archived:false",
+                "adult tv channels m3u8 in:name,description,readme pushed:>$since fork:false archived:false"
             ) else emptyList())
             val repos = LinkedHashMap<String, SatGhRepo>()
+            var limited = false
             for (q in queries) {
+                if (limited) break
                 try {
                     val url = "https://api.github.com/search/repositories?q=" + URLEncoder.encode(q, "UTF-8") + "&sort=updated&order=desc&per_page=6"
                     for (r in SatDiscoveryLogic.parseGithubSearch(getText(url, 2_000_000L, true), KNOWN_OWNERS)) repos.putIfAbsent(r.owner + "/" + r.name, r)
+                } catch (_: GhRateLimit) {
+                    limited = true
+                    errors.add("GitHub: " + rateLimitText())
                 } catch (e: Exception) {
                     errors.add("GitHub: " + (e.message ?: e.toString()))
                 }
             }
-            for (r in repos.values.take(if (allowAdult) 14 else 8)) {
+            for (r in repos.values.take(if (allowAdult) 20 else 8)) {
+                if (limited) break
                 try {
                     val tree = SatDiscoveryLogic.parseGithubTree(
                         getText("https://api.github.com/repos/${r.owner}/${r.name}/git/trees/${URLEncoder.encode(r.branch, "UTF-8")}?recursive=1", 8_000_000L, true)
@@ -240,6 +273,9 @@ object SatDiscovery {
                     for ((path, size) in SatDiscoveryLogic.pick(tree, SatDiscoveryLogic.maxPerRepo(allowAdult), allowAdult)) {
                         found.add(SatFound("${r.owner}/${r.name}:$path", SatDiscoveryLogic.githubUrls(r.owner, r.name, r.branch, path), size))
                     }
+                } catch (_: GhRateLimit) {
+                    limited = true
+                    errors.add("GitHub: " + rateLimitText())
                 } catch (_: Exception) {
                     // مخزنی که فهرستش خوانده نشد را رد کن
                 }

@@ -74,7 +74,9 @@ object SatClassifier {
         "outdoor" to SatCategory.LIFESTYLE, "relax" to SatCategory.LIFESTYLE, "auto" to SatCategory.LIFESTYLE,
         "shop" to SatCategory.LIFESTYLE, "fashion" to SatCategory.LIFESTYLE, "food" to SatCategory.LIFESTYLE,
         "business" to SatCategory.BUSINESS, "economy" to SatCategory.BUSINESS,
-        "general" to SatCategory.GENERAL
+        "general" to SatCategory.GENERAL,
+        "provincial" to SatCategory.PROVINCIAL, "irib provincial networks" to SatCategory.PROVINCIAL,
+        "شبکه‌های استانی" to SatCategory.PROVINCIAL, "شبکه های استانی" to SatCategory.PROVINCIAL, "استانی" to SatCategory.PROVINCIAL
     )
 
     private val ADULT = Regex("""\b(xxx|porn\w*|adults?|18\+|erotic\w*|hustler|playboy|sexy?)\b""", RegexOption.IGNORE_CASE)
@@ -99,7 +101,8 @@ object SatClassifier {
         "fars", "khuzestan", "khorasan", "mazandaran", "gilan", "isfahan", "esfahan", "kerman", "kermanshah", "kurdistan",
         "golestan", "hamedan", "hormozgan", "ilam", "lorestan", "markazi", "qom", "qazvin", "semnan", "sistan", "baluchestan",
         "yazd", "zanjan", "azarbaijan", "azerbaijan", "ardabil", "alborz", "bushehr", "chaharmahal", "bakhtiari", "kohgiluyeh",
-        "boyer", "ostani", "استان", "فارس", "خوزستان", "خراسان", "مازندران", "گیلان", "اصفهان", "کرمان", "کرمانشاه", "کردستان",
+        "boyer", "ostani", "sahand", "namak", "khazar", "sabalan", "abadan", "aflak", "aftab", "atrak", "hamoon", "dena", "eshragh",
+        "baran", "استان", "دنا", "سهند", "نمک", "خزر", "سبلان", "آبادان", "افلاک", "آفتاب", "اترک", "هامون", "اشراق", "باران", "فارس", "خوزستان", "خراسان", "مازندران", "گیلان", "اصفهان", "کرمان", "کرمانشاه", "کردستان",
         "گلستان", "همدان", "هرمزگان", "ایلام", "لرستان", "مرکزی", "قم", "قزوین", "سمنان", "سیستان", "یزد", "زنجان", "آذربایجان",
         "اردبیل", "البرز", "بوشهر", "چهارمحال", "کهگیلویه"
     )
@@ -232,7 +235,7 @@ object SatClassifier {
             categoryFromName(n)?.let { cat = it }
         }
         if (origin == SatOrigin.IRANIAN && (cat == null || cat == SatCategory.GENERAL) &&
-            PROVINCES.any { n.contains(it) } && (n.contains("irib") || n.contains("ostani") || n.contains("استان") || n.contains("صداوسیما") || n.contains("سیمای") || ch.country == "ir")
+            PROVINCES.any { n.contains(it) } && (n.contains("irib") || n.contains("ostani") || n.contains("استان") || n.contains("صداوسیما") || n.contains("سیمای") || n.contains("شبکه") || ch.country == "ir")
         ) cat = SatCategory.PROVINCIAL
         if (cat == null) {
             cat = if (n.contains("irib") || n.contains("صداوسیما") || n.contains("شبکه") || n.contains("سیمای")) SatCategory.GENERAL else SatCategory.OTHER
