@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.AppLang
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
