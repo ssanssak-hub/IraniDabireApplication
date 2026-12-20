@@ -39,6 +39,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -52,6 +53,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * «تالار عمومی آفلاین» در فرهنگ واژگان: چت گروهی بدون اینترنت با گوشی‌های اطراف
@@ -172,6 +174,83 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         cb?.invoke(ok)
     }
 
+    // مجوزهای صفحه‌های گالری، موسیقی، مخاطب و مکان در منوی 📎
+    private var permsCallback: (() -> Unit)? = null
+    private val permsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        val cb = permsCallback
+        permsCallback = null
+        cb?.invoke()
+    }
+
+    // دوربین (خانهٔ اول شبکه): عکس یا فیلم. CAMERA در مانیفست هست، پس پیش از باز کردن دوربین باید مجوزش گرفته شود
+    private class CaptureVideoLimited : ActivityResultContract<Uri, Boolean>() {
+        override fun createIntent(context: Context, input: Uri): Intent =
+            Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)
+                .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, input)
+                // فیلم باید زیر سقف حجم فایل تالار بماند؛ بیشتر برنامه‌های دوربین این سقف را رعایت می‌کنند
+                .putExtra(android.provider.MediaStore.EXTRA_SIZE_LIMIT, OfflineTalarProtocol.MAX_FILE_BYTES - 512L * 1024)
+
+        override fun parseResult(resultCode: Int, intent: Intent?): Boolean = resultCode == Activity.RESULT_OK
+    }
+
+    private var cameraCallback: ((Uri?) -> Unit)? = null
+    private var cameraUri: Uri? = null
+    private var cameraWantsVideo = false
+
+    private fun cameraDone(ok: Boolean) {
+        val cb = cameraCallback
+        val u = cameraUri
+        cameraCallback = null
+        cameraUri = null
+        cb?.invoke(if (ok) u else null)
+    }
+
+    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> cameraDone(ok) }
+    private val videoLauncher = registerForActivityResult(CaptureVideoLimited()) { ok -> cameraDone(ok) }
+    // دوربین برنامه با شکل (دایره، ستاره، …)
+    private var shapedCallback: ((File?, Int) -> Unit)? = null
+    private val shapedLauncher = registerForActivityResult(OfflineTalarCameraActivity.Contract()) { r ->
+        val cb = shapedCallback
+        shapedCallback = null
+        cb?.invoke(r?.first, r?.second ?: 0)
+    }
+
+    private val cameraPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) launchCamera(cameraWantsVideo) else cameraDone(false)
+    }
+
+    private fun launchCamera(video: Boolean) {
+        try {
+            val dir = File(cacheDir, "talar_cam").apply { mkdirs() }
+            val old = System.currentTimeMillis() - 10 * 60 * 1000L
+            dir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+            val f = File(dir, (if (video) "VID_" else "IMG_") + System.currentTimeMillis() + (if (video) ".mp4" else ".jpg"))
+            val u = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            cameraUri = u
+            if (video) videoLauncher.launch(u) else cameraLauncher.launch(u)
+        } catch (_: Throwable) {
+            cameraDone(false)
+        }
+    }
+
+    private fun askMic(cb: (Boolean) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) cb(true)
+        else {
+            micCallback = cb
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    /** پنل میکروفون مثل تلگرام: ضبط، و ارسال فقط متن، فقط وویس یا هر دو. */
+    private val voiceSheet: OfflineTalarVoiceSheet by lazy {
+        OfflineTalarVoiceSheet(
+            act = this,
+            askMicPerm = { cb -> askMic(cb) },
+            sendVoice = { att, caption -> sendAttachment(att, caption, clearBox = false) },
+            sendText = { t -> sendPlainText(t) }
+        )
+    }
+
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
             if (res.isNotEmpty() && res.values.all { it }) startHall() else onPermissionDenied()
@@ -211,7 +290,22 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 }
             },
             composerText = { box.text.toString() },
-            send = { att, caption -> sendAttachment(att, caption) }
+            send = { att, caption -> sendAttachment(att, caption) },
+            askPerms = { perms, cb ->
+                permsCallback = cb
+                permsLauncher.launch(perms)
+            },
+            takeMedia = { video, cb ->
+                cameraCallback = cb
+                cameraWantsVideo = video
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera(video)
+                else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+            },
+            openVoice = { voiceSheet.show() },
+            recordShaped = { cb ->
+                shapedCallback = cb
+                shapedLauncher.launch(Unit)
+            }
         )
 
         addBarAction(AppLang.t("👥 اطراف", "👥 Nearby")) { showPeers() }
@@ -306,7 +400,13 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         sendBtn = button(AppLang.t("ارسال", "Send")) { onSend() }
         inputRow.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
-        inputRow.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
+        inputRow.addView(VoiceInputButtons.micButton(this, 36) { voiceSheet.show() }.apply {
+            // نگه‌داشتن: همان دیکته‌کردن قبلی داخل کادر نوشتن
+            setOnLongClickListener {
+                com.example.persianfontkeyboard.SpeechQuick.listen(this@OfflineTalarActivity, speechInput) { VoiceInputButtons.insertAtCursor(box, it) }
+                true
+            }
+        })
         inputRow.addView(VoiceInputButtons.speakButton(this, box, 36))
         inputRow.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "talar_offline", 36))
         inputRow.addView(attachButton())
@@ -729,11 +829,22 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     /** فرستادن یک پیوست (و شرح اختیاری) از منوی 📎؛ پاسخ و @منشن به پیام اول می‌چسبد. */
-    private fun sendAttachment(att: OfflineAttach, caption: String): OfflineTalarEngine.SendResult {
+    private fun sendAttachment(att: OfflineAttach, caption: String, clearBox: Boolean = true): OfflineTalarEngine.SendResult {
         val ids = pendingMentions.filter { caption.contains(it.key) }.values.toList()
         val r = OfflineTalarEngine.send(caption, replyTo, ids, null, att)
         if (r == OfflineTalarEngine.SendResult.OK) {
-            if (caption.isNotBlank()) box.setText("")
+            if (clearBox && caption.isNotBlank()) box.setText("")
+            pendingMentions.clear()
+            clearReply()
+        }
+        return r
+    }
+
+    /** پیام متنیِ ساده (مثلاً متنِ ساخته‌شده از گفتار) بدون دست‌زدن به کادر نوشتن. */
+    private fun sendPlainText(text: String): OfflineTalarEngine.SendResult {
+        val ids = pendingMentions.filter { text.contains(it.key) }.values.toList()
+        val r = OfflineTalarEngine.send(text, replyTo, ids, null)
+        if (r == OfflineTalarEngine.SendResult.OK) {
             pendingMentions.clear()
             clearReply()
         }
@@ -1011,6 +1122,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 acts += Act(AppLang.t("💾 ذخیره در گوشی", "💾 Save to phone")) {
                     val where = OfflineTalarMedia.saveToDevice(this, f, a)
                     toast(if (where != null) AppLang.t("ذخیره شد: ", "Saved: ") + where else AppLang.t("ذخیره ناموفق بود.", "Saving failed."))
+                }
+                if (a.kind == AttachKind.VIDEO) {
+                    acts += Act(AppLang.t("🎬 استودیو فیلم: پخش زنده، زیرنویس و دوبله", "🎬 Video studio: live play, subtitles and dubbing")) {
+                        OfflineTalarVideoHub.showHub(this, f, a)
+                    }
                 }
                 if (!OfflineTalarProtocol.isRiskyFile(a.name, a.mime)) {
                     acts += Act(AppLang.t("↗ اشتراک‌گذاری با برنامه‌های دیگر", "↗ Share with other apps")) { OfflineTalarMedia.share(this, f, a) }
@@ -1424,7 +1540,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• «📚 واژه از فرهنگ»: کارت یک واژه را همراه پیام بفرستید؛ دیگران با لمسش آن را در فرهنگ خودشان باز می‌کنند.\n" +
                     "• فونت پیام‌ها فونت برنامه است؛ با گزینهٔ بالای صفحه می‌توانید فونت گوشی را بخواهید.\n" +
                     "• وقتی گوشی تازه‌ای وصل شود، پیام‌ها و واکنش‌های ۲۴ ساعت اخیر برایش فرستاده می‌شود.\n" +
-                    "• 📎 کنار آیکون ترجمه: گالری، فایل (پوشهٔ برنامه، گالری، حافظهٔ داخلی)، مکان، مقاله، مخاطب، موسیقی، چک‌لیست، نظرسنجی و وویس. فایل‌ها با وای‌فای دایرکت/بلوتوث می‌روند؛ تا ${num(30)} مگابایت، و فایل‌های بزرگ‌تر از ${num(8)} مگابایت فقط با «دریافت» می‌آیند (باید گوشی دارندهٔ فایل در برد باشد).\n" +
+                    "• 📎 کنار آیکون ترجمه: گالری، فایل (پوشهٔ برنامه، گالری، حافظهٔ داخلی)، مکان، مقاله، مخاطب، موسیقی، چک‌لیست، نظرسنجی و وویس؛ بالای صفحه عکس‌ها و ویدیوهای اخیر با دوربین (عکس یا فیلم) هست. فایل‌ها با وای‌فای دایرکت/بلوتوث می‌روند؛ تا ${num(30)} مگابایت، و فایل‌های بزرگ‌تر از ${num(8)} مگابایت فقط با «دریافت» می‌آیند (باید گوشی دارندهٔ فایل در برد باشد).\n" +
+                    "• 🎙 میکروفون: صدا ضبط می‌شود و می‌توانید فقط متنِ گفتار، فقط وویس، یا هر دو را بفرستید (متن پس از پایان ضبط با موتور تبدیل صدا به متن ساخته می‌شود و قابل ویرایش است). نگه‌داشتن میکروفون: دیکته‌کردن داخل کادر نوشتن.\n" +
+                    "• 🎬 فیلم: در 📎 دوربین (خانهٔ اول) › «فیلم با شکل» با دوربین برنامه تا ۶۰ ثانیه فیلم می‌گیرد؛ پیش از ارسال شکل را انتخاب کنید (دایره، مربع، مربع گرد، مثلث، لوزی، پنج‌ضلعی، شش‌ضلعی، هشت‌ضلعی، ستاره، قلب) و گیرنده فیلم را در همان شکل می‌بیند. زدن روی هر فیلم آن را در «پخش زنده فیلم» باز می‌کند، و «🎬 استودیو فیلم» (یا نگه‌داشتن روی پیام) زیرنویس، دوبله، زیرنویس خودکار و شبکه‌های ماهواره‌ای را در دسترس می‌گذارد.\n" +
                     "• روی وویس و موسیقی دو آیکون هست: میکروفون = تبدیل صدا به متن (موتور فرهنگ واژگان)، ترجمه = موتور ترجمهٔ فرهنگ واژگان. متن و ترجمه فقط روی گوشی شما می‌مانند و نمایششان اختیاری است (تنظیمات).\n" +
                     "• 🔊 روی پیام متنیِ خودتان آن را به وویس تبدیل و پیام را برای همه ویرایش می‌کند؛ روی پیام دیگران آن را با صدا می‌خواند.\n" +
                     "• تالار عمومی است: هر کس در برد، پیام‌ها و نام مستعار را می‌بیند. هویت فرستنده تأیید نمی‌شود و نام مستعار قابل جعل است؛ اطلاعات شخصی ننویسید.\n" +
@@ -1437,7 +1555,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• “📚 Dictionary word”: send a word card with your message; others tap it to open the word in their own dictionary.\n" +
                     "• Messages use the app font; use the option at the top to use the phone's font instead.\n" +
                     "• When a new phone connects, it receives the last 24 hours of messages and reactions.\n" +
-                    "• 📎 next to the translate icon: gallery, file (app folder, gallery, internal storage), location, article, contact, music, checklist, poll and voice. Files travel over Wi-Fi Direct/Bluetooth, up to ${num(30)} MB; files over ${num(8)} MB arrive only when you tap “Download” (a phone that has the file must be in range).\n" +
+                    "• 📎 next to the translate icon: gallery, file (app folder, gallery, internal storage), location, article, contact, music, checklist, poll and voice; recent photos and videos plus the camera (photo or video) are at the top. Files travel over Wi-Fi Direct/Bluetooth, up to ${num(30)} MB; files over ${num(8)} MB arrive only when you tap “Download” (a phone that has the file must be in range).\n" +
+                    "• 🎙 Microphone: records your voice and lets you send only the speech as text, only the voice, or both (the text is made after you stop, with the speech-to-text engine, and can be edited). Long-press the microphone to dictate into the message box.\n" +
+                    "• 🎬 Video: in 📎 camera (first tile) › “Shaped video” records up to 60 s with the app camera; pick the shape before sending (circle, square, rounded square, triangle, diamond, pentagon, hexagon, octagon, star, heart) and the receiver sees it in that shape. Tapping any video opens it in Live Movie, and “🎬 Video studio” (or long-pressing the message) gives you subtitles, dubbing, auto subtitles and the satellite channels.\n" +
                     "• Voice and music messages have two icons: microphone = speech to text (the dictionary's engine), translate = the dictionary's translation engine. Text and translation stay on your phone and showing them is optional (Settings).\n" +
                     "• 🔊 on your own text message converts it to a voice message and edits it for everyone; on others' messages it reads them aloud.\n" +
                     "• The hall is public: anyone in range sees messages and nicknames. Senders aren't verified and nicknames can be faked; don't share personal information.\n" +

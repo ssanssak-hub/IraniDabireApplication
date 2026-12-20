@@ -55,6 +55,10 @@ object VoiceInputButtons {
             SpeechQuick.listen(ctx, stt) { insertAtCursor(box, it) }
         }
 
+    /** آیکون میکروفون با کارِ دلخواه (مثلاً پنل ضبط وویس تالار آفلاین). */
+    fun micButton(ctx: Context, sizeDp: Int = 40, onClick: () -> Unit): ImageView =
+        icon(ctx, R.drawable.ic_btn_mic, AppLang.t("ضبط صدا (متن، وویس یا هر دو)", "Record voice (text, voice or both)"), sizeDp, onClick)
+
     /** آیکون موتور گفتار؛ متن انتخاب‌شدهٔ [box] (وگرنه همهٔ متن) خوانده می‌شود. */
     fun speakButton(ctx: Context, box: EditText, sizeDp: Int = 40): ImageView =
         icon(ctx, R.drawable.ic_btn_speak, AppLang.t("موتور گفتار (خواندن متن)", "Speech engine (read the text)"), sizeDp) {

@@ -19,6 +19,14 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- شبکهٔ عکس‌ها و ویدیوهای اخیر در منوی 📎 تالار عمومی آفلاین (فقط وقتی کاربر «اجازه» را بزند درخواست می‌شود) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- فهرست و جستجوی مخاطبین در صفحهٔ «مخاطب» منوی 📎؛ فقط وقتی کاربر «اجازه» را بزند خوانده می‌شود -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+
     <!-- تالار عمومی آفلاین (Nearby Connections): مجوزها مطابق راهنمای رسمی گوگل -->
     <!-- بدون سقف نسخه: روی اندروید ۱۳ به بالا هم برای وضعیت وای‌فای (و وای‌فای دایرکت) لازم‌اند -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -538,6 +546,12 @@
                 <data android:scheme="dabire" android:host="talar" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".dictionary.OfflineTalarCameraActivity"
+            android:exported="false"
+            android:label="@string/label_offline_talar_activity"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".dictionary.OfflineTalarActivity"

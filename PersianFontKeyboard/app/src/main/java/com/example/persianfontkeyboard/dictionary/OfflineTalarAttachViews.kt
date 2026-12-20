@@ -273,8 +273,60 @@ class OfflineTalarAttachViews(
 
     // ------------------------------------------------------------------ عکس و فیلم
 
+    /** فیلمِ شکل‌دار (دایره، ستاره، …): مربع کوچک که بندانگشتی در شکل بریده می‌شود؛ با لمس در پخش‌کنندهٔ شکل‌دار باز می‌شود. */
+    private fun bindShapedVideo(bubble: LinearLayout, a: OfflineAttach, maxW: Int, menu: () -> Unit, file: File?, shape: Int) {
+        val side = minOf(maxW, dp(230))
+        val frame = OfflineTalarShapes.ClipFrame(act).apply {
+            this.shape = shape
+            outlineColor = color(com.example.persianfontkeyboard.R.attr.appAccent)
+        }
+        val iv = ImageView(act).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.argb(60, 128, 128, 128))
+        }
+        OfflineTalarMedia.thumbOf(a)?.let { iv.setImageBitmap(it) }
+        frame.addView(iv, FrameLayout.LayoutParams(side, side))
+        if (file != null) {
+            frame.addView(text("▶", 30f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                background = bg(Color.argb(120, 0, 0, 0), 0, 30)
+            }, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+            if (a.dur > 0) {
+                frame.addView(text(OfflineTalarMedia.durText(a.dur), 11f, Color.WHITE).apply {
+                    background = bg(Color.argb(140, 0, 0, 0), 0, 8)
+                    setPadding(dp(6), dp(1), dp(6), dp(1))
+                }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, 0, 0, dp(10)) })
+            }
+        } else {
+            frame.addView(text(downloadText(a), 12.5f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                background = bg(Color.argb(150, 0, 0, 0), 0, 16)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        frame.setOnClickListener {
+            if (file == null) startDownload(a) else OfflineTalarVideoHub.playShaped(act, file, a)
+        }
+        frame.setOnLongClickListener { menu(); true }
+        bubble.addView(frame, topGap(2))
+        if (file != null) {
+            bubble.addView(
+                chip("🎬 " + AppLang.t("استودیو فیلم (زیرنویس و دوبله)", "Video studio (subtitles and dubbing)"), color(com.example.persianfontkeyboard.R.attr.appAccent)) {
+                    OfflineTalarVideoHub.showHub(act, file, a)
+                }, topGap(4)
+            )
+        }
+    }
+
     private fun bindImage(bubble: LinearLayout, a: OfflineAttach, maxW: Int, menu: () -> Unit, video: Boolean) {
         val file = OfflineTalarFiles.get(act, a.fid)
+        if (video) {
+            val shape = OfflineTalarShapes.shapeOf(a.flags)
+            if (shape > 0) {
+                bindShapedVideo(bubble, a, maxW, menu, file, shape)
+                return
+            }
+        }
         val w = minOf(maxW, dp(250))
         val ratio = if (a.w > 0 && a.h > 0) (a.h.toFloat() / a.w).coerceIn(0.5f, 1.5f) else 0.75f
         val frame = FrameLayout(act)
@@ -315,11 +367,19 @@ class OfflineTalarAttachViews(
         frame.setOnClickListener {
             if (file == null) startDownload(a)
             else if (video) {
-                if (!OfflineTalarMedia.open(act, file, a)) toast(AppLang.t("برنامه‌ای برای پخش فیلم پیدا نشد.", "No app found to play the video."))
+                // پخش‌کنندهٔ پیشرفتهٔ «پخش زنده فیلم» (ترجمه و دوبلهٔ زنده، زیرنویس، …)
+                OfflineTalarVideoHub.openPlayer(act, file, a)
             } else showImage(file, a)
         }
         frame.setOnLongClickListener { menu(); true }
         bubble.addView(frame, topGap(2))
+        if (video && file != null) {
+            bubble.addView(
+                chip("🎬 " + AppLang.t("استودیو فیلم (زیرنویس و دوبله)", "Video studio (subtitles and dubbing)"), color(com.example.persianfontkeyboard.R.attr.appAccent)) {
+                    OfflineTalarVideoHub.showHub(act, file, a)
+                }, topGap(4)
+            )
+        }
     }
 
     private fun showImage(file: File, a: OfflineAttach) {

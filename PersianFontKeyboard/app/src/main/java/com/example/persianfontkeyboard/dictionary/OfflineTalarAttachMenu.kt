@@ -15,7 +15,6 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
@@ -42,6 +41,10 @@ import java.util.Locale
  * @param askMicPerm        درخواست مجوز میکروفون
  * @param composerText      متن فعلی کادر نوشتن (برای شرح زیر پیوست)
  * @param send              یک پیام با پیوست می‌فرستد
+ * @param askPerms          درخواست مجوزها برای صفحه‌های گالری، موسیقی، مخاطب و مکان داخل 📎
+ * @param takeMedia         باز کردن دوربین؛ پارامتر اول true = فیلم، false = عکس؛ نتیجه Uri یا null
+ * @param recordShaped      دوربین برنامه با انتخاب شکل؛ نتیجه فایل فیلم و شمارهٔ شکل یا null
+ * @param openVoice         پنل میکروفون (ضبط، متن یا وویس یا هر دو)؛ اگر null باشد پنجرهٔ ساده‌ی قدیمی باز می‌شود
  */
 class OfflineTalarAttachMenu(
     private val act: AppCompatActivity,
@@ -50,7 +53,11 @@ class OfflineTalarAttachMenu(
     private val askLocationPerm: ((Boolean) -> Unit) -> Unit,
     private val askMicPerm: ((Boolean) -> Unit) -> Unit,
     private val composerText: () -> String,
-    private val send: (OfflineAttach, String) -> OfflineTalarEngine.SendResult
+    private val send: (OfflineAttach, String) -> OfflineTalarEngine.SendResult,
+    private val askPerms: (Array<String>, () -> Unit) -> Unit = { _, cb -> cb() },
+    private val takeMedia: (Boolean, (Uri?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    private val openVoice: (() -> Unit)? = null,
+    private val recordShaped: ((File?, Int) -> Unit) -> Unit = { cb -> cb(null, 0) }
 ) {
     private val main = Handler(Looper.getMainLooper())
 
@@ -128,53 +135,45 @@ class OfflineTalarAttachMenu(
 
     // ------------------------------------------------------------------ منوی اصلی 📎
 
-    private class Item(val emoji: String, val fa: String, val en: String, val action: () -> Unit)
-
     fun show() {
         if (!requireJoined()) return
-        val items = listOf(
-            Item("🖼", "گالری", "Gallery") { pickGallery() },
-            Item("📁", "فایل", "File") { showFileChooser() },
-            Item("📍", "مکان", "Location") { shareLocation() },
-            Item("📰", "مقاله", "Article") { composeArticle() },
-            Item("👤", "مخاطب", "Contact") { shareContact() },
-            Item("🎵", "موسیقی", "Music") { pickMusic() },
-            Item("✅", "چک‌لیست", "Checklist") { composeChecklist() },
-            Item("📊", "نظرسنجی", "Poll") { composePoll() },
-            Item("🎙", "وویس", "Voice") { recordVoice() }
+        // ترتیب مثل تلگرام؛ نوار پایین به کنار می‌لغزد (نظرسنجی، چک‌لیست و وویس آن‌طرف‌ترند)
+        val tabs = listOf(
+            OfflineTalarAttachSheet.Tab("🖼", "گالری", "Gallery", page = OfflineTalarAttachSheet.PAGE_GALLERY),
+            OfflineTalarAttachSheet.Tab("📁", "فایل", "File", page = OfflineTalarAttachSheet.PAGE_FILE),
+            OfflineTalarAttachSheet.Tab("📍", "مکان", "Location", page = OfflineTalarAttachSheet.PAGE_LOCATION),
+            OfflineTalarAttachSheet.Tab("📰", "مقاله", "Article", action = { composeArticle() }),
+            OfflineTalarAttachSheet.Tab("👤", "مخاطب", "Contact", page = OfflineTalarAttachSheet.PAGE_CONTACT),
+            OfflineTalarAttachSheet.Tab("🎵", "موسیقی", "Music", page = OfflineTalarAttachSheet.PAGE_MUSIC),
+            OfflineTalarAttachSheet.Tab("✅", "چک‌لیست", "Checklist", action = { composeChecklist() }),
+            OfflineTalarAttachSheet.Tab("📊", "نظرسنجی", "Poll", action = { composePoll() }),
+            OfflineTalarAttachSheet.Tab("🎙", "وویس", "Voice", action = { recordVoice() })
         )
-        var dialog: AlertDialog? = null
-        val grid = GridLayout(act).apply {
-            columnCount = 3
-            setPadding(dp(8), dp(8), dp(8), dp(4))
-        }
-        for (item in items) {
-            val cell = LinearLayout(act).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(10), dp(4), dp(10))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.argb(30, 128, 128, 128))
-                    cornerRadius = dp(14).toFloat()
-                }
-                addView(label(item.emoji, 30f).apply { gravity = Gravity.CENTER })
-                addView(label(AppLang.t(item.fa, item.en), 12f, bold = true, color = accent()).apply { gravity = Gravity.CENTER })
-                setOnClickListener {
-                    dialog?.dismiss()
-                    this@OfflineTalarAttachMenu.main.post { item.action() }
-                }
+        val host = object : OfflineTalarAttachSheet.Host {
+            override fun pickGallery() = this@OfflineTalarAttachMenu.pickGallery()
+            override fun pickInternal() = this@OfflineTalarAttachMenu.pickInternal()
+            override fun sendFiles(uris: List<Uri>) = afterPick(uris, if (uris.isNotEmpty() && uris.all { isVideoUri(it) }) null else AttachKind.FILE)
+            override fun findLocation(cb: (android.location.Location?) -> Unit) {
+                OfflineTalarMedia.currentLocation(act) { loc -> cb(loc) }
             }
-            val lp = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
-                width = 0
-                setMargins(dp(5), dp(5), dp(5), dp(5))
+            override fun sendLocation(lat: Double, lon: Double) {
+                val att = OfflineTalarProtocol.cleanAttach(OfflineAttach(AttachKind.LOCATION, lat = lat, lon = lon))
+                if (att == null) toast(AppLang.t("مختصات درست نیست.", "The coordinates aren't valid.")) else sendNow(att)
             }
-            grid.addView(cell, lp)
+            override fun editLocation(lat: Double?, lon: Double?) = locationDialog(lat, lon)
+            override fun sendContact(name: String, phone: String) = contactDialog(name, phone)
+            override fun pickSystemContact() = pickContact { n, p -> contactDialog(n, p) }
         }
-        dialog = AlertDialog.Builder(act)
-            .setTitle("📎 " + AppLang.t("ارسال به تالار", "Send to the hall"))
-            .setView(grid)
-            .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .showStyled()
+        OfflineTalarAttachSheet(
+            act = act,
+            tabs = tabs,
+            askPerms = askPerms,
+            takeMedia = takeMedia,
+            onPicked = { uris -> afterPick(uris, null) },
+            onPickedMusic = { uris -> afterPick(uris, AttachKind.AUDIO) },
+            openShapedCamera = { recordShaped { f, shape -> if (f != null) sendShapedVideo(f, shape) } },
+            host = host
+        ).show()
     }
 
     // ------------------------------------------------------------------ گالری، موسیقی، فایل
@@ -265,6 +264,43 @@ class OfflineTalarAttachMenu(
             .showStyled()
     }
 
+    private fun isVideoUri(u: Uri): Boolean {
+        val mime = try { act.contentResolver.getType(u).orEmpty().lowercase() } catch (_: Throwable) { "" }
+        if (mime.startsWith("video/")) return true
+        val n = (u.lastPathSegment ?: "").substringAfterLast('.', "").lowercase()
+        return n in setOf("mp4", "mkv", "3gp", "webm", "mov")
+    }
+
+    /** فیلمِ دوربینِ برنامه را (مربع‌شده) با شکل برگزیده می‌فرستد؛ شکل در فیلد flags پیام می‌ماند. */
+    @Suppress("DEPRECATION")
+    fun sendShapedVideo(file: File, shape: Int) {
+        if (!requireJoined()) return
+        val wait = ProgressDialog(act).apply {
+            setMessage(AppLang.t("در حال آماده‌سازی فیلم…", "Preparing the video…"))
+            setCancelable(false)
+            show()
+        }
+        OfflineTalarMedia.io.execute {
+            var att: OfflineAttach? = null
+            var err: String? = null
+            try {
+                val p = OfflineTalarMedia.prepare(act, Uri.fromFile(file), AttachKind.VIDEO, false)
+                att = OfflineTalarProtocol.cleanAttach(p.att.copy(mime = "video/mp4", flags = OfflineTalarShapes.withShape(0, shape))) ?: p.att
+            } catch (e: OfflineTalarMedia.PrepareError) {
+                err = e.message
+            } catch (t: Throwable) {
+                err = t.message ?: t.javaClass.simpleName
+            }
+            try { file.delete() } catch (_: Throwable) { }
+            act.runOnUiThread {
+                try { wait.dismiss() } catch (_: Exception) { }
+                val a = att
+                if (a == null) toast(err ?: AppLang.t("فیلم آماده نشد.", "The video couldn't be prepared."))
+                else sendQueue(listOf(a), "")
+            }
+        }
+    }
+
     /** پس از برگزیدن فایل‌ها: شرح (اختیاری) و کیفیت، بعد آماده‌سازی و ارسال. */
     private fun afterPick(uris: List<Uri>, forcedKind: String?) {
         if (uris.isEmpty() || !requireJoined()) return
@@ -280,6 +316,13 @@ class OfflineTalarAttachMenu(
             textSize = 12.5f
         }
         if (forcedKind == null) col.addView(original, gap(6))
+        val firstVideo = picked.firstOrNull { isVideoUri(it) }
+        if (firstVideo != null) {
+            col.addView(label("🎬 " + AppLang.t("قبل از ارسال: زیرنویس، دوبله و پخش زنده در استودیو فیلم…", "Before sending: subtitles, dubbing and live play in the video studio…"), 12.5f, bold = true, color = accent()).apply {
+                setPadding(0, dp(8), 0, dp(4))
+                setOnClickListener { OfflineTalarVideoHub.showHubForUri(act, firstVideo) }
+            }, gap(8))
+        }
         if (uris.size > picked.size) col.addView(label(AppLang.t("فقط ۱۰ مورد اول فرستاده می‌شود.", "Only the first 10 are sent."), 11f, color = sec()), gap(4))
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("ارسال", "Send"))
@@ -508,6 +551,11 @@ class OfflineTalarAttachMenu(
     // ------------------------------------------------------------------ وویس
 
     private fun recordVoice() {
+        val ov = openVoice
+        if (ov != null) {
+            ov()
+            return
+        }
         askMicPerm { ok ->
             if (!ok) {
                 toast(AppLang.t("برای ضبط وویس مجوز میکروفون لازم است.", "The microphone permission is needed to record."))

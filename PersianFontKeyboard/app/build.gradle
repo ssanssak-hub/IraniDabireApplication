@@ -321,6 +321,8 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.7.0'
     implementation 'androidx.camera:camera-lifecycle:1.7.0'
     implementation 'androidx.camera:camera-view:1.7.0'
+    // ضبط فیلم در «تالار عمومی آفلاین» (دوربین برنامه با انتخاب شکل)
+    implementation 'androidx.camera:camera-video:1.7.0'
     // کلاس ListenableFuture (برای ProcessCameraProvider.getInstance) در classpath کامپایل نیست.
     // نسخهٔ listenablefuture:1.0 کافی نبود چون وابستگی‌های دیگر نسخهٔ خالی 9999.0-empty-to-avoid-conflict-with-guava
     // را می‌آورند و Gradle آن را ترجیح می‌دهد؛ پس خودِ Guava (نسخهٔ اندروید) لازم است.

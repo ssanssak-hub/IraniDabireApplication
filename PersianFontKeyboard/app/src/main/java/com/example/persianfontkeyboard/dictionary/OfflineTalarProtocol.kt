@@ -71,7 +71,7 @@ object AttachKind {
  * @param name  نام فایل | عنوان مقاله/چک‌لیست | پرسش نظرسنجی | نام مخاطب | نام مکان
  * @param body  متن مقاله | شمارهٔ مخاطب | توضیح مکان
  * @param items گزینه‌های نظرسنجی یا موردهای چک‌لیست
- * @param flags نظرسنجی: بیت ۰ = چندگزینه‌ای، بیت ۱ = ناشناس
+ * @param flags نظرسنجی: بیت ۰ = چندگزینه‌ای، بیت ۱ = ناشناس؛ فیلم: بیت‌های ۸ تا ۱۲ = شمارهٔ شکل نمایش ([OfflineTalarShapes])
  * @param thumb پیش‌نمایش بسیار کوچک (base64 از JPEG) برای عکس و فیلم
  */
 data class OfflineAttach(
@@ -300,7 +300,9 @@ object OfflineTalarProtocol {
                     a.kind, fid = a.fid, name = cleanFileName(a.name), mime = cleanMime(a.mime), size = a.size, dur = dur,
                     w = a.w.coerceIn(0, 20000), h = a.h.coerceIn(0, 20000), thumb = cleanThumb(a.thumb),
                     // برای موسیقی: نام هنرمند و عنوان در body
-                    body = if (a.kind == AttachKind.AUDIO) cleanLine(a.body, MAX_TITLE) else ""
+                    body = if (a.kind == AttachKind.AUDIO) cleanLine(a.body, MAX_TITLE) else "",
+                    // برای فیلم: شکل نمایش (دایره، ستاره، …) در بیت‌های ۸ تا ۱۲
+                    flags = if (a.kind == AttachKind.VIDEO) OfflineTalarShapes.withShape(0, OfflineTalarShapes.shapeOf(a.flags)) else 0
                 )
             }
         }
