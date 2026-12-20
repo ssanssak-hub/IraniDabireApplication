@@ -935,10 +935,23 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         var t: Throwable? = e
         while (t != null) {
             if (t is HttpDataSource.InvalidResponseCodeException) {
-                for ((k, v) in t.headerFields) {
-                    if (k != null && k.equals("Date", true)) return SatErrorExplain.parseHttpDate(v.firstOrNull())
+                return try {
+                    // headerFields ممکن است در زمان اجرا null باشد (سرورهای +۱۸/CDN)؛ کلید و مقدارها هم
+                    val hf: Map<String?, List<String?>?>? = t.headerFields as? Map<String?, List<String?>?>
+                    var r = 0L
+                    if (hf != null) {
+                        for (entry in hf.entries) {
+                            val k = entry.key ?: continue
+                            if (k.equals("Date", true)) {
+                                r = SatErrorExplain.parseHttpDate(entry.value?.firstOrNull())
+                                break
+                            }
+                        }
+                    }
+                    r
+                } catch (_: Throwable) {
+                    0L
                 }
-                return 0L
             }
             t = t.cause
         }
@@ -947,6 +960,14 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     /** از AnalyticsListener: هر خطای HTTP مانیفست یا قطعه را (کد، نوع، ساعت سرور) برای توضیح ساده نگه می‌دارد. */
     private fun noteLoadError(dataType: Int, error: IOException) {
+        try {
+            noteLoadErrorImpl(dataType, error)
+        } catch (_: Throwable) {
+            // فقط برای توضیح خطاست؛ نباید برنامه را ببندد
+        }
+    }
+
+    private fun noteLoadErrorImpl(dataType: Int, error: IOException) {
         val code = httpCodeOf(error)
         if (code <= 0) return
         lastFailCode = code
@@ -965,8 +986,10 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         var t: Throwable? = e
         while (t != null) {
             if (t is HttpDataSource.InvalidResponseCodeException) {
-                val name = t.dataSpec.uri.lastPathSegment.orEmpty().take(40)
-                android.util.Log.e("SatPlayer", "HTTP ${t.responseCode} ${SatRedact.redact(t.dataSpec.uri.toString())}")
+                val spec: androidx.media3.datasource.DataSpec? = t.dataSpec
+                val uri: android.net.Uri? = spec?.uri
+                val name = uri?.lastPathSegment.orEmpty().take(40)
+                android.util.Log.e("SatPlayer", "HTTP ${t.responseCode} ${SatRedact.redact(uri?.toString().orEmpty())}")
                 return " (HTTP $code" + (if (name.isNotEmpty()) " \u00B7 $name" else "") + ")"
             }
             t = t.cause
