@@ -68,6 +68,7 @@ object SherpaModels {
 
     fun delete(ctx: Context, e: Entry) {
         dirOf(ctx, e.id).deleteRecursively()
+        SherpaCrashGuard.clear(ctx, e.id)
     }
 
     /** تشخیص‌گر زنده برای یک مدل نصب‌شده. */
@@ -83,14 +84,26 @@ object SherpaModels {
             )
         }
         val lang = e.lang.ifBlank { language }
+        // محافظ کرش: اگر دفعهٔ قبل بارگذاری همین مدل برنامه را کشته بود، دوباره امتحان نمی‌کنیم
+        SherpaCrashGuard.begin(ctx, e.id)?.let { throw IllegalStateException(it) }
         try {
             val m = cls.getMethod(
                 "create", String::class.java, String::class.java,
                 Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType
             )
-            return m.invoke(null, dirOf(ctx, e.id).absolutePath, lang.ifBlank { "auto" }, threads, lang == "fa", maxChars) as LiveRecognizer
+            val rec = m.invoke(null, dirOf(ctx, e.id).absolutePath, lang.ifBlank { "auto" }, threads, lang == "fa", maxChars) as LiveRecognizer
+            // پس از نخستین رمزگشایی بی‌مشکل (یا بستن عادی) نشانهٔ «در حال بارگذاری» پاک می‌شود
+            val done = { SherpaCrashGuard.end(ctx, e.id) }
+            (rec as? SherpaAsrBridge)?.onDecoded = done
+            (rec as? SherpaOnlineAsrBridge)?.onDecoded = done
+            return rec
         } catch (ex: java.lang.reflect.InvocationTargetException) {
+            // خطای جاوایی یعنی برنامه نمرده است؛ نشانه را پاک کن تا مدل بی‌جهت مسدود نشود
+            SherpaCrashGuard.end(ctx, e.id)
             throw IllegalStateException(ex.targetException?.message ?: ex.targetException?.javaClass?.simpleName ?: "sherpa", ex.targetException)
+        } catch (ex: Throwable) {
+            SherpaCrashGuard.end(ctx, e.id)
+            throw ex
         }
     }
 
@@ -204,6 +217,7 @@ object SherpaModels {
                 tmp.copyRecursively(dest, overwrite = true)
                 tmp.deleteRecursively()
             }
+            SherpaCrashGuard.clear(ctx, e.id)
             null
         } catch (ex: Exception) {
             if (e.archiveUrl != null) tmp.deleteRecursively()

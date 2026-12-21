@@ -850,6 +850,7 @@ class LiveTranslateController(
         val maxWait = if (edge.active) 40.0 else if (veryLong) (if (dubOn()) 300.0 else 90.0) else if (dubOn()) 90.0 else 45.0
         val e = engine
         val engineFailed = e != null && audioOn() && !cachedFull && e.lastError != null && !e.running
+        if (engineFailed) feeder?.stop()      // موتور مرده است؛ دیکود بی‌فایدهٔ فایل ادامه نیابد
         if (readiness(holdStartPos, holdTarget) >= 1.0 || waited >= maxWait || engineFailed) endHold(true)
     }
 

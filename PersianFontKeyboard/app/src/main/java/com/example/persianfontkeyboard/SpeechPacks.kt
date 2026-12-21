@@ -104,9 +104,20 @@ object SpeechPacks {
         return Engine(dir.name, m.optString("title", dir.name), kind, origin, file.absolutePath, langs, size, m.optString("note"))
     }
 
-    /** فایل silero_vad.onnx افزوده‌شده (برای tinyasr)، یا null. */
-    fun vadFile(c: Context): File? =
-        custom(c).firstOrNull { it.kind == Kind.VAD }?.let { File(it.path) }
+    /**
+     * فایل silero_vad.onnx افزوده‌شده (برای tinyasr)، یا null.
+     * فایل ONNX دیگری که پیش‌تر اشتباهاً «VAD» علامت خورده (مثلاً مدل sherpa دستی‌افزوده، چند ده مگابایت) نادیده
+     * گرفته می‌شود؛ وگرنه tinyasr آن را به‌جای VAD می‌گرفت و «بارگذاری مدل ناموفق بود» می‌داد.
+     */
+    fun vadFile(c: Context): File? {
+        val vads = custom(c).filter { it.kind == Kind.VAD }
+        val pick = vads.firstOrNull { val n = it.title.lowercase(); n.contains("silero") || n.contains("vad") }
+            ?: vads.firstOrNull { it.sizeBytes in 1..VAD_MAX_BYTES }
+        return pick?.let { File(it.path) }
+    }
+
+    /** Silero VAD حدود ۲ مگابایت است؛ بزرگ‌تر از این یعنی فایل دیگری است. */
+    private const val VAD_MAX_BYTES = 20_000_000L
 
     /** دلیل اینکه این موتور فعلاً قابل‌اجرا نیست (null = مشکلی نیست). */
     fun problem(c: Context, e: Engine): String? = when (e.kind) {
@@ -147,14 +158,18 @@ object SpeechPacks {
     fun ranked(c: Context, code: String, selection: Set<String>?, whisperAvailable: Boolean, sync: Boolean = true): List<Engine> {
         // sync=false: برای صدا زدن از نخ اصلی (مثل ترجمهٔ زنده) که نباید فایل‌های assets را کپی کند
         if (sync) syncBundledOnce(c)
-        var list = usable(c)
+        val everything = usable(c)
+        var list = everything
         if (selection != null) {
             val chosen = list.filter { it.id in selection }
             if (chosen.isNotEmpty()) list = chosen
         }
-        if (!whisperAvailable) list = list.filter { it.kind != Kind.WHISPER }
-        list = list.filter { it.kind != Kind.TINYASR || problem(c, it) == null }
-        list = list.filter { it.kind == Kind.WHISPER || code == "auto" || it.langs.isEmpty() || code in it.langs }
+        var runnable = runnableFor(c, list, code, whisperAvailable)
+        // اگر موتورهای تیک‌خورده هیچ‌کدام روی این دستگاه/زبان قابل اجرا نیستند (مثلاً فقط tinyasr تیک خورده ولی فایل
+        // VAD یا کتابخانهٔ بومی‌اش نیست)، پیش‌تر فهرست خالی می‌شد و برنامه می‌گفت «هیچ موتوری نصب نیست» با اینکه Vosk
+        // و Whisper نصب بودند. حالا به بقیهٔ موتورهای نصب‌شده برمی‌گردیم.
+        if (runnable.isEmpty() && list.size != everything.size) runnable = runnableFor(c, everything, code, whisperAvailable)
+        list = runnable
         // مدل‌های tinyasr (دوزبانه، دقیق‌تر برای زبان خودشان) پیش از Whisper، و Whisper پیش از Vosk
         return list.sortedWith(
             compareBy<Engine> { when (it.kind) { Kind.TINYASR -> 0; Kind.WHISPER -> 1; else -> 2 } }
@@ -163,6 +178,38 @@ object SpeechPacks {
                 .thenBy { val i = BUILTIN_ORDER.indexOf(it.id); if (i < 0) 99 else i }
                 .thenBy { it.title.lowercase() }
         )
+    }
+
+    /** از میان [list] فقط موتورهایی که روی این دستگاه و برای این زبان واقعاً قابل اجرا هستند. */
+    private fun runnableFor(c: Context, list: List<Engine>, code: String, whisperAvailable: Boolean): List<Engine> {
+        var out = list
+        if (!whisperAvailable) out = out.filter { it.kind != Kind.WHISPER }
+        out = out.filter { it.kind != Kind.TINYASR || problem(c, it) == null }
+        return out.filter { it.kind == Kind.WHISPER || code == "auto" || it.langs.isEmpty() || code in it.langs }
+    }
+
+    /**
+     * دلیل کنار گذاشتن هر موتور نصب‌شده (برای نمایش به کاربر وقتی فهرست خالی است)؛ خالی = چیزی برای گفتن نیست.
+     * روی نخ پس‌زمینه صدا بزنید.
+     */
+    fun whyUnavailable(c: Context, code: String, whisperAvailable: Boolean): String {
+        val lines = ArrayList<String>()
+        for (e in usable(c)) {
+            val reason = when {
+                e.kind == Kind.WHISPER && !whisperAvailable -> AppLang.t(
+                    "Whisper روی این دستگاه پشتیبانی نمی‌شود (فقط ARM ۶۴بیتی)",
+                    "Whisper isn't supported on this device (64-bit ARM only)"
+                )
+                e.kind == Kind.TINYASR -> problem(c, e)
+                e.kind != Kind.WHISPER && code != "auto" && e.langs.isNotEmpty() && code !in e.langs -> AppLang.t(
+                    "زبان «$code» را ندارد (زبان‌های مدل: ${e.langs.joinToString("، ")})",
+                    "doesn't cover “$code” (model languages: ${e.langs.joinToString(", ")})"
+                )
+                else -> null
+            }
+            if (reason != null) lines.add("• ${e.title}: $reason")
+        }
+        return lines.joinToString("\n")
     }
 
     // ---------------------------------------------------------------------------------
@@ -218,7 +265,20 @@ object SpeechPacks {
             var placed = place(c, tmp, src, 0)
             if (placed.kind == Kind.UNKNOWN && title.lowercase().endsWith(".tzf")) placed = Placed(Kind.TINYASR, tinyNote())
             if (placed.kind == Kind.UNKNOWN && title.lowercase().endsWith(".onnx")) {
-                placed = Placed(Kind.VAD, AppLang.t("فایل کمکی تشخیص سکوت (VAD) برای tinyasr", "helper voice-activity (VAD) file for tinyasr"))
+                // فقط فایلی که نامش Silero/VAD است «فایل کمکی» حساب می‌شود. پیش‌تر هر .onnx (مثلاً مدل Shenava که کاربر دستی
+                // اضافه می‌کرد) VAD علامت می‌خورد و tinyasr آن را به‌جای silero_vad.onnx برمی‌داشت و از کار می‌افتاد.
+                val low = title.lowercase()
+                placed = if (low.contains("silero") || low.contains("vad")) {
+                    Placed(Kind.VAD, AppLang.t("فایل کمکی تشخیص سکوت (VAD) برای tinyasr", "helper voice-activity (VAD) file for tinyasr"))
+                } else {
+                    Placed(
+                        Kind.UNKNOWN,
+                        AppLang.t(
+                            "فایل ONNX است (مدل sherpa؟). مدل‌های sherpa را از «مدل‌های گفتاری بیشتر» نصب کنید؛ این فایل تنها برای tinyasr کاربرد ندارد",
+                            "an ONNX file (a sherpa model?). Install sherpa models via “More speech models”; this single file isn't usable for tinyasr"
+                        )
+                    )
+                }
             }
             val langs = langsFromName(title)
             writeMeta(tmp, title, placed.kind, origin, langs, placed.note, sourceUrl, stamp)

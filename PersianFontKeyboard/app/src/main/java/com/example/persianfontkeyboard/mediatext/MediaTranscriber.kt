@@ -9,6 +9,7 @@ import com.example.persianfontkeyboard.SubtitleSegmenter
 import com.example.persianfontkeyboard.TinyAsrNative
 import com.example.persianfontkeyboard.VoskEngine
 import com.example.persianfontkeyboard.WhisperEngine
+import com.example.persianfontkeyboard.WhisperNative
 import com.example.persianfontkeyboard.dictionary.SttRecognizers
 import org.json.JSONArray
 import java.io.File
@@ -37,6 +38,23 @@ object MediaTranscriber {
         emptyList()
     }
 
+    /**
+     * مثل [noEngineMessage] ولی اگر موتوری نصب است و فقط قابل‌اجرا نیست (مثلاً tinyasr بدون فایل VAD)، دلیلش را هم
+     * می‌نویسد. پیام قبلی در این حالت «هیچ موتوری نصب نیست» می‌گفت که گمراه‌کننده بود. روی نخ پس‌زمینه صدا بزنید.
+     */
+    fun noEngineMessage(ctx: Context, code: String): String {
+        val why = try {
+            SpeechPacks.whyUnavailable(ctx, code, WhisperNative.available)
+        } catch (_: Throwable) {
+            ""
+        }
+        if (why.isBlank()) return noEngineMessage()
+        return AppLang.t(
+            "موتورهای نصب‌شده روی این دستگاه یا برای این زبان قابل اجرا نیستند:",
+            "The installed engines can't run on this device or for this language:"
+        ) + "\n" + why
+    }
+
     fun noEngineMessage(): String = AppLang.t(
         "هیچ موتور تشخیص گفتاری نصب نیست. از «فرهنگ واژگان ← موتور تبدیل صدا به متن» یک مدل (Whisper، Vosk یا tinyasr) دانلود یا اضافه کنید.",
         "No speech-recognition engine is installed. In “Dictionary → Speech-to-text engine” download or add a model (Whisper, Vosk or tinyasr)."
@@ -52,7 +70,7 @@ object MediaTranscriber {
         cancelled: () -> Boolean
     ): Result {
         val list = engines(ctx, code).take(3)
-        if (list.isEmpty()) throw Failure(noEngineMessage())
+        if (list.isEmpty()) throw Failure(noEngineMessage(ctx, code))
         // «saf:…» یعنی فایلی که از انتخابگر فایل آمده و FFmpeg مستقیم از روی آن می‌خواند (بدون کپی در حافظه)
         if (!media.startsWith("saf:") && !File(media).isFile) throw Failure(AppLang.t("فایل رسانه پیدا نشد؛ دوباره آن را انتخاب کنید.", "The media file wasn't found; choose it again."))
 
@@ -70,7 +88,7 @@ object MediaTranscriber {
             if (cancelled()) throw Cancelled()
             onProgress(EXTRACT_SHARE, AppLang.t("صدا آماده شد؛ تشخیص گفتار…", "The audio is ready; recognizing speech…"))
 
-            var lastError: String? = null
+            val errors = ArrayList<String>()
             for ((i, e) in list.withIndex()) {
                 if (cancelled()) throw Cancelled()
                 val tag = e.title
@@ -80,13 +98,13 @@ object MediaTranscriber {
                     if (cancelled()) throw Cancelled()
                     val clean = polish(lines)
                     if (clean.isNotEmpty()) return Result(clean, tag)
-                    lastError = AppLang.t("«$tag» گفتاری نشناخت", "“$tag” didn't recognize any speech")
+                    errors.add(AppLang.t("«$tag» گفتاری نشناخت", "“$tag” didn't recognize any speech"))
                 } catch (c: Cancelled) {
                     throw c
                 } catch (oom: OutOfMemoryError) {
-                    lastError = AppLang.t("حافظهٔ دستگاه برای «$tag» کافی نبود", "Not enough memory for “$tag”")
+                    errors.add(AppLang.t("حافظهٔ دستگاه برای «$tag» کافی نبود", "Not enough memory for “$tag”"))
                 } catch (t: Throwable) {
-                    lastError = t.message ?: t.javaClass.simpleName
+                    errors.add("$tag: " + (t.message ?: t.javaClass.simpleName))
                 }
                 if (i < list.size - 1) onProgress(EXTRACT_SHARE, AppLang.t("موتور بعدی امتحان می‌شود…", "Trying the next engine…"))
             }
@@ -94,7 +112,7 @@ object MediaTranscriber {
                 AppLang.t(
                     "گفتاری شناخته نشد. زبان گفتار یا موتور دیگری را امتحان کنید.",
                     "No speech was recognized. Try another speech language or engine."
-                ) + (lastError?.let { "\n($it)" } ?: "")
+                ) + (if (errors.isEmpty()) "" else "\n" + errors.joinToString("\n") { "• $it" })
             )
         } finally {
             pcm.delete()
@@ -188,7 +206,14 @@ object MediaTranscriber {
         progress: (Int, String) -> Unit,
         cancelled: () -> Boolean
     ): List<SubtitleLine> {
-        if (!TinyAsrNative.available) return emptyList()
+        if (!TinyAsrNative.available) {
+            throw Failure(
+                AppLang.t(
+                    "موتور بومی tinyasr در این نسخه ساخته نشده یا دستگاه ARM64 نیست",
+                    "The native tinyasr engine isn't built into this version or the device isn't ARM64"
+                )
+            )
+        }
         val vad = SpeechPacks.vadFile(ctx) ?: throw Failure(AppLang.t("فایل silero_vad.onnx هم لازم است.", "The silero_vad.onnx file is needed too."))
         progress(0, AppLang.t("بارگذاری $title…", "Loading $title…"))
         val native = TinyAsrNative()

@@ -522,10 +522,11 @@ class MediaToTextActivity : BaseDictActivity() {
         engineInfo.text = AppLang.t("در حال بررسی موتور…", "Checking the engine…")
         Thread {
             val e = MediaTranscriber.engines(this, code)
+            val why = if (e.isEmpty()) MediaTranscriber.noEngineMessage(this, code) else ""
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 engineInfo.text = if (e.isEmpty()) {
-                    "⚠ " + MediaTranscriber.noEngineMessage()
+                    "⚠ " + why
                 } else {
                     AppLang.t("موتور: ", "Engine: ") + e.first().title + if (e.size > 1) AppLang.t(" (+${e.size - 1} پشتیبان)", " (+${e.size - 1} fallback)") else ""
                 }
@@ -579,6 +580,7 @@ class MediaToTextActivity : BaseDictActivity() {
         progress.progress = 0
         Thread {
             val e = MediaTranscriber.engines(this, code)
+            val why = if (e.isEmpty()) MediaTranscriber.noEngineMessage(this, code) else ""
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 if (e.isEmpty()) {
@@ -586,8 +588,8 @@ class MediaToTextActivity : BaseDictActivity() {
                     progress.visibility = View.GONE
                     status.text = ""
                     AlertDialog.Builder(this)
-                        .setTitle(AppLang.t("موتور تشخیص گفتار نصب نیست", "No speech engine installed"))
-                        .setMessage(MediaTranscriber.noEngineMessage())
+                        .setTitle(AppLang.t("موتور تشخیص گفتار آماده نیست", "No speech engine ready"))
+                        .setMessage(why)
                         .setPositiveButton(AppLang.t("باز کردن موتور", "Open the engine")) { _, _ -> startActivity(Intent(this, SttEngineActivity::class.java)) }
                         .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                         .showStyled()

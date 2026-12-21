@@ -123,8 +123,15 @@ class SherpaAsrBridge private constructor(
                         "cachedDecoder" to SherpaFiles.pick(root, "cached_decode")
                     )
                 join.isNotEmpty() -> {
+                    // نوع از «متادیتای فایل» خوانده می‌شود، نه از نام پوشه: اگر نوع را اشتباه به sherpa بدهیم، sherpa خطا نمی‌دهد
+                    // و کل برنامه را می‌بندد (_Exit). فقط اگر متادیتا خوانده نشد به حدس نام برمی‌گردیم.
+                    val tType = SherpaPreflight.transducerType(enc, dec)
                     put("transducer", "OfflineTransducerModelConfig", "encoder" to enc, "decoder" to dec, "joiner" to join)
-                    if (hint.contains("nemo") || hint.contains("parakeet") || hint.contains("tdt")) {
+                    if (tType != null) {
+                        Sh.set(mc, "modelType", tType)
+                    } else if (SherpaPreflight.meta(enc) == null &&
+                        (hint.contains("nemo") || hint.contains("parakeet") || hint.contains("tdt"))
+                    ) {
                         Sh.set(mc, "modelType", "nemo_transducer")
                     }
                 }
@@ -138,16 +145,34 @@ class SherpaAsrBridge private constructor(
                     put("cohereTranscribe", "OfflineCohereTranscribeModelConfig", "encoder" to enc, "decoder" to dec, "language" to lang)
                 fireRed && enc.isNotEmpty() && dec.isNotEmpty() ->
                     put("fireRedAsr", "OfflineFireRedAsrModelConfig", "encoder" to enc, "decoder" to dec)
-                enc.isNotEmpty() && dec.isNotEmpty() ->
+                enc.isNotEmpty() && dec.isNotEmpty() -> {
+                    SherpaPreflight.requireWhisper(enc)
                     put("whisper", "OfflineWhisperModelConfig", "encoder" to enc, "decoder" to dec, "language" to lang)
+                }
                 else -> {
                     val m = SherpaFiles.pick(root, "model")
                     if (m.isEmpty()) {
                         throw IllegalStateException("نوع این مدل sherpa شناخته نشد (فایل مدل پیدا نشد). / Unknown sherpa model layout.")
                     }
+                    // نخست نوع از متادیتای خود فایل (مطمئن‌تر از نام پوشه)؛ اگر متادیتا نبود همان حدس نام مثل قبل
+                    val family = SherpaPreflight.singleFileFamily(m)
                     when {
+                        family == "nemo" -> put("nemo", "OfflineNemoEncDecCtcModelConfig", "model" to m)
+                        family == "zipformer_ctc" -> put("zipformerCtc", "OfflineZipformerCtcModelConfig", "model" to m)
+                        family == "wenet" -> put("wenetCtc", "OfflineWenetCtcModelConfig", "model" to m)
+                        family == "telespeech" -> {
+                            Sh.set(mc, "teleSpeech", m)
+                            Sh.set(mc, "modelType", "telespeech_ctc")
+                        }
+                        family == "paraformer" -> {
+                            SherpaPreflight.requireParaformer(m)
+                            put("paraformer", "OfflineParaformerModelConfig", "model" to m)
+                        }
                         hint.contains("sense") -> put("senseVoice", "OfflineSenseVoiceModelConfig", "model" to m, "language" to lang)
-                        hint.contains("paraformer") -> put("paraformer", "OfflineParaformerModelConfig", "model" to m)
+                        hint.contains("paraformer") -> {
+                            SherpaPreflight.requireParaformer(m)
+                            put("paraformer", "OfflineParaformerModelConfig", "model" to m)
+                        }
                         hint.contains("dolphin") -> put("dolphin", "OfflineDolphinModelConfig", "model" to m)
                         hint.contains("telespeech") -> {
                             Sh.set(mc, "teleSpeech", m)
@@ -158,16 +183,24 @@ class SherpaAsrBridge private constructor(
                         hint.contains("medasr") -> put("medasr", "OfflineMedAsrCtcModelConfig", "model" to m)
                         fireRed -> put("fireRedAsrCtc", "OfflineFireRedAsrCtcModelConfig", "model" to m)
                         hint.contains("zipformer") -> put("zipformerCtc", "OfflineZipformerCtcModelConfig", "model" to m)
-                        else -> put("nemo", "OfflineNemoEncDecCtcModelConfig", "model" to m)
+                        else -> {
+                            // آخرین حدس (NeMo CTC): اگر متادیتای فایل نشان می‌دهد NeMo CTC نیست، به‌جای بسته‌شدن برنامه خطا بده
+                            SherpaPreflight.requireNemoCtc(m)
+                            put("nemo", "OfflineNemoEncDecCtcModelConfig", "model" to m)
+                        }
                     }
                 }
             }
+
             val feat = Sh.make("FeatureConfig", "sampleRate" to 16000, "featureDim" to 80)
             return Sh.make("OfflineRecognizerConfig", "featConfig" to feat, "modelConfig" to mc)
         }
     }
 
     override var listener: LiveRecognizer.Listener? = null
+
+    /** پس از نخستین رمزگشایی بی‌مشکل (و هنگام بستن) صدا زده می‌شود؛ برای [SherpaCrashGuard]. */
+    @Volatile internal var onDecoded: (() -> Unit)? = null
 
     private val chunker = EnergyChunker()
     private val recognizer: Any = Sh.construct("OfflineRecognizer", buildConfig(modelDir, language, threads))
@@ -193,6 +226,7 @@ class SherpaAsrBridge private constructor(
         try {
             Sh.call(stream, "acceptWaveform", floats, 16000)
             Sh.call(recognizer, "decode", stream)
+            onDecoded?.invoke()
             val result = Sh.call(recognizer, "getResult", stream)!!
             val text = (Sh.get(result, "text") as String).trim()
             if (text.isEmpty()) return
@@ -206,6 +240,7 @@ class SherpaAsrBridge private constructor(
     }
 
     override fun close() {
+        onDecoded?.invoke()
         try {
             Sh.call(recognizer, "release")
         } catch (_: Throwable) {
@@ -228,6 +263,9 @@ class SherpaOnlineAsrBridge(
 
     override var listener: LiveRecognizer.Listener? = null
 
+    /** پس از نخستین رمزگشایی بی‌مشکل (و هنگام بستن) صدا زده می‌شود؛ برای [SherpaCrashGuard]. */
+    @Volatile internal var onDecoded: (() -> Unit)? = null
+
     private val recognizer: Any = Sh.construct("OnlineRecognizer", buildConfig(modelDir, threads))
     private var stream: Any = newStream()
     private var fed = 0L
@@ -240,7 +278,12 @@ class SherpaOnlineAsrBridge(
     private fun resultText(): String = (Sh.get(Sh.call(recognizer, "getResult", stream)!!, "text") as String).trim()
 
     private fun decodeReady() {
-        while (Sh.call(recognizer, "isReady", stream) as Boolean) Sh.call(recognizer, "decode", stream)
+        var any = false
+        while (Sh.call(recognizer, "isReady", stream) as Boolean) {
+            Sh.call(recognizer, "decode", stream)
+            any = true
+        }
+        if (any) onDecoded?.invoke()
     }
 
     private fun buildConfig(modelDir: String, threads: Int): Any {
@@ -251,8 +294,10 @@ class SherpaOnlineAsrBridge(
         val dec = SherpaFiles.pick(root, "decoder")
         val join = SherpaFiles.pick(root, "joiner")
         when {
-            join.isNotEmpty() ->
+            join.isNotEmpty() -> {
+                SherpaPreflight.onlineTransducer(enc, dec)
                 Sh.set(mc, "transducer", Sh.make("OnlineTransducerModelConfig", "encoder" to enc, "decoder" to dec, "joiner" to join))
+            }
             enc.isNotEmpty() && dec.isNotEmpty() ->
                 Sh.set(mc, "paraformer", Sh.make("OnlineParaformerModelConfig", "encoder" to enc, "decoder" to dec))
             else -> {
@@ -322,6 +367,7 @@ class SherpaOnlineAsrBridge(
     }
 
     override fun close() {
+        onDecoded?.invoke()
         try {
             Sh.call(stream, "release")
             Sh.call(recognizer, "release")

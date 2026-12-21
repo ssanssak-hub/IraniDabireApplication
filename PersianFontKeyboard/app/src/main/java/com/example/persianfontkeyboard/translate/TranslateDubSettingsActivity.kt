@@ -388,9 +388,10 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
         val code = LiveTranslateSettings.speechLang(c)
         Thread {
             val e = try { MediaTranscriber.engines(c, code) } catch (_: Throwable) { emptyList() }
+            val why = if (e.isEmpty()) MediaTranscriber.noEngineMessage(c, code) else ""
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                engineView?.text = if (e.isEmpty()) "⚠ " + MediaTranscriber.noEngineMessage()
+                engineView?.text = if (e.isEmpty()) "⚠ " + why
                 else AppLang.t("موتور تشخیص گفتار: ", "Speech engine: ") + e.first().title +
                     if (e.size > 1) AppLang.t(" (+${e.size - 1} پشتیبان)", " (+${e.size - 1} fallback)") else ""
             }

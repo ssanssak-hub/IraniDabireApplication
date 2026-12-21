@@ -119,6 +119,13 @@ class LiveCaptionEngine(
     private var worker: Thread? = null
     private var recognizer: LiveRecognizer? = null
 
+    /**
+     * شمارندهٔ نسل نخ کارگر. با stop() و start() پشت‌سرهم، `running` دوباره true می‌شد و نخ قدیمیِ هنوز زنده
+     * (مثلاً وسط رمزگشایی بومی که قطع‌شدنی نیست) به حلقه برمی‌گشت و هم‌زمان با نخ تازه از یک صف می‌خواند و
+     * یک مدل دوم را در حافظه نگه می‌داشت. حالا هر نخ فقط تا وقتی نسل خودش جاری است کار می‌کند.
+     */
+    @Volatile private var generation = 0
+
     /** دو جملهٔ اخیر برای زمینهٔ ترجمه؛ با پرش یا شروع مجدد پاک می‌شود چون زمینه از جای دیگر است. */
     private val recent = ArrayList<String>()
 
@@ -181,6 +188,7 @@ class LiveCaptionEngine(
             model != null && model.engine == SpeechModels.Engine.VOSK -> SpeechModels.langOf(model).ifBlank { "en" }
             else -> chosen ?: TranslateLangs.AUTO
         }
+        val myGen = ++generation
         running = true
         setStatus(AppLang.t("در حال بارگذاری مدل گفتار…", "Loading the speech model…"))
         if (ahead) {
@@ -190,7 +198,7 @@ class LiveCaptionEngine(
             epochBase[0] = positionMs() / 1000.0
             tap?.listener = this
         }
-        worker = Thread({ runWorker(config) }, "live-caption").also {
+        worker = Thread({ runWorker(config, myGen) }, "live-caption").also {
             it.isDaemon = true
             it.start()
         }
@@ -199,6 +207,7 @@ class LiveCaptionEngine(
 
     fun stop() {
         running = false
+        generation++
         try {
             recognizer?.abort()
         } catch (_: Throwable) {
@@ -272,22 +281,24 @@ class LiveCaptionEngine(
 
     // ─────────── نخ کارگر ───────────
 
-    private fun runWorker(config: Config) {
+    private fun runWorker(config: Config, myGen: Int) {
         var rec: LiveRecognizer? = null
         try {
             rec = createRecognizer(config)
+            if (generation != myGen) return          // در حین بارگذاری مدل، stop()/start() تازه‌ای آمده
             recognizer = rec
             rec.listener = this
             setStatus(AppLang.t("🎙 در حال گوش دادن به صدای فیلم…", "🎙 Listening to the movie's audio…"))
             var expected = -1L
             var dropping = false
-            while (running) {
+            while (running && generation == myGen) {
                 val polled: Item? = try {
                     queue.poll(250, TimeUnit.MILLISECONDS)
                 } catch (_: InterruptedException) {
                     null
                 }
                 val item = polled ?: continue
+                if (generation != myGen) break
                 when (item) {
                     is Item.Flush -> {
                         rec.restart()
@@ -326,16 +337,19 @@ class LiveCaptionEngine(
                     }
                 }
             }
-            rec.restart()
+            if (generation == myGen) rec.restart()      // نخ قدیمی خط‌های کهنه به مسیر تازه نریزد
         } catch (_: InterruptedException) {
             // توقف عادی
         } catch (t: Throwable) {
-            if (running) {
+            if (running && generation == myGen) {
                 lastError = when (t) {
                     is OutOfMemoryError -> AppLang.t("حافظهٔ دستگاه کافی نبود؛ مدل کوچک‌تری انتخاب کنید.", "The device memory wasn't enough; choose a smaller model.")
                     else -> t.message ?: t.javaClass.simpleName
                 }
                 setStatus(AppLang.t("⚠ تشخیص گفتار متوقف شد: ", "⚠ Speech recognition stopped: ") + lastError)
+                // صدای صف‌شده را رها کن تا خوراک‌دهندهٔ «جلوتر از پخش» پشت صف پر گیر نکند
+                queue.clear()
+                queuedSamples.set(0)
             }
         } finally {
             try {
@@ -343,7 +357,9 @@ class LiveCaptionEngine(
             } catch (_: Throwable) {
             }
             if (recognizer === rec) recognizer = null
-            if (running && lastError == null) running = false
+            // با خطا هم باید running=false شود: کنترلر فقط با «lastError != null && !running» می‌فهمد موتور مرده است.
+            // پیش‌تر در حالت خطا true می‌ماند و پخش فیلم تا پایان بافر اولیه (۴۵ تا ۳۰۰ ثانیه) متوقف می‌ماند.
+            if (generation == myGen) running = false
         }
     }
 
