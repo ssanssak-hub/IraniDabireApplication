@@ -147,6 +147,27 @@ object SatPresets {
             "nsfw_jaychou", "🔞 فهرست jaychou123 (فقط بزرگسالان)", "🔞 jaychou123 list (adults only)",
             "https://raw.githubusercontent.com/wliqi495-create/jaychou123/main/18%2B.m3u", null, false, addedIn = 4
         ),
+        // فهرست‌های ۱۸+ شخص ثالث دیگر (غیررسمی؛ برخی ممکن است قدیمی یا از کار افتاده باشند؛ همه فقط در حالت ۱۸+ با رمز برنامه دانلود می‌شوند)
+        SatPreset(
+            "nsfw_iptvmate_xxx", "🔞 فهرست IPTVMate — XXX (فقط بزرگسالان)", "🔞 IPTVMate list — XXX (adults only)",
+            "https://iptvmate.net/files/xxx.m3u", null, false, addedIn = 4
+        ),
+        SatPreset(
+            "nsfw_iptvmate_adult", "🔞 فهرست IPTVMate — Adult (فقط بزرگسالان)", "🔞 IPTVMate list — Adult (adults only)",
+            "https://iptvmate.net/files/adult.m3u", null, false, addedIn = 4
+        ),
+        SatPreset(
+            "nsfw_sacuar", "🔞 فهرست sacuar (فقط بزرگسالان)", "🔞 sacuar list (adults only)",
+            "https://raw.githubusercontent.com/sacuar/MyIPTV/main/Play1.m3u", null, false, addedIn = 4
+        ),
+        SatPreset(
+            "nsfw_adultm3u_1", "🔞 فهرست adultm3u (۱) (فقط بزرگسالان)", "🔞 adultm3u list (1) (adults only)",
+            "https://adultm3u.com/dl/x-adultm3u-com-07-03-2022.m3u", null, false, addedIn = 4
+        ),
+        SatPreset(
+            "nsfw_adultm3u_2", "🔞 فهرست adultm3u (۲) (فقط بزرگسالان)", "🔞 adultm3u list (2) (adults only)",
+            "https://adultm3u.com/dl/x-adultm3u-com-07-03-2022-2.m3u", null, false, addedIn = 4
+        ),
         // فهرست جداگانه با کانال‌های رایگان و رسمی (پروژهٔ Free-TV)
         SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false),
         // فهرست‌های Streamline (پروژهٔ متن‌باز streamline-iptv؛ شاخهٔ dist مرتب به‌روز می‌شود)
