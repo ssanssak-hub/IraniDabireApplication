@@ -947,8 +947,29 @@ object OfflineTalarEngine {
         if (!running) return SendResult.NOT_RUNNING
         val prev = OfflineTalarStore.statesFor(setOf(targetId)).firstOrNull { it.kind == "p" && it.slot == myId }?.ts ?: 0L
         val ts = maxOf(System.currentTimeMillis(), prev + 1)
-        val v = options.distinct().sorted().joinToString(",")
+        var picked = options
+        val msg = OfflineTalarStore.find(targetId)
+        val a = msg?.att
+        if (msg != null && a != null && a.kind == AttachKind.POLL) {
+            // قوانین نظرسنجی (بسته‌بودن، رأی قطعی، تک‌گزینه‌ای، سقف تعداد) اینجا هم اعمال می‌شود، نه فقط در نما
+            if (OfflinePollLogic.isClosed(a, OfflineTalarStore.pollClosedAt(msg), System.currentTimeMillis())) return SendResult.EMPTY
+            val hadVote = OfflineTalarStore.myVote(targetId).isNotEmpty()
+            if (!OfflinePollLogic.canChangeVote(a, hadVote)) return SendResult.EMPTY
+            picked = OfflinePollLogic.sanitizeChoice(a, options)
+            if (picked.isEmpty() && options.isNotEmpty()) return SendResult.EMPTY
+        }
+        val v = picked.distinct().sorted().joinToString(",")
         return publishState(OfflineState(targetId, "p", myId, v, ts, myId))
+    }
+
+    /** بستن (یا دوباره باز کردن) نظرسنجیِ خودم. فقط فرستندهٔ پیام می‌تواند. */
+    fun setPollClosed(targetId: String, closed: Boolean): SendResult {
+        if (!running) return SendResult.NOT_RUNNING
+        val m = OfflineTalarStore.find(targetId) ?: return SendResult.EMPTY
+        if (m.senderId != myId || m.att?.kind != AttachKind.POLL) return SendResult.EMPTY
+        val prev = OfflineTalarStore.statesFor(setOf(targetId)).firstOrNull { it.kind == "x" && it.slot == myId }?.ts ?: 0L
+        val ts = maxOf(System.currentTimeMillis(), prev + 1)
+        return publishState(OfflineState(targetId, "x", myId, if (closed) "1" else "0", ts, myId))
     }
 
     /** تیک‌زدن یا برداشتن تیک یک مورد چک‌لیست. */

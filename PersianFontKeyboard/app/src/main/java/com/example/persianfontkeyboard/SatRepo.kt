@@ -288,7 +288,12 @@ object SatRepo {
 
     private fun fetchPreset(app: Context, p: SatPreset, force: Boolean): Fetched {
         return try {
-            val (text, net) = cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { downloadFirst(listOf(p.url) + mirrorsOf(p), emptyMap()) }
+            val (text, net) = if (p.url.startsWith(SatPresets.ASSET_PREFIX)) {
+                // کانال‌های همراه برنامه: از assets خوانده می‌شود، بدون اینترنت و بدون ذخیرهٔ میانی
+                app.assets.open(p.url.removePrefix(SatPresets.ASSET_PREFIX)).bufferedReader(Charsets.UTF_8).use { it.readText() } to false
+            } else {
+                cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { downloadFirst(listOf(p.url) + mirrorsOf(p), emptyMap()) }
+            }
             val r = SatM3u.parse(text)
             Fetched(p.title(AppLang.isEnglish), r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
         } catch (e: Exception) {

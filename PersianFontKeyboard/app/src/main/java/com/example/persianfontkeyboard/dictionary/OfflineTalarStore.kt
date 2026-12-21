@@ -388,6 +388,14 @@ object OfflineTalarStore {
 
     fun myVote(targetId: String): List<Int> = states.myVote(targetId, deviceId())
 
+    /** رأی‌های خام یک نظرسنجی با زمان (بدون فرستنده‌های مسدود)، برای شمارش با [OfflinePollLogic]. */
+    fun pollVoteStates(targetId: String): List<OfflineState> =
+        states.voteStates(targetId).filter { !isBlocked(it.slot) }
+
+    /** زمانی که فرستندهٔ پیام نظرسنجی را بسته؛ null = باز است. */
+    fun pollClosedAt(m: OfflineMsg): Long? =
+        states.closeState(m.id, m.senderId)?.takeIf { it.value == "1" }?.ts
+
     fun checkState(targetId: String, index: Int): OfflineState? = states.check(targetId, index)
 
     // ------------------------------------------------------------------ متن و ترجمهٔ وویس/موسیقی (فقط روی همین گوشی)

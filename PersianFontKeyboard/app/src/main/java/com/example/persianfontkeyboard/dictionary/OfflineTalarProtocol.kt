@@ -71,7 +71,11 @@ object AttachKind {
  * @param name  نام فایل | عنوان مقاله/چک‌لیست | پرسش نظرسنجی | نام مخاطب | نام مکان
  * @param body  متن مقاله | شمارهٔ مخاطب | توضیح مکان
  * @param items گزینه‌های نظرسنجی یا موردهای چک‌لیست
- * @param flags نظرسنجی: بیت ۰ = چندگزینه‌ای، بیت ۱ = ناشناس؛ فیلم: بیت‌های ۸ تا ۱۲ = شمارهٔ شکل نمایش ([OfflineTalarShapes])
+ * @param flags نظرسنجی: بیت‌ها در [PollFlags]؛ فیلم: بیت‌های ۸ تا ۱۲ = شمارهٔ شکل نمایش ([OfflineTalarShapes])
+ *
+ * نظرسنجی (برای سازگاری با نسخه‌های قبلی، همان فیلدهای موجود را به کار می‌برد):
+ *  • w = بیت‌ماسک گزینه‌های درست (فقط حالت آزمون)  • h = بیشترین تعداد پاسخ در چندگزینه‌ای (۰ = بی‌حد)
+ *  • dur = مهلت (زمان پایان، میلی‌ثانیهٔ epoch؛ ۰ = بی‌مهلت)  • body = توضیح پاسخ درست (آزمون)
  * @param thumb پیش‌نمایش بسیار کوچک (base64 از JPEG) برای عکس و فیلم
  */
 data class OfflineAttach(
@@ -91,14 +95,39 @@ data class OfflineAttach(
     val flags: Int = 0
 ) {
     val hasFile: Boolean get() = AttachKind.hasFile(kind) && fid.isNotEmpty()
-    val multiChoice: Boolean get() = flags and 1 != 0
-    val anonymous: Boolean get() = flags and 2 != 0
+    val multiChoice: Boolean get() = flags and PollFlags.MULTI != 0
+    val anonymous: Boolean get() = flags and PollFlags.ANONYMOUS != 0
+
+    // ---- ویژگی‌های نظرسنجی (فقط برای kind == POLL معنی دارند) ----
+    val isQuiz: Boolean get() = kind == AttachKind.POLL && flags and PollFlags.QUIZ != 0
+    /** رأی پس از ثبت قطعی است (در آزمون همیشه). */
+    val voteLocked: Boolean get() = kind == AttachKind.POLL && flags and PollFlags.LOCKED != 0
+    /** تا رأی نداده‌ای (و نظرسنجی بسته نشده) نتیجه نشان داده نمی‌شود. */
+    val hideUntilVoted: Boolean get() = kind == AttachKind.POLL && flags and PollFlags.HIDE_RESULTS != 0
+    /** ترتیب گزینه‌ها برای هر نفر جداگانه به‌هم می‌ریزد. */
+    val shuffled: Boolean get() = kind == AttachKind.POLL && flags and PollFlags.SHUFFLE != 0
+    val correctMask: Int get() = if (isQuiz) w else 0
+    val maxChoices: Int get() = if (kind == AttachKind.POLL && multiChoice) h else 0
+    val deadline: Long get() = if (kind == AttachKind.POLL) dur else 0L
+    val explanation: String get() = if (isQuiz) body else ""
+}
+
+/** بیت‌های [OfflineAttach.flags] برای نظرسنجی. بیت‌های ۸ تا ۱۲ مال شکل فیلم است و اینجا استفاده نمی‌شود. */
+object PollFlags {
+    const val MULTI = 1          // چندگزینه‌ای
+    const val ANONYMOUS = 2      // ناشناس
+    const val QUIZ = 4           // آزمون (گزینهٔ درست دارد)
+    const val LOCKED = 8         // رأی قطعی؛ پس‌گرفتن و تغییر ممنوع
+    const val HIDE_RESULTS = 16  // نتیجه پس از رأی‌دادن
+    const val SHUFFLE = 32       // ترتیب تصادفی برای هر نفر
+    const val ALL = 63
 }
 
 /**
  * وضعیت مشترک پیام‌هایی مثل نظرسنجی (رأی هر دستگاه) و چک‌لیست (تیک هر مورد).
  * @param kind "p" = رأی نظرسنجی (slot = شناسهٔ رأی‌دهنده، value = شمارهٔ گزینه‌ها با کاما؛ خالی = پس‌گرفتن)
  *             "c" = تیک چک‌لیست (slot = شمارهٔ مورد، value = "1" یا "0")
+ *             "x" = بستن نظرسنجی (slot = شناسهٔ بستنده که باید فرستندهٔ پیام باشد، value = "1" بسته | "0" باز)
  */
 data class OfflineState(
     val target: String,
@@ -177,7 +206,11 @@ object OfflineTalarProtocol {
     const val MAX_ARTICLE_BODY = 6000
     const val MAX_TITLE = 120
     const val MAX_ITEM = 100
-    const val MAX_POLL_OPTIONS = 10
+    const val MAX_POLL_OPTIONS = 20
+    const val MAX_POLL_QUESTION = 255
+    const val MAX_POLL_EXPLAIN = 200
+    /** مهلت نظرسنجی: تا سال ۲۱۰۰ */
+    const val MAX_POLL_DEADLINE_MS = 4_102_444_800_000L
     const val MAX_CHECK_ITEMS = 20
     const val MAX_THUMB_CHARS = 3200
     const val MAX_STATES_PER_PACKET = 40
@@ -288,9 +321,17 @@ object OfflineTalarProtocol {
             }
             AttachKind.POLL -> {
                 val list = items.take(MAX_POLL_OPTIONS)
-                val q = cleanLine(a.name, MAX_TITLE)
+                val q = cleanLine(a.name, MAX_POLL_QUESTION)
                 if (list.size < 2 || q.isEmpty()) return null
-                OfflineAttach(a.kind, name = q, items = list, flags = a.flags and 3)
+                var fl = a.flags and PollFlags.ALL
+                // آزمون بی‌گزینهٔ درست معنی ندارد: به نظرسنجی ساده برمی‌گردد
+                val correct = if (fl and PollFlags.QUIZ != 0) a.w and ((1 shl list.size) - 1) else 0
+                if (correct == 0) fl = fl and PollFlags.QUIZ.inv()
+                if (fl and PollFlags.QUIZ != 0) fl = fl or PollFlags.LOCKED
+                val maxPick = if (fl and PollFlags.MULTI != 0 && a.h >= 2) a.h.coerceAtMost(list.size) else 0
+                val end = if (a.dur in 1..MAX_POLL_DEADLINE_MS) a.dur else 0L
+                val why = if (fl and PollFlags.QUIZ != 0) cleanLine(a.body, MAX_POLL_EXPLAIN) else ""
+                OfflineAttach(a.kind, name = q, body = why, items = list, flags = fl, w = correct, h = maxPick, dur = end)
             }
             else -> { // فایل‌دار
                 if (!FID_REGEX.matches(a.fid)) return null
@@ -319,7 +360,7 @@ object OfflineTalarProtocol {
         AttachKind.CONTACT -> "👤 " + a.name
         AttachKind.ARTICLE -> "📰 " + a.name.ifEmpty { if (fa) "مقاله" else "Article" }
         AttachKind.CHECKLIST -> "✅ " + a.name.ifEmpty { if (fa) "چک‌لیست" else "Checklist" }
-        AttachKind.POLL -> "📊 " + a.name
+        AttachKind.POLL -> (if (a.isQuiz) "🧠 " else "📊 ") + a.name
         else -> ""
     }
 
@@ -704,8 +745,13 @@ object OfflineTalarProtocol {
             when (kind) {
                 "p" -> {
                     if (!ID_REGEX.matches(slot)) continue
-                    // «۰,۲» ... فقط رقم و کاما، حداکثر ۱۰ گزینه
-                    if (!Regex("^(\\d{1,2}(,\\d{1,2}){0,9})?$").matches(value)) continue
+                    // «۰,۲» ... فقط رقم و کاما، حداکثر ۲۰ گزینه
+                    if (!Regex("^(\\d{1,2}(,\\d{1,2}){0,19})?$").matches(value)) continue
+                    if (value.split(',').any { it.isNotEmpty() && it.toInt() >= MAX_POLL_OPTIONS }) continue
+                }
+                "x" -> {
+                    // بستن/بازکردن نظرسنجی؛ slot همان شناسهٔ بستنده است تا کس دیگری نتواند جای او بنویسد
+                    if (!ID_REGEX.matches(slot) || slot != by || (value != "0" && value != "1")) continue
                 }
                 "c" -> {
                     val idx = slot.toIntOrNull() ?: continue
@@ -863,6 +909,15 @@ object OfflineTalarProtocol {
             }
             return out
         }
+
+        /** همهٔ حالت‌های رأی یک نظرسنجی (با زمانشان؛ رأی‌های پس‌گرفته‌شده هم هستند). */
+        @Synchronized
+        fun voteStates(target: String): List<OfflineState> =
+            map.values.filter { it.target == target && it.kind == "p" }
+
+        /** حالت «بسته‌شدن» نظرسنجی توسط [by]؛ null = هرگز بسته نشده. */
+        @Synchronized
+        fun closeState(target: String, by: String): OfflineState? = map[target + "|x|" + by]
 
         @Synchronized
         fun myVote(target: String, myId: String): List<Int> =

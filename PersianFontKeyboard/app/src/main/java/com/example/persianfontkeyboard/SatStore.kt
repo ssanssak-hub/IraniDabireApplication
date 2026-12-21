@@ -25,6 +25,8 @@ data class SatPreset(
 }
 
 object SatPresets {
+    /** آدرسی که با این پیشوند شروع شود، فایلی داخل assets برنامه است (نه اینترنت). */
+    const val ASSET_PREFIX = "asset://"
     private const val BASE = "https://iptv-org.github.io/iptv/"
     private const val SL_RAW = "https://raw.githubusercontent.com/streamline-iptv/iptv-playlists/dist/"
     private const val SL_CDN = "https://cdn.jsdelivr.net/gh/streamline-iptv/iptv-playlists@dist/"
@@ -167,6 +169,11 @@ object SatPresets {
         SatPreset(
             "nsfw_adultm3u_2", "🔞 فهرست adultm3u (۲) (فقط بزرگسالان)", "🔞 adultm3u list (2) (adults only)",
             "https://adultm3u.com/dl/x-adultm3u-com-07-03-2022-2.m3u", null, false, addedIn = 4
+        ),
+        // کانال‌های ۱۸+ تکی که کاربر داده؛ داخل خود برنامه است (assets/sat_adult_extra.m3u) و آدرس پلی‌لیست ندارد
+        SatPreset(
+            "nsfw_extra", "🔞 کانال‌های ۱۸+ همراه برنامه (فقط بزرگسالان)", "🔞 Built-in 18+ channels (adults only)",
+            SatPresets.ASSET_PREFIX + "sat_adult_extra.m3u", null, false, addedIn = 4
         ),
         // فهرست جداگانه با کانال‌های رایگان و رسمی (پروژهٔ Free-TV)
         SatPreset("freetv", "Free-TV (کانال‌های رایگان و رسمی جهان)", "Free-TV (free, official channels worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", null, false),

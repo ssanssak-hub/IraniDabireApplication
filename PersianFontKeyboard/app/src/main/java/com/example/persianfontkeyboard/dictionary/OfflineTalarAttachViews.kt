@@ -802,66 +802,176 @@ class OfflineTalarAttachViews(
 
     // ------------------------------------------------------------------ نظرسنجی
 
+    /** انتخاب‌های هنوز ارسال‌نشدهٔ چندگزینه‌ای (تا زدن «رأی دادن»)، به‌ازای شناسهٔ پیام. */
+    private val pollDraft = HashMap<String, MutableSet<Int>>()
+
     private fun bindPoll(bubble: LinearLayout, m: OfflineMsg, a: OfflineAttach, fg: Int, menu: () -> Unit) {
-        val votes = OfflineTalarStore.pollVotes(m.id)
-        val mine = OfflineTalarStore.myVote(m.id)
-        val voters = votes.size
+        val now = System.currentTimeMillis()
+        val myId = OfflineTalarStore.deviceId()
+        val isAuthor = m.senderId == myId
+        val closedAt = OfflineTalarStore.pollClosedAt(m)
+        val closed = OfflinePollLogic.isClosed(a, closedAt, now)
+        val tally = OfflinePollLogic.tally(a, OfflineTalarStore.pollVoteStates(m.id), OfflinePollLogic.cutoff(a, closedAt))
+        val mine = OfflinePollLogic.sanitizeChoice(a, OfflineTalarStore.myVote(m.id))
+        val voted = mine.isNotEmpty()
+        val canChange = OfflinePollLogic.canChangeVote(a, voted)
+        val showRes = OfflinePollLogic.showResults(a, voted, closed, isAuthor)
+        val correct = OfflinePollLogic.correctSet(a)
+        val revealQuiz = a.isQuiz && (voted || closed)
+        val draft = pollDraft.getOrPut(m.id) { mine.toMutableSet() }
+
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = bg(soft(), 0, 10)
             setPadding(dp(10), dp(8), dp(10), dp(8))
             setOnLongClickListener { menu(); true }
         }
-        card.addView(text("📊 " + a.name, 14.5f, fg, true).apply { DictFontPrefs.apply(this, 14.5f, 16f) })
-        val kinds = listOf(
-            if (a.multiChoice) AppLang.t("چندگزینه‌ای", "Multiple choice") else AppLang.t("تک‌گزینه‌ای", "Single choice"),
-            if (a.anonymous) AppLang.t("ناشناس", "Anonymous") else AppLang.t("عمومی", "Public")
+        card.addView(text((if (a.isQuiz) "🧠 " else "📊 ") + a.name, 14.5f, fg, true).apply { DictFontPrefs.apply(this, 14.5f, 16f) })
+
+        // سطر نوع نظرسنجی مثل تلگرام: «نظرسنجی ناشناس» / «آزمون» ...
+        val tags = ArrayList<String>()
+        tags.add(
+            (if (a.isQuiz) AppLang.t("آزمون", "Quiz") else AppLang.t("نظرسنجی", "Poll")) + " " +
+                (if (a.anonymous) AppLang.t("ناشناس", "anonymous") else AppLang.t("عمومی", "public"))
         )
-        card.addView(text(kinds.joinToString(" · "), 10.5f, fg).apply { alpha = 0.7f }, topGap(1))
-        for ((i, opt) in a.items.withIndex()) {
-            val n = votes.values.count { i in it }
-            val pct = if (voters == 0) 0 else n * 100 / voters
+        if (a.multiChoice) {
+            tags.add(
+                if (a.maxChoices > 0) AppLang.t("حداکثر ${num("${a.maxChoices}")} پاسخ", "up to ${a.maxChoices} answers")
+                else AppLang.t("چندپاسخی", "multiple answers")
+            )
+        }
+        if (closed) tags.add("🔒 " + AppLang.t("بسته شد", "closed"))
+        else if (a.deadline > 0) {
+            val (n, u) = OfflinePollLogic.remaining(a.deadline - now)
+            val unit = when (u) { 'm' -> AppLang.t("دقیقه", "min"); 'h' -> AppLang.t("ساعت", "h"); else -> AppLang.t("روز", "d") }
+            tags.add("⏳ " + AppLang.t("${num("$n")} $unit مانده", "$n $unit left"))
+        }
+        if (a.voteLocked && !a.isQuiz) tags.add(AppLang.t("رأی قطعی", "final vote"))
+        card.addView(text(tags.joinToString(" · "), 10.5f, fg).apply { alpha = 0.7f }, topGap(1))
+
+        val multiVoting = a.multiChoice && !closed && canChange
+        for (i in OfflinePollLogic.displayOrder(a, m.id, myId)) {
+            val opt = a.items[i]
+            val n = tally.counts[i]
+            val pct = OfflinePollLogic.percent(n, tally.voters)
             val chosen = i in mine
-            val head = text((if (chosen) (if (a.multiChoice) "☑ " else "◉ ") else (if (a.multiChoice) "☐ " else "○ ")) + opt, 13.5f, fg, chosen).apply {
-                DictFontPrefs.apply(this, 13.5f, 15f)
+            val marked = if (multiVoting) i in draft else chosen
+            val mark = when {
+                revealQuiz && i in correct -> "✅ "
+                revealQuiz && chosen -> "❌ "
+                a.multiChoice -> if (marked) "☑ " else "☐ "
+                else -> if (marked) "◉ " else "○ "
             }
-            val stat = text(num("$n") + " · " + num("$pct%"), 11.5f, fg).apply { alpha = 0.8f }
+            val head = text(mark + opt, 13.5f, fg, marked || (revealQuiz && i in correct)).apply { DictFontPrefs.apply(this, 13.5f, 15f) }
             val line = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             line.addView(head, LinearLayout.LayoutParams(0, -2, 1f))
-            line.addView(stat)
-            val bar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = pct
-                progressTintList = ColorStateList.valueOf(fg)
-                alpha = 0.7f
-            }
             val opt1 = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(5), 0, dp(3))
                 addView(line)
-                addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
-                setOnClickListener { castVote(m, a, i, mine) }
+                setOnClickListener { onPollOption(m, a, i, mine, closed, canChange, draft) }
                 setOnLongClickListener {
-                    if (a.anonymous) menu() else showVoters(opt, votes.filterValues { i in it }.keys.toList())
+                    if (a.anonymous || !showRes) menu()
+                    else showVoters(opt, tally.byVoter.filterValues { i in it }.keys.toList())
                     true
                 }
             }
+            if (showRes) {
+                line.addView(text(num("$n") + " · " + num("$pct%"), 11.5f, fg).apply { alpha = 0.8f })
+                val bar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = pct
+                    progressTintList = ColorStateList.valueOf(if (revealQuiz && i in correct) Color.rgb(46, 160, 67) else fg)
+                    alpha = 0.7f
+                }
+                opt1.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
+            }
             card.addView(opt1, LinearLayout.LayoutParams(-1, -2))
         }
-        card.addView(text(AppLang.t("${num("$voters")} رأی", "$voters vote(s)") + if (!a.anonymous) " · " + AppLang.t("نگه‌داشتن گزینه = دیدن رأی‌دهندگان", "hold an option to see voters") else "", 10.5f, fg).apply { alpha = 0.7f }, topGap(2))
-        if (mine.isNotEmpty()) {
-            card.addView(chip("↩ " + AppLang.t("پس‌گرفتن رأی", "Retract vote"), fg) { castResult(OfflineTalarEngine.vote(m.id, emptyList())) }, topGap(4))
+
+        // چندپاسخی مثل تلگرام: انتخاب‌ها ثبت نمی‌شوند تا «رأی دادن» را بزنند
+        if (multiVoting) {
+            val changed = draft.toSet() != mine.toSet()
+            val label = if (voted) AppLang.t("تغییر رأی", "Change vote") else AppLang.t("رأی دادن", "Vote")
+            card.addView(chip("🗳 $label", fg) {
+                val pick = OfflinePollLogic.sanitizeChoice(a, draft.toList())
+                if (pick.isEmpty()) toast(AppLang.t("دست‌کم یک گزینه را انتخاب کنید.", "Pick at least one option."))
+                else if (!changed) toast(AppLang.t("رأی شما همین است.", "That's already your vote."))
+                else {
+                    pollDraft.remove(m.id)
+                    castResult(OfflineTalarEngine.vote(m.id, pick))
+                }
+            }.apply { alpha = if (draft.isEmpty() || !changed) 0.55f else 1f }, topGap(6))
         }
+
+        // نتیجهٔ آزمون برای خودم
+        if (a.isQuiz && voted) {
+            val ok = OfflinePollLogic.isCorrectAnswer(a, mine)
+            card.addView(
+                text(if (ok) "✅ " + AppLang.t("درست جواب دادید!", "You got it right!") else "❌ " + AppLang.t("پاسخ نادرست بود.", "Not quite."), 12.5f, fg, true),
+                topGap(6)
+            )
+        }
+        if (revealQuiz && a.explanation.isNotEmpty()) {
+            card.addView(text("💡 " + a.explanation, 12f, fg).apply {
+                background = bg(soft(), 0, 8)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                DictFontPrefs.apply(this, 12f, 14f)
+            }, topGap(6))
+        }
+
+        // پاورقی: شمار رأی‌ها
+        val footer = StringBuilder()
+        if (showRes) {
+            footer.append(AppLang.t("${num("${tally.voters}")} رأی", "${tally.voters} vote(s)"))
+            if (a.isQuiz && tally.voters > 0) {
+                val good = OfflinePollLogic.correctVoters(a, tally)
+                footer.append(" · ").append(AppLang.t("${num("$good")} پاسخ درست", "$good correct"))
+            }
+            if (!a.anonymous) footer.append(" · ").append(AppLang.t("نگه‌داشتن گزینه = دیدن رأی‌دهندگان", "hold an option to see voters"))
+        } else {
+            footer.append(AppLang.t("🙈 نتیجه پس از رأی‌دادن نمایش داده می‌شود.", "🙈 Results show after you vote."))
+        }
+        card.addView(text(footer.toString(), 10.5f, fg).apply { alpha = 0.7f }, topGap(2))
+
+        val actions = ArrayList<View>()
+        if (voted && canChange && !closed) {
+            actions.add(chip("↩ " + AppLang.t("پس‌گرفتن رأی", "Retract vote"), fg) {
+                pollDraft.remove(m.id)
+                castResult(OfflineTalarEngine.vote(m.id, emptyList()))
+            })
+        }
+        if (isAuthor && !closed) {
+            actions.add(chip("⛔ " + AppLang.t("پایان نظرسنجی", "Stop poll"), fg) {
+                AlertDialog.Builder(act)
+                    .setTitle(AppLang.t("نظرسنجی بسته شود؟", "Stop this poll?"))
+                    .setMessage(AppLang.t("پس از آن کسی نمی‌تواند رأی بدهد یا رأی خود را عوض کند.", "Nobody will be able to vote or change a vote afterwards."))
+                    .setPositiveButton(AppLang.t("بستن", "Stop")) { _, _ -> castResult(OfflineTalarEngine.setPollClosed(m.id, true)) }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                    .showStyled()
+            })
+        } else if (isAuthor && closedAt != null && (a.deadline == 0L || now < a.deadline)) {
+            actions.add(chip("🔓 " + AppLang.t("بازکردن دوباره", "Reopen"), fg) { castResult(OfflineTalarEngine.setPollClosed(m.id, false)) })
+        }
+        if (actions.isNotEmpty()) card.addView(row(*actions.toTypedArray()), topGap(6))
         bubble.addView(card, topGap(2))
     }
 
-    private fun castVote(m: OfflineMsg, a: OfflineAttach, index: Int, mine: List<Int>) {
-        val next: List<Int> = if (a.multiChoice) {
-            if (index in mine) mine - index else mine + index
+    private fun onPollOption(m: OfflineMsg, a: OfflineAttach, index: Int, mine: List<Int>, closed: Boolean, canChange: Boolean, draft: MutableSet<Int>) {
+        if (closed) { toast(AppLang.t("این نظرسنجی بسته شده است.", "This poll is closed.")); return }
+        if (!canChange) { toast(AppLang.t("رأی شما قطعی است و عوض نمی‌شود.", "Your vote is final and can't be changed.")); return }
+        if (a.multiChoice) {
+            if (index in draft) draft.remove(index)
+            else if (a.maxChoices > 0 && draft.size >= a.maxChoices) {
+                toast(AppLang.t("حداکثر ${num("${a.maxChoices}")} پاسخ.", "At most ${a.maxChoices} answers."))
+                return
+            } else draft.add(index)
+            refresh()
         } else {
-            if (mine == listOf(index)) emptyList() else listOf(index)
+            pollDraft.remove(m.id)
+            val next = if (mine == listOf(index)) emptyList() else listOf(index)
+            castResult(OfflineTalarEngine.vote(m.id, next))
         }
-        castResult(OfflineTalarEngine.vote(m.id, next))
     }
 
     private fun castResult(r: OfflineTalarEngine.SendResult) {

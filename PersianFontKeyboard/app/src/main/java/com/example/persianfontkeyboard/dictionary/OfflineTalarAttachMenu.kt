@@ -522,26 +522,9 @@ class OfflineTalarAttachMenu(
             .showStyled()
     }
 
+    /** نظرسنجی مثل تلگرام و با امکانات بیشتر؛ صفحهٔ ساخت در [OfflineTalarPollComposer] است. */
     private fun composePoll() {
-        val col = column()
-        val q = field(AppLang.t("پرسش", "Question"), 2, OfflineTalarProtocol.MAX_TITLE)
-        col.addView(q)
-        val opts = dynamicFields(col, "گزینه", "Option", 2, OfflineTalarProtocol.MAX_POLL_OPTIONS)
-        val multi = CheckBox(act).apply { text = AppLang.t("چندگزینه‌ای", "Allow multiple answers"); setTextColor(fg()); textSize = 13f }
-        val anon = CheckBox(act).apply { text = AppLang.t("ناشناس (نام رأی‌دهنده‌ها دیده نشود)", "Anonymous (hide who voted)"); setTextColor(fg()); textSize = 13f }
-        col.addView(multi, gap(6)); col.addView(anon)
-        AlertDialog.Builder(act)
-            .setTitle("📊 " + AppLang.t("ساخت نظرسنجی", "New poll"))
-            .setView(scroll(col))
-            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
-                val flags = (if (multi.isChecked) 1 else 0) or (if (anon.isChecked) 2 else 0)
-                val att = OfflineTalarProtocol.cleanAttach(
-                    OfflineAttach(AttachKind.POLL, name = q.text.toString(), items = opts.map { it.text.toString() }, flags = flags)
-                )
-                if (att == null) toast(AppLang.t("پرسش و دست‌کم دو گزینه لازم است.", "A question and at least two options are required.")) else sendNow(att)
-            }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .showStyled()
+        OfflineTalarPollComposer(act) { att -> sendNow(att) }.show()
     }
 
     private fun sendNow(att: OfflineAttach) {
