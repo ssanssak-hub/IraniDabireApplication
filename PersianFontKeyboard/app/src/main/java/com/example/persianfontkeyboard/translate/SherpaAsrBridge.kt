@@ -32,6 +32,17 @@ internal object SherpaFiles {
 
     fun hint(root: File, modelDir: String): String = (root.name + " " + File(modelDir).name).lowercase()
 
+    /**
+     * آیا نام مدل نشان می‌دهد که مدل «جریانی» (streaming) است؟
+     *
+     * ⚠ باگ قبلی: نام مدل‌هایی مثل «…-non-streaming-2026-06-26» (مثلاً Shenava rizeh-pizeh) شامل رشتهٔ «streaming» است،
+     * پس با `contains("streaming")` اشتباهاً جریانی حساب می‌شد و یک مدل آفلاین (NeMo CTC) به تشخیص‌گر جریانی (Online)
+     * سپرده می‌شد؛ sherpa-onnx در این حالت خطای جاوایی نمی‌دهد و مستقیم برنامه را می‌بندد (پخش زندهٔ فیلم هم می‌پرید).
+     * اینجا «non-streaming» / «nonstreaming» / «non_streaming» اول حذف می‌شود و بعد دنبال «streaming» می‌گردیم.
+     */
+    fun isStreamingName(hint: String): Boolean =
+        hint.lowercase().replace(Regex("non[-_ .]?streaming"), " ").contains("streaming")
+
     fun tokens(root: File): String = File(root, "tokens.txt").let { if (it.isFile) it.absolutePath else "" }
 }
 
@@ -66,7 +77,7 @@ class SherpaAsrBridge private constructor(
         @JvmStatic
         fun create(modelDir: String, language: String, threads: Int, persian: Boolean, maxChars: Int): LiveRecognizer {
             val root = SherpaFiles.locateRoot(File(modelDir))
-            return if (SherpaFiles.hint(root, modelDir).contains("streaming")) {
+            return if (SherpaFiles.isStreamingName(SherpaFiles.hint(root, modelDir))) {
                 SherpaOnlineAsrBridge(modelDir, threads, persian, maxChars)
             } else {
                 SherpaAsrBridge(modelDir, language, threads, persian, maxChars)

@@ -139,7 +139,7 @@ class SttEngineActivity : BaseDictActivity() {
             )
         }
         check(AppLang.t("۱) صدای واژه‌های دیکشنری (ضبط‌شده یا دانلودشده)", "1) Voices of the dictionary words (recorded or downloaded)"), SttSettings.useVoices(this)) { SttSettings.setUseVoices(this, it) }
-        check(AppLang.t("۲) مدل تشخیص گفتار روی گوشی (Whisper / Vosk)", "2) Speech model on the phone (Whisper / Vosk)"), SttSettings.useModel(this)) { SttSettings.setUseModel(this, it) }
+        check(AppLang.t("۲) مدل تشخیص گفتار روی گوشی (Whisper / Vosk / tinyasr / sherpa)", "2) Speech model on the phone (Whisper / Vosk / tinyasr / sherpa)"), SttSettings.useModel(this)) { SttSettings.setUseModel(this, it) }
         check(AppLang.t("۳) تلفظ ماشینی «موتور گفتار» برای واژه‌های بی‌صدا", "3) Machine pronunciation of the “Speech engine” for silent words"), SttSettings.useTts(this)) { SttSettings.setUseTts(this, it) }
         check(AppLang.t("۴) تشخیص‌دهندهٔ خود گوشی (دکمهٔ «گفتن دوباره»)", "4) The phone's own recognizer (the “say again” button)"), SttSettings.useSystem(this)) { SttSettings.setUseSystem(this, it) }
         check(AppLang.t("۵) هوش مصنوعی (نیازمند ورود به حساب و اینترنت)", "5) AI (needs sign-in and internet)"), SttSettings.useAi(this)) { SttSettings.setUseAi(this, it) }
@@ -149,8 +149,8 @@ class SttEngineActivity : BaseDictActivity() {
         content.addView(
             label(
                 AppLang.t(
-                    "فایل با فرمت gz، zip یا خام را دستی اضافه کنید یا فایل انگلیسی–فارسی را دانلود کنید. می‌توانید یکی، چندتا یا همه را تیک بزنید؛ اگر چندتا (یا همه) انتخاب باشد، زبان و خط خودکار تشخیص داده می‌شود و بهترین فایل به کار می‌رود. فایل‌های پوشهٔ app/src/main/assets/speech_packs هنگام ساخت برنامه خودکار اضافه می‌شوند (اگر خالی باشد مشکلی نیست).",
-                    "Add a gz, zip or raw file manually, or download the English–Persian file. Tick one, several or all; with several (or all) selected, the language and script are detected automatically and the best file is used. Files in app/src/main/assets/speech_packs are added automatically at build time (an empty folder is fine)."
+                    "فایل با فرمت gz، zip یا خام را دستی اضافه کنید یا فایل انگلیسی–فارسی را دانلود کنید. می‌توانید یکی، چندتا یا همه را تیک بزنید؛ اگر چندتا (یا همه) انتخاب باشد، زبان و خط خودکار تشخیص داده می‌شود و بهترین فایل به کار می‌رود. اگر در اپلیکیشن مدل صدایی گذاشته شده باشد، به شما نمایش داده خواهد شد.",
+                    "Add a gz, zip or raw file manually, or download the English–Persian file. Tick one, several or all; with several (or all) selected, the language and script are detected automatically and the best file is used. If a voice model has been placed inside the app, it will be shown to you."
                 ), 10.5f, secondary = true
             ), lp(3)
         )
@@ -550,13 +550,13 @@ class SttEngineActivity : BaseDictActivity() {
         val exts = try { ExtAsrRegistry.installed(this) } catch (_: Throwable) { emptyList() }
         extSummary.text = if (exts.isEmpty()) {
             AppLang.t(
-                "مدل‌های بیشتر (sherpa / سرویس ابری) نصب یا تنظیم نشده‌اند. این مدل‌ها پس از نصب در «ترجمهٔ زنده ← مدل تشخیص گفتار» انتخاب می‌شوند.",
-                "No extra model (sherpa / cloud) is installed or set up. Once installed, they're picked in “Live translation → Speech recognition model”."
+                "مدل‌های بیشتر (sherpa / سرویس ابری) نصب یا تنظیم نشده‌اند. مدل‌های sherpa پس از نصب در همین فهرست «فایل‌های موتور» دیده می‌شوند و در آزمایش، استخراج زیرنویس و ترجمهٔ زنده هم به کار می‌روند؛ سرویس ابری فقط در «ترجمهٔ زنده ← مدل تشخیص گفتار» انتخاب می‌شود.",
+                "No extra model (sherpa / cloud) is installed or set up. sherpa models show up in the “Engine files” list on this page after installing and are used in the test, subtitle extraction and live translation; the cloud service is only picked in “Live translation → Speech recognition model”."
             )
         } else {
             AppLang.t(
-                "مدل‌های بیشتر نصب‌شده (در ترجمهٔ زنده انتخاب می‌شوند): ",
-                "Installed extra models (picked in Live translation): "
+                "مدل‌های بیشتر نصب‌شده (مدل‌های sherpa در فهرست بالا هم هستند؛ سرویس ابری فقط در ترجمهٔ زنده انتخاب می‌شود): ",
+                "Installed extra models (sherpa models are in the list above too; the cloud service is only picked in Live translation): "
             ) + exts.joinToString("، ") { it.title }
         }
     }

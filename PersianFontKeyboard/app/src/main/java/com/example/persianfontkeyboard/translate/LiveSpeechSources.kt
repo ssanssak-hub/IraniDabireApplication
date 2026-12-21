@@ -44,6 +44,8 @@ object LiveSpeechSources {
     fun livePacks(c: Context): List<SpeechPacks.Engine> =
         SpeechPacks.usable(c).filter {
             it.origin != SpeechPacks.Origin.BUILTIN &&
+                // مدل‌های sherpa پیش‌تر از راه ExtAsrRegistry در همین فهرست هستند؛ اینجا دوباره نیامدند تا تکراری نشوند
+                it.kind != SpeechPacks.Kind.SHERPA &&
                 SpeechPacks.problem(c, it) == null &&
                 (it.kind != SpeechPacks.Kind.WHISPER || WhisperNative.available)
         }
@@ -62,8 +64,16 @@ object LiveSpeechSources {
         if (e.origin == SpeechPacks.Origin.BUILTIN) {
             SpeechModels.byId(e.id)?.let { return Source(model = it) }
         }
+        // مدل sherpa که در «موتور تبدیل صدا به متن» تیک خورده: با همان مسیر مدل‌های اضافی (ExtAsr.Sherpa) اجرا می‌شود
+        if (e.kind == SpeechPacks.Kind.SHERPA) {
+            return Source(ext = ExtAsr.Sherpa(sherpaEntry(e)))
+        }
         return Source(pack = e)
     }
+
+    /** ورودی [SherpaModels.Entry] برای یک موتور sherpa فهرست STT (بدون نیاز به Context). */
+    fun sherpaEntry(e: SpeechPacks.Engine): SherpaModels.Entry =
+        SherpaModels.Entry(e.sherpaId, e.title, e.langs.firstOrNull().orEmpty(), e.sizeBytes, null, null)
 
     /** عنوان نمایشی یک فایل موتور در فهرست انتخاب. */
     fun packTitle(e: SpeechPacks.Engine): String = "📦 " + e.title + " (" + SpeechPacks.kindLabel(e.kind) + ")"
@@ -89,6 +99,7 @@ object PackRecognizers {
             )
             SpeechPacks.Kind.WHISPER -> WhisperLiveRecognizer(e.path, lang, threads, persian = lang == "fa", maxChars = maxChars)
             SpeechPacks.Kind.TINYASR -> TinyAsrLiveRecognizer(c, e, lang, persian = lang == "fa" || e.langs.firstOrNull() == "fa", maxChars = maxChars)
+            SpeechPacks.Kind.SHERPA -> SherpaModels.createRecognizer(c, LiveSpeechSources.sherpaEntry(e), lang, threads, maxChars)
             else -> throw IllegalStateException(
                 AppLang.t("این نوع فایل برای تشخیص گفتار قابل استفاده نیست.", "This file type can't be used for speech recognition.")
             )

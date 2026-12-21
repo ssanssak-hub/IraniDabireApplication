@@ -11,6 +11,8 @@ import com.example.persianfontkeyboard.VoskEngine
 import com.example.persianfontkeyboard.WhisperEngine
 import com.example.persianfontkeyboard.WhisperNative
 import com.example.persianfontkeyboard.dictionary.SttRecognizers
+import com.example.persianfontkeyboard.translate.LiveRecognizer
+import com.example.persianfontkeyboard.translate.SherpaModels
 import org.json.JSONArray
 import java.io.File
 
@@ -190,8 +192,68 @@ object MediaTranscriber {
                 }
             }
             SpeechPacks.Kind.TINYASR -> runTiny(ctx, e, code, pcm, maxChars, persian, title, progress, cancelled)
+            SpeechPacks.Kind.SHERPA -> runSherpa(ctx, e, code, pcm, maxChars, title, progress, cancelled)
             else -> emptyList()
         }
+    }
+
+    /**
+     * sherpa-onnx: صدا تکه‌تکه (۱ ثانیه‌ای) به همان تشخیص‌گرهای ترجمهٔ زنده داده می‌شود؛ زمان خط‌ها از آغاز فایل است
+     * (تا پایان تکه‌ها restart() صدا زده نمی‌شود).
+     */
+    private fun runSherpa(
+        ctx: Context,
+        e: SpeechPacks.Engine,
+        code: String,
+        pcm: File,
+        maxChars: Int,
+        title: String,
+        progress: (Int, String) -> Unit,
+        cancelled: () -> Boolean
+    ): List<SubtitleLine> {
+        if (!SherpaModels.runtimeAvailable()) {
+            throw Failure(
+                AppLang.t(
+                    "موتور sherpa-onnx در این نسخهٔ برنامه ساخته نشده است",
+                    "The sherpa-onnx engine isn't built into this version"
+                )
+            )
+        }
+        val entry = SherpaModels.installed(ctx).firstOrNull { it.id == e.sherpaId }
+            ?: throw Failure(AppLang.t("مدل sherpa نصب نیست", "The sherpa model isn't installed"))
+        progress(0, AppLang.t("بارگذاری $title…", "Loading $title…"))
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val rec: LiveRecognizer = SherpaModels.createRecognizer(ctx, entry, code.ifBlank { "auto" }, threads, maxChars)
+        val out = ArrayList<SubtitleLine>()
+        rec.listener = object : LiveRecognizer.Listener {
+            override fun onPartial(text: String) {}
+            override fun onFinal(lines: List<SubtitleLine>) {
+                out.addAll(lines)
+            }
+        }
+        try {
+            AudioExtractor.PcmReader(pcm).use { reader ->
+                val rate = AudioExtractor.SAMPLE_RATE
+                val total = reader.totalSamples.coerceAtLeast(1L)
+                var pos = 0L
+                while (pos < reader.totalSamples) {
+                    if (cancelled()) throw Cancelled()
+                    val n = minOf(rate.toLong(), reader.totalSamples - pos).toInt()
+                    rec.feed(reader.readShorts(pos, n))
+                    pos += n
+                    if ((pos / rate) % 5L == 0L) {
+                        val p = (pos * 100 / total).toInt().coerceIn(0, 100)
+                        progress(p, AppLang.t("تشخیص گفتار ($title): $p٪", "Speech recognition ($title): $p%"))
+                    }
+                }
+            }
+            rec.feed(ShortArray(AudioExtractor.SAMPLE_RATE))
+            rec.restart()
+        } finally {
+            rec.listener = null
+            try { rec.close() } catch (_: Throwable) { }
+        }
+        return out
     }
 
     /** tinyasr: صدا را در تکه‌های ~۲ دقیقه‌ای (برش در آرام‌ترین جا) می‌دهد تا درصد پیشرفت درست باشد. */

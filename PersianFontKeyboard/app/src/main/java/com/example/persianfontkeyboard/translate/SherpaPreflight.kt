@@ -163,11 +163,34 @@ internal object SherpaCrashGuard {
 
     private fun p(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun blocked(c: Context): Set<String> = p(c).getStringSet(BLOCKED, emptySet()) ?: emptySet()
+    /**
+     * نسخهٔ منطق انتخاب تشخیص‌گر. با رفع باگ «non-streaming» (مدل آفلاین به تشخیص‌گر جریانی داده می‌شد و برنامه را می‌بست)،
+     * مدل‌هایی که به‌خاطر همان باگ مسدود شده بودند (مثل Shenava rizeh-pizeh) یک‌بار آزاد می‌شوند تا کاربر مجبور به
+     * حذف و نصب دوبارهٔ مدل نباشد. اگر مدلی واقعاً ناسازگار باشد، دوباره خودش مسدود می‌شود.
+     */
+    private const val REV = 2
+    private const val REV_KEY = "rev"
+
+    @Synchronized
+    private fun migrate(c: Context) {
+        val sp = p(c)
+        if (sp.getInt(REV_KEY, 1) >= REV) return
+        sp.edit().remove(BLOCKED).remove(PENDING).putInt(REV_KEY, REV).commit()
+    }
+
+    private fun blocked(c: Context): Set<String> {
+        migrate(c)
+        return p(c).getStringSet(BLOCKED, emptySet()) ?: emptySet()
+    }
+
+    /** فقط می‌پرسد: آیا این مدل پیش‌تر برنامه را بسته و مسدود شده؟ (بدون تغییر دادن چیزی؛ برای فهرست موتور تبدیل صدا به متن) */
+    @Synchronized
+    fun isBlocked(c: Context, id: String): Boolean = id in blocked(c)
 
     /** null = اجازهٔ بارگذاری؛ وگرنه پیام مسدودی. */
     @Synchronized
     fun begin(c: Context, id: String): String? {
+        migrate(c)
         val sp = p(c)
         val pending = sp.getString(PENDING, null)
         var set = blocked(c)

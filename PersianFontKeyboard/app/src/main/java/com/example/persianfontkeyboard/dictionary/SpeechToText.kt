@@ -6,9 +6,13 @@ import android.os.Looper
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.SpeechModels
 import com.example.persianfontkeyboard.SpeechPacks
+import com.example.persianfontkeyboard.SubtitleLine
 import com.example.persianfontkeyboard.TinyAsrNative
 import com.example.persianfontkeyboard.VoskEngine
 import com.example.persianfontkeyboard.WhisperNative
+import com.example.persianfontkeyboard.translate.LiveRecognizer
+import com.example.persianfontkeyboard.translate.SherpaCrashGuard
+import com.example.persianfontkeyboard.translate.SherpaModels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -178,7 +182,24 @@ object SttRecognizers {
     private var tinyHandle = 0L
     private var tinyKey = ""
     private var tinyLangs: List<String> = emptyList()
+    private var sherpaRec: LiveRecognizer? = null
+    private var sherpaKey = ""
     private val idle = Runnable { release() }
+
+    /**
+     * دلیل‌های ناموفق‌بودن موتورها در آخرین [transcribe]. پیش‌تر هر خطای موتور (مثلاً «بارگذاری مدل tinyasr ناموفق بود»)
+     * بی‌صدا بلعیده می‌شد و کاربر فقط «نتیجه‌ای پیدا نشد» می‌دید؛ حالا دلیل واقعی نشان داده می‌شود.
+     */
+    private val issues = ArrayList<String>()
+
+    @Synchronized
+    fun lastIssues(): List<String> = ArrayList(issues)
+
+    private fun issue(e: SpeechPacks.Engine, why: String) {
+        val line = "• ${e.title}: $why"
+        if (line !in issues) issues.add(line)
+        android.util.Log.w("SttRecognizers", line)
+    }
 
     @Synchronized
     fun release() {
@@ -195,6 +216,9 @@ object SttRecognizers {
         tinyHandle = 0L
         tinyNative = null
         tinyKey = ""
+        try { sherpaRec?.close() } catch (_: Throwable) { }
+        sherpaRec = null
+        sherpaKey = ""
     }
 
     fun installed(c: Context): List<SpeechModels.Model> = SpeechModels.all.filter { SpeechModels.isInstalled(c, it) }
@@ -219,6 +243,7 @@ object SttRecognizers {
     /** متن گفته‌شده، یا null اگر مدلی نبود/کار نکرد. تا ۳ موتور را به‌ترتیب امتحان می‌کند. روی نخ پس‌زمینه صدا بزنید. */
     @Synchronized
     fun transcribe(c: Context, code: String, pcm: ShortArray): String? {
+        issues.clear()
         for (e in ranked(c, code).take(3)) {
             val t = runEngine(c, e, code, pcm)
             if (!t.isNullOrBlank()) {
@@ -231,8 +256,14 @@ object SttRecognizers {
 
     /** رونویسی با مدل tinyasr (.tzf): کل گفتار یک‌جا، زبان خودکار یا همان زبان خواسته‌شده (اگر مدل داشته باشد). */
     private fun runTiny(c: Context, e: SpeechPacks.Engine, code: String, pcm: ShortArray): String? {
-        if (!TinyAsrNative.available) return null
-        val vad = SpeechPacks.vadFile(c) ?: return null
+        if (!TinyAsrNative.available) {
+            issue(e, AppLang.t("موتور بومی tinyasr روی این دستگاه بارگذاری نشد", "The native tinyasr engine didn't load on this device"))
+            return null
+        }
+        val vad = SpeechPacks.vadFile(c) ?: run {
+            issue(e, AppLang.t("فایل silero_vad.onnx نصب نیست", "silero_vad.onnx isn't installed"))
+            return null
+        }
         val key = e.path + "|" + vad.absolutePath
         main.removeCallbacks(idle)
         if (tinyHandle == 0L || tinyKey != key) {
@@ -240,7 +271,11 @@ object SttRecognizers {
             val n = TinyAsrNative()
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
             val h = n.nLoad(e.path, vad.absolutePath, threads)
-            if (h == 0L) return null
+            if (h == 0L) {
+                val why = try { n.nLastError() } catch (_: Throwable) { "" }
+                issue(e, AppLang.t("بارگذاری مدل ناموفق بود", "loading the model failed") + if (why.isBlank()) "" else " ($why)")
+                return null
+            }
             tinyNative = n
             tinyHandle = h
             tinyKey = key
@@ -251,7 +286,10 @@ object SttRecognizers {
         val langs = if (code != "auto" && code.lowercase() in tinyLangs) code.lowercase() else null
         val bytes = tinyNative!!.nTranscribe(tinyHandle, samples, langs, 0)
         main.postDelayed(idle, 45_000)
-        if (bytes == null) return null
+        if (bytes == null) {
+            issue(e, AppLang.t("موتور خروجی نداد", "the engine returned nothing"))
+            return null
+        }
         val sb = StringBuilder()
         val lines = String(bytes, Charsets.UTF_8).split('\n')
         for (line in lines.drop(1)) {      // خط اول: کد زبان تشخیص‌داده‌شده
@@ -262,11 +300,81 @@ object SttRecognizers {
             } catch (_: Throwable) {
             }
         }
-        return clean(sb.toString())
+        val text = clean(sb.toString())
+        if (text.isBlank()) issue(e, AppLang.t("گفتاری در صدا شناخته نشد", "no speech was recognized in the audio"))
+        return text
+    }
+
+    /**
+     * رونویسی با مدل sherpa-onnx (همان تشخیص‌گرهای ترجمهٔ زنده): کل کلیپ را می‌دهیم و در پایان نیمه‌کاره‌ها را نهایی می‌کنیم.
+     * تشخیص‌گر ساخته‌شده مثل Whisper و tinyasr حدود ۴۵ ثانیه نگه داشته می‌شود تا واژهٔ بعدی سریع‌تر شناخته شود.
+     */
+    private fun runSherpa(c: Context, e: SpeechPacks.Engine, code: String, pcm: ShortArray): String? {
+        if (!SherpaModels.runtimeAvailable()) {
+            issue(e, AppLang.t("موتور sherpa-onnx در این نسخهٔ برنامه نیست", "the sherpa-onnx engine isn't in this build"))
+            return null
+        }
+        val entry = SherpaModels.installed(c).firstOrNull { it.id == e.sherpaId } ?: run {
+            issue(e, AppLang.t("مدل نصب نیست", "the model isn't installed"))
+            return null
+        }
+        main.removeCallbacks(idle)
+        val lang = code.ifBlank { "auto" }
+        val key = e.id + "|" + lang
+        if (sherpaRec == null || sherpaKey != key) {
+            release()
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+            sherpaRec = SherpaModels.createRecognizer(c, entry, lang, threads, 80)
+            sherpaKey = key
+        }
+        val rec = sherpaRec!!
+        val sb = StringBuilder()
+        rec.listener = object : LiveRecognizer.Listener {
+            override fun onPartial(text: String) {}
+            override fun onFinal(lines: List<SubtitleLine>) {
+                for (l in lines) sb.append(l.text).append(' ')
+            }
+        }
+        try {
+            // دست‌کم یک ثانیه سکوت در پایان تا برش‌دهندهٔ گفتار جملهٔ آخر را کامل ببیند
+            val tail = ShortArray(PcmDecoder.RATE)
+            var i = 0
+            val step = PcmDecoder.RATE
+            while (i < pcm.size) {
+                rec.feed(pcm.copyOfRange(i, minOf(pcm.size, i + step)))
+                i += step
+            }
+            rec.feed(tail)
+            rec.restart()
+            // تا اینجا برنامه نمرده است؛ نشانهٔ «در حال بارگذاری» محافظ کرش (حتی اگر گفتاری نبود و رمزگشایی انجام نشد) پاک می‌شود
+            SherpaCrashGuard.end(c, entry.id)
+        } catch (t: Throwable) {
+            sherpaRec = null
+            sherpaKey = ""
+            try { rec.close() } catch (_: Throwable) { }
+            throw t
+        } finally {
+            rec.listener = null
+        }
+        main.postDelayed(idle, 45_000)
+        val text = clean(sb.toString())
+        if (text.isBlank()) issue(e, AppLang.t("گفتاری در صدا شناخته نشد", "no speech was recognized in the audio"))
+        return text
     }
 
     private fun runEngine(c: Context, e: SpeechPacks.Engine, code: String, pcm: ShortArray): String? {
-        if (e.kind == SpeechPacks.Kind.TINYASR) return try { runTiny(c, e, code, pcm) } catch (_: Throwable) { null }
+        if (e.kind == SpeechPacks.Kind.TINYASR) return try {
+            runTiny(c, e, code, pcm)
+        } catch (t: Throwable) {
+            issue(e, t.message ?: t.javaClass.simpleName)
+            null
+        }
+        if (e.kind == SpeechPacks.Kind.SHERPA) return try {
+            runSherpa(c, e, code, pcm)
+        } catch (t: Throwable) {
+            issue(e, t.message ?: t.javaClass.simpleName)
+            null
+        }
         val path = e.path
         return try {
             if (e.kind == SpeechPacks.Kind.VOSK) {
@@ -308,7 +416,8 @@ object SttRecognizers {
                     clean(sb.toString())
                 }
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            issue(e, t.message ?: t.javaClass.simpleName)
             null
         }
     }
@@ -476,6 +585,7 @@ object SttEngine {
             }
 
             var heard = ""
+            var modelIssues = ""
             var heardSource = SRC_MODEL
             var eff = p
             var effLang = lang
@@ -488,6 +598,7 @@ object SttEngine {
                         SttRecognizers.lastUsedTitle = ""
                         heard = SttRecognizers.transcribe(app, lang.recog, pcm).orEmpty()
                         steps.add(AppLang.t("مدل: ${SttRecognizers.lastUsedTitle.ifBlank { model.title }}", "Model: ${SttRecognizers.lastUsedTitle.ifBlank { model.title }}"))
+                        if (heard.isBlank()) modelIssues = SttRecognizers.lastIssues().joinToString("\n")
                     } else {
                         steps.add(AppLang.t("مدل تشخیص گفتار نصب نیست", "No speech model is installed"))
                     }
@@ -550,7 +661,7 @@ object SttEngine {
                     }
                 }
             }
-            finish(app, acc, heard, heardSource, eff, steps, confident)
+            finish(app, acc, heard, heardSource, eff, steps, confident, modelIssues)
         }
 
     /** متن‌های آماده (مثلاً خروجی تشخیص‌دهندهٔ گوشی) را با دیکشنری می‌سنجد. */
@@ -572,7 +683,7 @@ object SttEngine {
 
     private suspend fun finish(
         app: Context, acc: Map<String, Acc>, heard: String, heardSource: Int,
-        p: SttParams, steps: List<String>, confident: Boolean
+        p: SttParams, steps: List<String>, confident: Boolean, modelIssues: String = ""
     ): SttOutcome {
         val list = ArrayList<SttCandidate>()
         for (a in acc.values.sortedByDescending { it.score }.take(6)) {
@@ -587,9 +698,9 @@ object SttEngine {
             return SttOutcome(
                 emptyList(), "", steps,
                 AppLang.t(
-                    "نتیجه‌ای پیدا نشد. برای دقت بیشتر: برای واژه‌ها صدا ضبط کنید، یک مدل (Whisper/Vosk) دانلود کنید، یا «گفتن با تشخیص‌دهندهٔ گوشی» را بزنید.",
-                    "No result was found. For better accuracy: record audio for the words, download a model (Whisper/Vosk), or tap “Say with the phone recognizer”."
-                )
+                    "نتیجه‌ای پیدا نشد. برای دقت بیشتر: برای واژه‌ها صدا ضبط کنید، یک مدل (Whisper/Vosk/tinyasr/sherpa) دانلود کنید، یا «گفتن با تشخیص‌دهندهٔ گوشی» را بزنید.",
+                    "No result was found. For better accuracy: record audio for the words, download a model (Whisper/Vosk/tinyasr/sherpa), or tap “Say with the phone recognizer”."
+                ) + (if (modelIssues.isBlank()) "" else AppLang.t("\n\nدلیل موتور تشخیص گفتار:\n", "\n\nWhy the speech engine didn't answer:\n") + modelIssues)
             )
         }
         val top = list.first()

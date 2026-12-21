@@ -123,8 +123,8 @@ object ExtAsrBrowser {
         val warn = if (SherpaModels.runtimeAvailable()) "" else
             "\n\n" + AppLang.t("⚠ موتور sherpa در این نسخه نیست؛ مدل نصب می‌شود ولی اجرا نمی‌شود.", "⚠ This build has no sherpa engine; the model installs but can't run.")
         val note = "\n\n" + AppLang.t(
-            "نوع مدل از نام فایل‌هایش تشخیص داده می‌شود (حدس است)؛ مدل‌هایی که در نامشان streaming دارند با تشخیص‌گر جریانی اجرا می‌شوند. مجوز مدل را خودتان بررسی کنید.",
-            "The model type is guessed from its file names; models with “streaming” in their name run with the streaming recognizer. Check the model's license yourself."
+            "نوع مدل از نام فایل‌هایش تشخیص داده می‌شود (حدس است)؛ مدل‌هایی که در نامشان streaming دارند (نه non-streaming) با تشخیص‌گر جریانی و بقیه با تشخیص‌گر دسته‌ای اجرا می‌شوند. مجوز مدل را خودتان بررسی کنید.",
+            "The model type is guessed from its file names; models with “streaming” in their name (not “non-streaming”) run with the streaming recognizer and the rest with the batch one. Check the model's license yourself."
         )
         AlertDialog.Builder(act).setTitle(label(e))
             .setMessage(

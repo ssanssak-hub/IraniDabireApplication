@@ -1,6 +1,8 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
+import com.example.persianfontkeyboard.translate.SherpaCrashGuard
+import com.example.persianfontkeyboard.translate.SherpaModels
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
@@ -34,7 +36,8 @@ object SpeechPacks {
     /** پوشهٔ داخل برنامه (src/main/assets/speech_packs). */
     const val ASSET_DIR = "speech_packs"
 
-    enum class Kind { WHISPER, VOSK, TINYASR, VAD, UNKNOWN }
+    /** SHERPA: مدل‌های sherpa-onnx (Shenava، Moonshine، SenseVoice، Parakeet و …) که از «مدل‌های گفتاری بیشتر» نصب شده‌اند. */
+    enum class Kind { WHISPER, VOSK, TINYASR, VAD, UNKNOWN, SHERPA }
     enum class Origin { BUILTIN, DOWNLOADED, IMPORTED, BUNDLED }
 
     /** یک موتور قابل‌انتخاب (مدل‌های داخلی برنامه یا فایل‌های کاربر). */
@@ -48,7 +51,10 @@ object SpeechPacks {
         val sizeBytes: Long,
         val note: String
     ) {
-        val usable: Boolean get() = kind == Kind.WHISPER || kind == Kind.VOSK || kind == Kind.TINYASR
+        val usable: Boolean get() = kind == Kind.WHISPER || kind == Kind.VOSK || kind == Kind.TINYASR || kind == Kind.SHERPA
+
+        /** برای مدل sherpa: شناسهٔ خودِ مدل در [SherpaModels] (بدون پیشوند). */
+        val sherpaId: String get() = id.removePrefix(SHERPA_PREFIX)
     }
 
     class Outcome(val ok: Boolean, val message: String, val id: String? = null, val usable: Boolean = false)
@@ -56,13 +62,16 @@ object SpeechPacks {
     private const val USER = "u_"
     private const val APP = "a_"
 
+    /** پیشوند شناسهٔ مدل‌های sherpa در فهرست موتورها. */
+    const val SHERPA_PREFIX = "sherpa:"
+
     fun root(c: Context): File = File(c.filesDir, "speech_packs").apply { mkdirs() }
 
     // ---------------------------------------------------------------------------------
     // فهرست
     // ---------------------------------------------------------------------------------
 
-    fun all(c: Context): List<Engine> = builtin(c) + custom(c)
+    fun all(c: Context): List<Engine> = builtin(c) + custom(c) + sherpa(c)
 
     fun usable(c: Context): List<Engine> = all(c).filter { it.usable }
 
@@ -85,6 +94,24 @@ object SpeechPacks {
             )
         }
 
+    /**
+     * مدل‌های sherpa-onnx نصب‌شده. پیش‌تر فقط «ترجمهٔ زنده» آن‌ها را می‌دید و در این فهرست (و در تست «بگویید و بنویسید»،
+     * استخراج زیرنویس فایل و انتخاب خودکار) هرگز دیده نمی‌شدند؛ برای همین فقط Vosk و Whisper (و tinyasr) کار می‌کردند.
+     */
+    private fun sherpa(c: Context): List<Engine> = try {
+        SherpaModels.installed(c).map { m ->
+            val dir = SherpaModels.dirOf(c, m.id)
+            val size = try { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } } catch (_: Throwable) { 0L }
+            Engine(
+                SHERPA_PREFIX + m.id, m.title, Kind.SHERPA, Origin.DOWNLOADED, dir.absolutePath,
+                listOf(m.lang).filter { it.isNotBlank() }, size,
+                AppLang.t("مدل sherpa-onnx", "a sherpa-onnx model")
+            )
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
     private fun custom(c: Context): List<Engine> =
         (root(c).listFiles() ?: emptyArray()).mapNotNull { engineOf(it) }
             .sortedWith(compareBy({ it.origin.ordinal }, { it.title.lowercase() }))
@@ -97,7 +124,7 @@ object SpeechPacks {
         val file = when (kind) {
             Kind.WHISPER -> File(dir, "data").takeIf { it.isFile && it.length() > 1_000_000 }
             Kind.VOSK -> File(dir, "model").takeIf { File(it, "am").isDirectory }
-            Kind.TINYASR, Kind.VAD, Kind.UNKNOWN -> File(dir, "raw").takeIf { it.isFile }
+            Kind.TINYASR, Kind.VAD, Kind.UNKNOWN, Kind.SHERPA -> File(dir, "raw").takeIf { it.isFile }
         } ?: return null
         val size = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() } else file.length()
         val langs = m.optString("langs").split(',').filter { it.isNotBlank() }
@@ -129,6 +156,17 @@ object SpeechPacks {
             vadFile(c) == null -> AppLang.t(
                 "فایل silero_vad.onnx هم لازم است؛ آن را هم اضافه یا دانلود کنید",
                 "The silero_vad.onnx file is needed too; add or download it as well"
+            )
+            else -> null
+        }
+        Kind.SHERPA -> when {
+            !SherpaModels.runtimeAvailable() -> AppLang.t(
+                "موتور sherpa-onnx در این نسخهٔ برنامه ساخته نشده است (بیلد بدون withSherpa یا دانلود کتابخانه در هنگام ساخت ناموفق بود)",
+                "The sherpa-onnx engine isn't built into this version (built without withSherpa, or its download failed at build time)"
+            )
+            SherpaCrashGuard.isBlocked(c, e.sherpaId) -> AppLang.t(
+                "این مدل دفعهٔ قبل هنگام بارگذاری برنامه را بست و خاموش شد؛ آن را حذف و دوباره نصب کنید",
+                "This model closed the app last time it loaded and was switched off; delete and install it again"
             )
             else -> null
         }
@@ -170,9 +208,9 @@ object SpeechPacks {
         // و Whisper نصب بودند. حالا به بقیهٔ موتورهای نصب‌شده برمی‌گردیم.
         if (runnable.isEmpty() && list.size != everything.size) runnable = runnableFor(c, everything, code, whisperAvailable)
         list = runnable
-        // مدل‌های tinyasr (دوزبانه، دقیق‌تر برای زبان خودشان) پیش از Whisper، و Whisper پیش از Vosk
+        // مدل‌های tinyasr (دوزبانه، دقیق‌تر برای زبان خودشان)، بعد مدل‌های sherpa، بعد Whisper و در آخر Vosk
         return list.sortedWith(
-            compareBy<Engine> { when (it.kind) { Kind.TINYASR -> 0; Kind.WHISPER -> 1; else -> 2 } }
+            compareBy<Engine> { when (it.kind) { Kind.TINYASR -> 0; Kind.SHERPA -> 1; Kind.WHISPER -> 2; else -> 3 } }
                 .thenByDescending { langScore(it, code) }
                 .thenBy { if (it.origin == Origin.BUILTIN) 1 else 0 }
                 .thenBy { val i = BUILTIN_ORDER.indexOf(it.id); if (i < 0) 99 else i }
@@ -184,7 +222,7 @@ object SpeechPacks {
     private fun runnableFor(c: Context, list: List<Engine>, code: String, whisperAvailable: Boolean): List<Engine> {
         var out = list
         if (!whisperAvailable) out = out.filter { it.kind != Kind.WHISPER }
-        out = out.filter { it.kind != Kind.TINYASR || problem(c, it) == null }
+        out = out.filter { (it.kind != Kind.TINYASR && it.kind != Kind.SHERPA) || problem(c, it) == null }
         return out.filter { it.kind == Kind.WHISPER || code == "auto" || it.langs.isEmpty() || code in it.langs }
     }
 
@@ -200,7 +238,7 @@ object SpeechPacks {
                     "Whisper روی این دستگاه پشتیبانی نمی‌شود (فقط ARM ۶۴بیتی)",
                     "Whisper isn't supported on this device (64-bit ARM only)"
                 )
-                e.kind == Kind.TINYASR -> problem(c, e)
+                e.kind == Kind.TINYASR || e.kind == Kind.SHERPA -> problem(c, e)
                 e.kind != Kind.WHISPER && code != "auto" && e.langs.isNotEmpty() && code !in e.langs -> AppLang.t(
                     "زبان «$code» را ندارد (زبان‌های مدل: ${e.langs.joinToString("، ")})",
                     "doesn't cover “$code” (model languages: ${e.langs.joinToString(", ")})"
@@ -293,6 +331,7 @@ object SpeechPacks {
                 Kind.TINYASR -> AppLang.t("مدل tinyasr نصب شد ✓", "tinyasr model installed ✓") +
                     (problem(c, Engine(key, title, Kind.TINYASR, origin, "", langs, 0, "")).let { if (it == null) "" else "\n⚠ $it" })
                 Kind.VAD -> AppLang.t("فایل VAD نصب شد ✓", "VAD file installed ✓")
+                Kind.SHERPA -> AppLang.t("مدل sherpa نصب شد ✓", "sherpa model installed ✓")
                 Kind.UNKNOWN -> AppLang.t(
                     "فایل ذخیره شد، اما قالبش برای تشخیص گفتار شناخته نشد (${placed.note}). تا پشتیبانی از این قالب، به کار نمی‌رود.",
                     "The file was saved, but its format isn't recognized for speech recognition (${placed.note}). It isn't used until this format is supported."
@@ -307,6 +346,11 @@ object SpeechPacks {
 
     /** حذف فایل افزوده‌شده توسط کاربر (فایل‌های پوشهٔ برنامه با هر بار باز شدن دوباره ساخته می‌شوند). */
     fun remove(c: Context, id: String): Boolean {
+        if (id.startsWith(SHERPA_PREFIX)) {
+            val entry = SherpaModels.installed(c).firstOrNull { it.id == id.removePrefix(SHERPA_PREFIX) } ?: return false
+            SherpaModels.delete(c, entry)
+            return true
+        }
         if (!id.startsWith(USER)) return false
         File(root(c), id).deleteRecursively()
         return true
@@ -503,6 +547,7 @@ object SpeechPacks {
         Kind.WHISPER -> "Whisper"
         Kind.VOSK -> "Vosk"
         Kind.TINYASR -> "tinyasr (Zipformer)"
+        Kind.SHERPA -> "sherpa-onnx"
         Kind.VAD -> AppLang.t("کمکی (VAD)", "Helper (VAD)")
         Kind.UNKNOWN -> AppLang.t("نامشخص", "Unknown")
     }
