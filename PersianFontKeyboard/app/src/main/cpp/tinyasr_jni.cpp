@@ -94,7 +94,9 @@ Java_com_example_persianfontkeyboard_TinyAsrNative_nTranscribe(JNIEnv *env, jobj
     env->GetFloatArrayRegion(samples, 0, n, pcm.data());
 
     const char *l = langs != nullptr ? env->GetStringUTFChars(langs, nullptr) : nullptr;
-    tinyasr_file *f = tinyasr_file_new(m, pcm.data(), pcm.size(), l, static_cast<uint32_t>(beam < 0 ? 0 : beam));
+    tinyasr_file *f = tinyasr_file_new(m, l, static_cast<uint32_t>(beam < 0 ? 0 : beam));
+    tinyasr_file_push(f, pcm.data(), pcm.size());
+    tinyasr_file_finish(f);
     std::string body;
     if (f != nullptr) {
         while (const char *piece = tinyasr_file_next(f)) {

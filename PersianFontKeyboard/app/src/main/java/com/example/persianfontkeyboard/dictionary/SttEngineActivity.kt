@@ -91,6 +91,15 @@ class SttEngineActivity : BaseDictActivity() {
             )
         )
 
+        content.addView(
+            android.widget.Button(this).apply {
+                text = AppLang.t("🩺 عیب‌یابی و اشکال‌زدایی موتور تبدیل صدا به متن", "🩺 Speech-to-text engine diagnostics")
+                isAllCaps = false
+                setOnClickListener { SttDoctor.open(this@SttEngineActivity, langs[langSpinner.selectedItemPosition.coerceAtLeast(0)].recog.ifBlank { "auto" }) }
+            },
+            lp(10)
+        )
+
         fun section(title: String, v: View, top: Int = 12) {
             content.addView(label(title, 11.5f, secondary = true), lp(top))
             content.addView(v, lp(3))
@@ -456,6 +465,9 @@ class SttEngineActivity : BaseDictActivity() {
     }
 
     private fun downloadPack(url: String, next: List<String> = emptyList()) {
+        com.example.persianfontkeyboard.dictionary.SttExtras.resourceWarning(this)?.let {
+            android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show()
+        }
         if (packBusy) return
         packBusy = true
         cancelDownload = false

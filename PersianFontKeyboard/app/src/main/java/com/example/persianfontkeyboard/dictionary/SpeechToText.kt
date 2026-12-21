@@ -244,7 +244,9 @@ object SttRecognizers {
     @Synchronized
     fun transcribe(c: Context, code: String, pcm: ShortArray): String? {
         issues.clear()
-        for (e in ranked(c, code).take(3)) {
+        // پیش‌فرض همین زبان (از عیب‌یابی) اول امتحان می‌شود
+        val preferred = SttExtras.langDefault(c, code)
+        for (e in ranked(c, code).sortedBy { if (it.id == preferred) 0 else 1 }.take(3)) {
             val t = runEngine(c, e, code, pcm)
             if (!t.isNullOrBlank()) {
                 lastUsedTitle = e.title
@@ -252,6 +254,14 @@ object SttRecognizers {
             }
         }
         return null
+    }
+
+    /** آزمایش یک موتور برای عیب‌یابی: (متن، دلیل خطا). */
+    @Synchronized
+    fun test(c: Context, e: SpeechPacks.Engine, code: String, pcm: ShortArray): Pair<String?, String?> {
+        issues.clear()
+        val text = runEngine(c, e, code, pcm)
+        return text to issues.lastOrNull()?.substringAfter(": ")
     }
 
     /** رونویسی با مدل tinyasr (.tzf): کل گفتار یک‌جا، زبان خودکار یا همان زبان خواسته‌شده (اگر مدل داشته باشد). */
@@ -281,10 +291,21 @@ object SttRecognizers {
             tinyKey = key
             tinyLangs = n.nLangs(h).split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         }
-        val samples = FloatArray(pcm.size) { pcm[it] / 32768f }
+        // tinyasr گفتار را با VAD برش می‌زند: کلیپ کوتاه یا ضعیف و بدون سکوتِ دو طرف «بدون گفتار» می‌شد.
+        // پس صدا تقویت و با ۰٫۵ ثانیه سکوت در آغاز و ۲ ثانیه در پایان پر می‌شود.
+        var peak = 0
+        for (s in pcm) peak = maxOf(peak, kotlin.math.abs(s.toInt()))
+        val gain = if (peak < 160) 1f else (0.7f * 32768f / peak).coerceIn(1f, 20f)
+        val lead = PcmDecoder.RATE / 2
+        val samples = FloatArray(lead + pcm.size + PcmDecoder.RATE * 2)
+        for (i in pcm.indices) samples[lead + i] = (pcm[i] * gain / 32768f).coerceIn(-1f, 1f)
         // زبان مدل را فقط وقتی ثابت می‌کنیم که مدل همان زبان را داشته باشد؛ وگرنه (و در حالت خودکار) همهٔ زبان‌های مدل
         val langs = if (code != "auto" && code.lowercase() in tinyLangs) code.lowercase() else null
-        val bytes = tinyNative!!.nTranscribe(tinyHandle, samples, langs, 0)
+        var bytes = tinyNative!!.nTranscribe(tinyHandle, samples, langs, 0)
+        // اگر با زبان ثابت چیزی درنیامد، یک بار دیگر با همهٔ زبان‌های مدل
+        if (langs != null && (bytes == null || !String(bytes, Charsets.UTF_8).contains("\"text\""))) {
+            bytes = tinyNative!!.nTranscribe(tinyHandle, samples, null, 0)
+        }
         main.postDelayed(idle, 45_000)
         if (bytes == null) {
             issue(e, AppLang.t("موتور خروجی نداد", "the engine returned nothing"))
@@ -395,7 +416,10 @@ object SttRecognizers {
                     release()
                     val n = WhisperNative()
                     val h = n.nInit(path)
-                    if (h == 0L) return null
+                    if (h == 0L) {
+                        issue(e, AppLang.t("بارگذاری مدل ناموفق بود", "loading the model failed"))
+                        return null
+                    }
                     native = n
                     handle = h
                     loadedPath = path

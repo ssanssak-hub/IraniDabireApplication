@@ -543,6 +543,10 @@ object SpeechPacks {
         File(dir, "meta.json").writeText(j.toString())
     }
 
+    /** نشانی دانلودِ ذخیره‌شدهٔ یک موتور، برای «دانلود دوباره» (null = دستی افزوده شده یا داخلی). */
+    fun sourceUrl(c: Context, id: String): String? =
+        readMeta(File(root(c), id))?.optString("url")?.takeIf { it.startsWith("http") }
+
     fun kindLabel(k: Kind): String = when (k) {
         Kind.WHISPER -> "Whisper"
         Kind.VOSK -> "Vosk"
