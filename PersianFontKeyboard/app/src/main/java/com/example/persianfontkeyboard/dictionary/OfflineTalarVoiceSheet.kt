@@ -8,6 +8,11 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -15,6 +20,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -24,6 +30,8 @@ import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.translate.LiveTranslateSettings
+import com.example.persianfontkeyboard.translate.WordHighlight
 import java.io.File
 
 /**
@@ -31,8 +39,12 @@ import java.io.File
  * ضبط صدا با زمان‌سنج و «انصراف»، چیپ‌های ⚙ تنظیمات موتور گفتار و زبان، و دکمهٔ گردِ ارسال.
  * کاربر انتخاب می‌کند چه فرستاده شود: فقط متنِ گفتار، فقط وویس، یا هر دو (وویس با متنش).
  *
- * متن با همان «موتور تبدیل صدا به متن» فرهنگ واژگان ساخته می‌شود ([OfflineTalarMedia.transcribe]) که با فایل کار می‌کند؛
- * پس متن پس از پایان ضبط می‌آید (نه هم‌زمان با گفتن)، و پیش از ارسال قابل ویرایش است.
+ * «فقط متن» و «هر دو»: هم‌زمان با ضبط، گفتار همان لحظه به متن تبدیل می‌شود و در کادر می‌نشیند
+ * (همان تشخیص‌گر جریانی ترجمهٔ زندهٔ استودیو فیلم با موتورِ انتخاب‌شده در «موتور تبدیل صدا به متن»؛
+ * هایلایت کلمهٔ در حال گفته‌شدن هم از «تنظیمات دوبله و ترجمه» پیروی می‌کند). پس از پایان ضبط متن قابل ویرایش است.
+ * «هر دو»: وویس با متنش به‌صورت شرح (کپشن) وویس فرستاده می‌شود. «فقط وویس»: همان وویس.
+ *
+ * اگر موتور زنده روی دستگاه نباشد یا بالا نیاید، مثل قبل متن پس از پایان ضبط از روی فایل ساخته می‌شود.
  */
 class OfflineTalarVoiceSheet(
     private val act: AppCompatActivity,
@@ -47,7 +59,11 @@ class OfflineTalarVoiceSheet(
     private val prefs = act.getSharedPreferences("talar_voice_ui", android.content.Context.MODE_PRIVATE)
 
     private var dialog: Dialog? = null
-    private var rec: OfflineTalarMedia.VoiceRec? = null
+    private var rec: OfflineTalarMedia.VoiceRec? = null          // ضبط‌کنندهٔ قدیمی (فقط اگر ضبط PCM راه نیفتد)
+    private var pcmRec: OfflineTalarPcmRecorder? = null
+    private var pcmData: ShortArray? = null
+    private var live: OfflineTalarLiveStt? = null
+    private var liveWarned = false
     private var recorded: File? = null
     private var sttCancel: OfflineTalarMedia.SttCancel? = null
     private var state = State.RECORDING
@@ -56,7 +72,8 @@ class OfflineTalarVoiceSheet(
     private lateinit var field: EditText
     private lateinit var timer: TextView
     private lateinit var dot: View
-    private lateinit var fab: TextView
+    private lateinit var fab: ImageView
+    private lateinit var hlChip: TextView
     private lateinit var langChip: TextView
     private val modeChips = LinkedHashMap<Mode, TextView>()
 
@@ -96,17 +113,35 @@ class OfflineTalarVoiceSheet(
     private fun open() {
         if (dialog?.isShowing == true) return
         mode = when (prefs.getInt("mode", 1)) { 0 -> Mode.TEXT; 2 -> Mode.BOTH; else -> Mode.VOICE }
-        val r = OfflineTalarMedia.VoiceRec(act)
+        // ضبط PCM: همان صدا هم وویس می‌شود و هم (در صورت نیاز) زنده به متن تبدیل می‌شود
+        val pr = OfflineTalarPcmRecorder(act)
+        var started = false
         try {
-            r.start()
-        } catch (e: Exception) {
-            toast(AppLang.t("شروع ضبط ممکن نشد.", "Couldn't start recording.") + " " + (e.message ?: ""))
-            return
+            pr.start()
+            started = true
+        } catch (_: Throwable) {
         }
-        rec = r
-        r.onAutoStop = { if (state == State.RECORDING) onFab() }
+        if (started) {
+            pcmRec = pr
+            pr.onAutoStop = { if (state == State.RECORDING) onFab() }
+        } else {
+            // برگشت به ضبط‌کنندهٔ قدیمی: وویس درست کار می‌کند ولی متن پس از پایان ضبط ساخته می‌شود
+            pcmRec = null
+            val r = OfflineTalarMedia.VoiceRec(act)
+            try {
+                r.start()
+            } catch (e: Exception) {
+                toast(AppLang.t("شروع ضبط ممکن نشد.", "Couldn't start recording.") + " " + (e.message ?: ""))
+                return
+            }
+            rec = r
+            r.onAutoStop = { if (state == State.RECORDING) onFab() }
+        }
         state = State.RECORDING
         recorded = null
+        pcmData = null
+        live = null
+        liveWarned = false
 
         val d = Dialog(act)
         dialog = d
@@ -140,6 +175,24 @@ class OfflineTalarVoiceSheet(
         }
         chips.addView(langChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
         refreshLangChip()
+        // ✨ هایلایت کلمهٔ در حال گفته‌شدن؛ همان کلید «تنظیمات دوبله و ترجمه» در استودیو فیلم
+        hlChip = text("✨", 16f, fg(), bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            contentDescription = AppLang.t("هایلایت کلمهٔ در حال گفته‌شدن", "Highlight the word being spoken")
+            setOnClickListener {
+                val on = !LiveTranslateSettings.highlightEnabled(act)
+                LiveTranslateSettings.setHighlightEnabled(act, on)
+                refreshHlChip()
+                refreshLiveField()
+                toast(
+                    if (on) AppLang.t("هایلایت روشن شد (تنظیمات دوبله و ترجمه).", "Highlight on (Dubbing & translation settings).")
+                    else AppLang.t("هایلایت خاموش شد (تنظیمات دوبله و ترجمه).", "Highlight off (Dubbing & translation settings).")
+                )
+            }
+        }
+        chips.addView(hlChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        refreshHlChip()
         root.addView(chips)
 
         // چه چیزی فرستاده شود
@@ -196,9 +249,9 @@ class OfflineTalarVoiceSheet(
         }
         bar.addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        fab = text("➤", 24f, onAccent(), bold = true).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent()) }
+        // دکمهٔ گرد مثل تلگرام: هواپیمای کاغذی برای ارسال، ✓ برای «پایان ضبط» در حالت متن
+        fab = SendIconButton.create(act, 16).apply {
+            contentDescription = AppLang.t("ارسال", "Send")
             setOnClickListener { onFab() }
         }
         val bottom = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -221,18 +274,28 @@ class OfflineTalarVoiceSheet(
         updateUi()
         d.show()
         main.post(tick)
+        // «فقط متن» یا «هر دو» از همان ثانیهٔ اول زنده به متن تبدیل می‌شود
+        startLiveIfNeeded()
     }
 
     // ------------------------------------------------------------------ نمایش
 
     private val tick = object : Runnable {
         override fun run() {
-            val r = rec
-            if (dialog?.isShowing != true || state != State.RECORDING || r == null) return
-            timer.text = OfflineTalarMedia.durText(r.elapsedMs())
-            dot.alpha = if ((r.elapsedMs() / 500) % 2L == 0L) 1f else 0.25f
+            if (dialog?.isShowing != true || state != State.RECORDING) return
+            val ms = elapsed()
+            timer.text = OfflineTalarMedia.durText(ms)
+            dot.alpha = if ((ms / 500) % 2L == 0L) 1f else 0.25f
             main.postDelayed(this, 200L)
         }
+    }
+
+    private fun elapsed(): Long = pcmRec?.elapsedMs() ?: rec?.elapsedMs() ?: 0L
+
+    private fun refreshHlChip() {
+        val on = LiveTranslateSettings.highlightEnabled(act)
+        hlChip.background = chipBg(on)
+        hlChip.setTextColor(if (on) onAccent() else fg())
     }
 
     private fun refreshLangChip() {
@@ -248,6 +311,11 @@ class OfflineTalarVoiceSheet(
             .setItems(all.map { it.title }.toTypedArray()) { _, i ->
                 SttSettings.setLanguage(act, all[i].id)
                 refreshLangChip()
+                // زبان تازه برای متن زنده: موتور از نو (با همهٔ صدای تا اکنون) بالا می‌آید
+                if (state == State.RECORDING && live != null) {
+                    stopLive()
+                    startLiveIfNeeded()
+                }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
@@ -257,6 +325,14 @@ class OfflineTalarVoiceSheet(
         mode = m
         prefs.edit().putInt("mode", when (m) { Mode.TEXT -> 0; Mode.VOICE -> 1; Mode.BOTH -> 2 }).apply()
         refreshModeChips()
+        if (state == State.RECORDING) {
+            if (m == Mode.VOICE) {
+                stopLive()
+                field.setText("")
+            } else {
+                startLiveIfNeeded()
+            }
+        }
         updateUi()
     }
 
@@ -272,23 +348,98 @@ class OfflineTalarVoiceSheet(
     private fun updateUi() {
         when (state) {
             State.RECORDING -> {
-                fab.text = if (mode == Mode.VOICE) "➤" else "✓"
+                fab.setImageResource(if (mode == Mode.VOICE) R.drawable.ic_send_telegram else R.drawable.ic_check_done)
                 fab.alpha = 1f
+                setFieldEditable(false)
                 field.hint = if (mode == Mode.VOICE)
                     AppLang.t("فقط وویس فرستاده می‌شود. برای متن، «هر دو» یا «فقط متن» را بزنید.", "Only the voice message is sent. Pick “Both” or “Text only” for text.")
                 else
-                    AppLang.t("با زدن ✓ ضبط تمام و گفتار به متن تبدیل می‌شود؛ بعد می‌توانید ویرایش و ارسال کنید.", "Tap ✓ to stop and turn your speech into text; then edit and send.")
+                    AppLang.t("🎙 بگویید؛ گفتارتان همین‌جا هم‌زمان نوشته می‌شود. با ✓ ضبط تمام می‌شود و می‌توانید ویرایش و ارسال کنید.", "🎙 Speak; your words appear here live. Tap ✓ to stop, then edit and send.")
             }
             State.TRANSCRIBING -> {
+                fab.setImageResource(R.drawable.ic_send_telegram)
                 fab.alpha = 0.4f
-                field.hint = AppLang.t("⏳ در حال تبدیل گفتار به متن…", "⏳ Turning your speech into text…")
+                setFieldEditable(false)
+                field.hint = busyHint ?: AppLang.t("⏳ در حال تبدیل گفتار به متن…", "⏳ Turning your speech into text…")
             }
             State.READY -> {
-                fab.text = "➤"
+                fab.setImageResource(R.drawable.ic_send_telegram)
                 fab.alpha = 1f
+                setFieldEditable(true)
                 field.hint = AppLang.t("متن را بنویسید یا ویرایش کنید…", "Write or edit the text…")
             }
         }
+    }
+
+    private var busyHint: String? = null
+
+    /** در حال ضبط یا پردازش، کادر فقط نمایشی است (رنگ‌ها عادی می‌مانند)؛ بعد از ضبط قابل ویرایش می‌شود. */
+    private fun setFieldEditable(on: Boolean) {
+        field.isEnabled = true
+        field.isFocusable = on
+        field.isFocusableInTouchMode = on
+        field.isCursorVisible = on
+        field.isLongClickable = on
+    }
+
+    // ------------------------------------------------------------------ متن زنده
+
+    private fun speechCode(): String = try { SttLanguages.byId(SttSettings.language(act)).recog } catch (_: Throwable) { "auto" }
+
+    /** اگر حالت «متن» یا «هر دو» است و هنوز موتور زنده نداریم، آن را بالا می‌آورد و صدای تا اکنون را به آن می‌دهد. */
+    private fun startLiveIfNeeded() {
+        val pr = pcmRec ?: return
+        if (mode == Mode.VOICE || live != null || state != State.RECORDING) return
+        val l = try { OfflineTalarLiveStt.open(act, speechCode()) } catch (_: Throwable) { null }
+        if (l == null) {
+            if (!liveWarned) {
+                liveWarned = true
+                toast(AppLang.t(
+                    "موتور تبدیل صدا به متن نصب نیست؛ متن پس از پایان ضبط ساخته می‌شود. در ⚙ یک موتور بگیرید تا متن زنده شود.",
+                    "No speech-to-text engine is installed; the text is made after you stop. Get one in ⚙ for live text."
+                ))
+            }
+            return
+        }
+        live = l
+        l.onChange = { refreshLiveField() }
+        l.onError = { msg ->
+            if (live === l) {
+                live = null
+                pcmRec?.detach()
+                if (!liveWarned) {
+                    liveWarned = true
+                    toast(msg + "\n" + AppLang.t("متن پس از پایان ضبط ساخته می‌شود.", "The text will be made after you stop."))
+                }
+            }
+        }
+        pr.attach { pcm -> l.feed(pcm) }
+        refreshLiveField()
+    }
+
+    private fun stopLive() {
+        live?.cancel()
+        live = null
+        pcmRec?.detach()
+    }
+
+    /** متن زنده را در کادر می‌گذارد: نیمه‌کاره کم‌رنگ، و کلمهٔ در حال گفته‌شدن هایلایت (اگر در تنظیمات روشن باشد). */
+    private fun refreshLiveField() {
+        val l = live ?: return
+        if (state != State.RECORDING || dialog?.isShowing != true) return
+        val buf = l.buffer
+        val txt = buf.text()
+        val sb = SpannableStringBuilder(txt)
+        buf.partialRange()?.let { sb.setSpan(ForegroundColorSpan(sec()), it[0], it[1].coerceAtMost(txt.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        if (LiveTranslateSettings.highlightEnabled(act) && WordHighlight.applies(LiveTranslateSettings.highlightMode(act), true)) {
+            buf.currentWordRange()?.let {
+                val a = accent()
+                sb.setSpan(BackgroundColorSpan(Color.argb(95, Color.red(a), Color.green(a), Color.blue(a))), it[0], it[1].coerceAtMost(txt.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(StyleSpan(android.graphics.Typeface.BOLD), it[0], it[1].coerceAtMost(txt.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        field.setText(sb)
+        field.setSelection(field.text.length)
     }
 
     // ------------------------------------------------------------------ دکمهٔ ارسال
@@ -297,19 +448,106 @@ class OfflineTalarVoiceSheet(
         when (state) {
             State.RECORDING -> {
                 main.removeCallbacks(tick)
-                val f = rec?.stop()
-                if (f == null) {
-                    toast(AppLang.t("ضبط خیلی کوتاه بود؛ دوباره بگویید.", "Too short; try again."))
-                    try { rec?.start(); main.post(tick) } catch (_: Exception) { cleanup(); dialog?.dismiss() }
-                    return
-                }
-                recorded = f
-                timer.text = OfflineTalarMedia.durText(durationOf(f))
-                dot.alpha = 1f
-                if (mode == Mode.VOICE) sendVoiceFile(f, "") else transcribe(f)
+                val pr = pcmRec
+                if (pr != null) stopPcm(pr) else stopLegacy()
             }
             State.READY -> finish()
             State.TRANSCRIBING -> Unit
+        }
+    }
+
+    /** پایان ضبط PCM: وویس و متن زنده از همان صدا می‌آیند. */
+    private fun stopPcm(pr: OfflineTalarPcmRecorder) {
+        val pcm = pr.stop()
+        if (pcm == null) {
+            toast(AppLang.t("ضبط خیلی کوتاه بود؛ دوباره بگویید.", "Too short; try again."))
+            // ضبط از نو، با متن زندهٔ تازه
+            stopLive()
+            field.setText("")
+            try {
+                pr.start()
+                pr.onAutoStop = { if (state == State.RECORDING) onFab() }
+                startLiveIfNeeded()
+                main.post(tick)
+            } catch (_: Throwable) { cleanup(); dialog?.dismiss() }
+            return
+        }
+        pcmData = pcm
+        timer.text = OfflineTalarMedia.durText(pcm.size * 1000L / OfflineTalarPcmRecorder.RATE)
+        dot.alpha = 1f
+        if (mode == Mode.VOICE) {
+            // فقط وویس: همان لحظه آماده و فرستاده می‌شود
+            stopLive()
+            busyState(AppLang.t("⏳ آماده‌سازی وویس…", "⏳ Preparing the voice message…"))
+            withVoiceFile(pcm) { f -> if (f != null) sendVoiceFile(f, "") else failVoice() }
+            return
+        }
+        // متن / هر دو: موتور زنده هرچه مانده را نهایی می‌کند
+        busyState(AppLang.t("⏳ پایان‌دادن به متن…", "⏳ Finishing the text…"))
+        val l = live
+        val proceed: () -> Unit = proceed@{
+            if (dialog?.isShowing != true || state != State.TRANSCRIBING) return@proceed
+            run {
+                val liveText = l?.buffer?.text().orEmpty()
+                if (liveText.isNotBlank()) {
+                    live = null
+                    enterReady(liveText)
+                } else {
+                    // موتور زنده نبود یا چیزی نشنید: مثل قبل، متن از روی فایلِ ضبط‌شده ساخته می‌شود
+                    live = null
+                    busyHint = null
+                    withVoiceFile(pcm) { f -> if (f != null) transcribe(f) else failVoice() }
+                }
+            }
+        }
+        if (l != null) l.finish { proceed() } else proceed()
+    }
+
+    /** ضبط‌کنندهٔ قدیمی (MediaRecorder): فقط وقتی PCM راه نیفتاده بود. */
+    private fun stopLegacy() {
+        val f = rec?.stop()
+        if (f == null) {
+            toast(AppLang.t("ضبط خیلی کوتاه بود؛ دوباره بگویید.", "Too short; try again."))
+            try { rec?.start(); main.post(tick) } catch (_: Exception) { cleanup(); dialog?.dismiss() }
+            return
+        }
+        recorded = f
+        timer.text = OfflineTalarMedia.durText(durationOf(f))
+        dot.alpha = 1f
+        if (mode == Mode.VOICE) sendVoiceFile(f, "") else transcribe(f)
+    }
+
+    private fun busyState(msg: String) {
+        state = State.TRANSCRIBING
+        busyHint = msg
+        updateUi()
+    }
+
+    private fun enterReady(text: String) {
+        busyHint = null
+        state = State.READY
+        updateUi()
+        field.setText(text.take(OfflineTalarProtocol.MAX_TEXT))
+        field.setSelection(field.text.length)
+    }
+
+    private fun failVoice() {
+        busyHint = null
+        toast(AppLang.t("آماده‌سازی وویس ناموفق بود.", "Preparing the voice message failed."))
+        cleanup()
+        dialog?.dismiss()
+    }
+
+    /** فایل وویس (m4a) را از PCM می‌سازد یا اگر پیش‌تر ساخته شده همان را می‌دهد. [cb] روی نخ اصلی. */
+    private fun withVoiceFile(pcm: ShortArray, cb: (File?) -> Unit) {
+        recorded?.let { cb(it); return }
+        OfflineTalarMedia.io.execute {
+            val f = OfflineTalarPcmRecorder.encodeToM4a(act, pcm)
+            act.runOnUiThread {
+                if (dialog?.isShowing != true) { f?.delete(); return@runOnUiThread }
+                if (f != null) recorded = f
+                cb(f)
+            }
         }
     }
 
@@ -325,7 +563,7 @@ class OfflineTalarVoiceSheet(
 
     private fun transcribe(f: File) {
         state = State.TRANSCRIBING
-        field.isEnabled = false
+        busyHint = null
         updateUi()
         val cancel = OfflineTalarMedia.SttCancel()
         sttCancel = cancel
@@ -342,7 +580,6 @@ class OfflineTalarVoiceSheet(
             act.runOnUiThread {
                 if (cancel.cancelled || dialog?.isShowing != true) return@runOnUiThread
                 state = State.READY
-                field.isEnabled = true
                 updateUi()
                 if (result.isNotBlank()) {
                     field.setText(result.take(OfflineTalarProtocol.MAX_TEXT))
@@ -356,7 +593,6 @@ class OfflineTalarVoiceSheet(
 
     private fun finish() {
         val t = field.text.toString().trim()
-        val f = recorded
         when (mode) {
             Mode.TEXT -> {
                 if (t.isEmpty()) {
@@ -368,8 +604,18 @@ class OfflineTalarVoiceSheet(
                     dialog?.dismiss()
                 }
             }
-            Mode.VOICE -> if (f != null) sendVoiceFile(f, "")
-            Mode.BOTH -> if (f != null) sendVoiceFile(f, t)
+            // «هر دو» = وویس با متنش به‌عنوان شرح (کپشن)؛ «فقط وویس» (اگر در همین مرحله انتخاب شد) = وویس بدون شرح
+            Mode.VOICE, Mode.BOTH -> {
+                val caption = if (mode == Mode.BOTH) t else ""
+                val f = recorded
+                val pcm = pcmData
+                if (f != null) {
+                    sendVoiceFile(f, caption)
+                } else if (pcm != null) {
+                    busyState(AppLang.t("⏳ آماده‌سازی وویس…", "⏳ Preparing the voice message…"))
+                    withVoiceFile(pcm) { file -> if (file != null) sendVoiceFile(file, caption) else failVoice() }
+                }
+            }
         }
     }
 
@@ -408,6 +654,10 @@ class OfflineTalarVoiceSheet(
         main.removeCallbacks(tick)
         sttCancel?.cancelled = true
         sttCancel = null
+        stopLive()
+        try { pcmRec?.cancel() } catch (_: Throwable) { }
+        pcmRec = null
+        pcmData = null
         try { rec?.cancel() } catch (_: Throwable) { }
         rec = null
         recorded?.delete()

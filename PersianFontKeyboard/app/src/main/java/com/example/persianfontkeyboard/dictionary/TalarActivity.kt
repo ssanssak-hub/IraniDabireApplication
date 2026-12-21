@@ -146,7 +146,7 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var noticeBtn: android.widget.Button
     private lateinit var box: EditText
     private lateinit var aiBtn: TextView
-    private lateinit var sendBtn: TextView
+    private lateinit var sendBtn: android.widget.ImageView
     private lateinit var emojiBtn: TextView
     private lateinit var kb: AppKeyboardAttach
     private var emojiVer = -1
@@ -416,15 +416,7 @@ class TalarActivity : BaseDictActivity() {
             contentDescription = AppLang.t("ایموجی", "Emoji")
             setOnClickListener { kb.toggleEmoji() }
         }
-        sendBtn = TextView(this).apply {
-            text = "➤"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(color(R.attr.appOnAccent))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(color(R.attr.appAccent))
-            }
+        sendBtn = SendIconButton.create(this).apply {
             setOnClickListener { submit() }
             // ضربهٔ طولانی روی ارسال: انتخاب افکت متحرک (مثل تلگرام)
             setOnLongClickListener {

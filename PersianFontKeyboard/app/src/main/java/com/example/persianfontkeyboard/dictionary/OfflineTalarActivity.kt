@@ -73,7 +73,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     private lateinit var adapter: MsgAdapter
     private lateinit var emptyLabel: TextView
     private lateinit var box: EditText
-    private lateinit var sendBtn: Button
+    private lateinit var sendBtn: android.widget.ImageView
     private lateinit var replyBar: LinearLayout
     private lateinit var replyLabel: TextView
     private lateinit var wordBar: LinearLayout
@@ -241,7 +241,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         }
     }
 
-    /** پنل میکروفون مثل تلگرام: ضبط، و ارسال فقط متن، فقط وویس یا هر دو. */
+    /** پنل میکروفون مثل تلگرام: ضبط، تبدیل زندهٔ گفتار به متن، و ارسال فقط متن، فقط وویس یا هر دو (وویس با متنش به‌صورت شرح). */
     private val voiceSheet: OfflineTalarVoiceSheet by lazy {
         OfflineTalarVoiceSheet(
             act = this,
@@ -397,7 +397,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 override fun afterTextChanged(e: Editable?) {}
             })
         }
-        sendBtn = button(AppLang.t("ارسال", "Send")) { onSend() }
+        // دکمهٔ گردِ ارسال با آیکون هواپیمای کاغذی (مثل تلگرام)
+        sendBtn = SendIconButton.create(this).apply {
+            contentDescription = AppLang.t("ارسال", "Send")
+            setOnClickListener { onSend() }
+        }
         inputRow.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
         inputRow.addView(VoiceInputButtons.micButton(this, 36) { voiceSheet.show() }.apply {
@@ -412,8 +416,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         inputRow.addView(attachButton())
         inputRow.addView(
             sendBtn,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { marginStart = dp(8) }
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) }
         )
         composer.addView(inputRow, lp(4))
         root.addView(composer, LinearLayout.LayoutParams(-1, -2))
@@ -1541,7 +1544,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• فونت پیام‌ها فونت برنامه است؛ با گزینهٔ بالای صفحه می‌توانید فونت گوشی را بخواهید.\n" +
                     "• وقتی گوشی تازه‌ای وصل شود، پیام‌ها و واکنش‌های ۲۴ ساعت اخیر برایش فرستاده می‌شود.\n" +
                     "• 📎 کنار آیکون ترجمه: گالری، فایل (پوشهٔ برنامه، گالری، حافظهٔ داخلی)، مکان، مقاله، مخاطب، موسیقی، چک‌لیست، نظرسنجی و وویس؛ بالای صفحه عکس‌ها و ویدیوهای اخیر با دوربین (عکس یا فیلم) هست. فایل‌ها با وای‌فای دایرکت/بلوتوث می‌روند؛ تا ${num(30)} مگابایت، و فایل‌های بزرگ‌تر از ${num(8)} مگابایت فقط با «دریافت» می‌آیند (باید گوشی دارندهٔ فایل در برد باشد).\n" +
-                    "• 🎙 میکروفون: صدا ضبط می‌شود و می‌توانید فقط متنِ گفتار، فقط وویس، یا هر دو را بفرستید (متن پس از پایان ضبط با موتور تبدیل صدا به متن ساخته می‌شود و قابل ویرایش است). نگه‌داشتن میکروفون: دیکته‌کردن داخل کادر نوشتن.\n" +
+                    "• 🎙 میکروفون: صدا ضبط می‌شود و می‌توانید فقط متنِ گفتار، فقط وویس، یا هر دو را بفرستید. در «فقط متن» و «هر دو» گفتارتان هم‌زمان با ضبط، همان لحظه به متن تبدیل می‌شود (با موتور انتخاب‌شده در «موتور تبدیل صدا به متن»؛ کلمهٔ در حال گفته‌شدن مثل زیرنویس زندهٔ استودیو فیلم هایلایت می‌شود و با ✨ یا «تنظیمات دوبله و ترجمه» خاموش و روشن می‌شود). «هر دو»: وویس با متنش به‌صورت شرح (کپشن) وویس فرستاده می‌شود. متن پیش از ارسال قابل ویرایش است. نگه‌داشتن میکروفون: دیکته‌کردن داخل کادر نوشتن.\n" +
                     "• 🎬 فیلم: در 📎 دوربین (خانهٔ اول) › «فیلم با شکل» با دوربین برنامه تا ۶۰ ثانیه فیلم می‌گیرد؛ پیش از ارسال شکل را انتخاب کنید (دایره، مربع، مربع گرد، مثلث، لوزی، پنج‌ضلعی، شش‌ضلعی، هشت‌ضلعی، ستاره، قلب) و گیرنده فیلم را در همان شکل می‌بیند. زدن روی هر فیلم آن را در «پخش زنده فیلم» باز می‌کند، و «🎬 استودیو فیلم» (یا نگه‌داشتن روی پیام) زیرنویس، دوبله، زیرنویس خودکار و شبکه‌های ماهواره‌ای را در دسترس می‌گذارد.\n" +
                     "• روی وویس و موسیقی دو آیکون هست: میکروفون = تبدیل صدا به متن (موتور فرهنگ واژگان)، ترجمه = موتور ترجمهٔ فرهنگ واژگان. متن و ترجمه فقط روی گوشی شما می‌مانند و نمایششان اختیاری است (تنظیمات).\n" +
                     "• 🔊 روی پیام متنیِ خودتان آن را به وویس تبدیل و پیام را برای همه ویرایش می‌کند؛ روی پیام دیگران آن را با صدا می‌خواند.\n" +
@@ -1556,7 +1559,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• Messages use the app font; use the option at the top to use the phone's font instead.\n" +
                     "• When a new phone connects, it receives the last 24 hours of messages and reactions.\n" +
                     "• 📎 next to the translate icon: gallery, file (app folder, gallery, internal storage), location, article, contact, music, checklist, poll and voice; recent photos and videos plus the camera (photo or video) are at the top. Files travel over Wi-Fi Direct/Bluetooth, up to ${num(30)} MB; files over ${num(8)} MB arrive only when you tap “Download” (a phone that has the file must be in range).\n" +
-                    "• 🎙 Microphone: records your voice and lets you send only the speech as text, only the voice, or both (the text is made after you stop, with the speech-to-text engine, and can be edited). Long-press the microphone to dictate into the message box.\n" +
+                    "• 🎙 Microphone: records your voice and lets you send only the speech as text, only the voice, or both. In “Text only” and “Both” your speech is turned into text live while you record (with the engine chosen in the Speech-to-text engine; the word being spoken is highlighted like the live subtitles in Video studio, and ✨ or the Dubbing & translation settings turn that on/off). “Both” sends the voice with its text as the voice caption. The text can be edited before sending. Long-press the microphone to dictate into the message box.\n" +
                     "• 🎬 Video: in 📎 camera (first tile) › “Shaped video” records up to 60 s with the app camera; pick the shape before sending (circle, square, rounded square, triangle, diamond, pentagon, hexagon, octagon, star, heart) and the receiver sees it in that shape. Tapping any video opens it in Live Movie, and “🎬 Video studio” (or long-pressing the message) gives you subtitles, dubbing, auto subtitles and the satellite channels.\n" +
                     "• Voice and music messages have two icons: microphone = speech to text (the dictionary's engine), translate = the dictionary's translation engine. Text and translation stay on your phone and showing them is optional (Settings).\n" +
                     "• 🔊 on your own text message converts it to a voice message and edits it for everyone; on others' messages it reads them aloud.\n" +

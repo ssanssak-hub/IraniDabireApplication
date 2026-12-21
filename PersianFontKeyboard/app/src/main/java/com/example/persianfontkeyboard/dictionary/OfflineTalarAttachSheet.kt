@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.Manifest
 import android.app.Dialog
 import android.content.ContentUris
 import android.content.Context
@@ -33,6 +34,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -190,6 +195,11 @@ internal class OfflineTalarAttachSheet(
     private lateinit var sendBar: LinearLayout
     private lateinit var sendCount: TextView
     private var mediaAdapter: MediaAdapter? = null
+
+    // پیش‌نمایش زندهٔ دوربین در خانهٔ اول گالری (فقط وقتی مجوز دوربین داده شده)
+    private var liveProvider: ProcessCameraProvider? = null
+    private var livePreview: Preview? = null
+    private var liveToken = 0
     private var songAdapter: SongAdapter? = null
     private var rowAdapter: RowAdapter? = null
     private var albumTitle: TextView? = null
@@ -246,6 +256,7 @@ internal class OfflineTalarAttachSheet(
 
         d.setContentView(root)
         d.setOnDismissListener {
+            stopLiveCamera()
             try { io.shutdownNow() } catch (_: Throwable) { }
         }
         d.window?.apply {
@@ -312,6 +323,7 @@ internal class OfflineTalarAttachSheet(
     }
 
     private fun showPage() {
+        stopLiveCamera()   // با رفتن به صفحهٔ دیگر دوربین آزاد می‌شود؛ بازگشت به گالری دوباره آن را زنده می‌کند
         when (currentPage) {
             PAGE_MUSIC -> if (hasAudioPermission(act)) showMusic() else showPermissionPrompt()
             PAGE_FILE -> showFiles()
@@ -437,7 +449,54 @@ internal class OfflineTalarAttachSheet(
 
     // ------------------------------------------------------------------ دوربین
 
+    private fun cameraGranted(): Boolean =
+        ContextCompat.checkSelfPermission(act, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * دوربین را در همان خانهٔ اول گالری زنده نشان می‌دهد (مثل تلگرام). بدون مجوز دوربین یا اگر دوربین باز نشد،
+     * همان آیکون 📷 می‌ماند و ضربه زدن مجوز را می‌خواهد. هر خطایی بلعیده می‌شود تا گالری هرگز خراب نشود.
+     */
+    private fun startLiveCamera(pv: PreviewView, icon: TextView) {
+        if (!cameraGranted() || dialog?.isShowing != true) return
+        val token = ++liveToken
+        pv.visibility = View.VISIBLE   // سطح پیش‌نمایش باید پیش از اتصال اندازه داشته باشد
+        try {
+            val future = ProcessCameraProvider.getInstance(act)
+            future.addListener({
+                try {
+                    if (token != liveToken || dialog?.isShowing != true || !pv.isAttachedToWindow) return@addListener
+                    val p = future.get()
+                    liveProvider = p
+                    livePreview?.let { try { p.unbind(it) } catch (_: Throwable) { } }
+                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
+                    p.bindToLifecycle(act, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                    livePreview = preview
+                    icon.textSize = 18f
+                    icon.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    icon.setPadding(0, 0, 0, dp(6))
+                } catch (_: Throwable) {
+                    // دستگاه دوربین پشتی ندارد یا دوربین دست برنامهٔ دیگری است: همان آیکون
+                    pv.visibility = View.GONE
+                }
+            }, ContextCompat.getMainExecutor(act))
+        } catch (_: Throwable) {
+            pv.visibility = View.GONE
+        }
+    }
+
+    /** دوربین را آزاد می‌کند؛ پیش از باز شدن دوربین اصلی و هنگام بستن برگه صدا زده می‌شود. */
+    private fun stopLiveCamera() {
+        liveToken++
+        try {
+            livePreview?.let { liveProvider?.unbind(it) }
+        } catch (_: Throwable) {
+        }
+        livePreview = null
+        liveProvider = null
+    }
+
     private fun openCamera(video: Boolean) {
+        stopLiveCamera()
         dialog?.dismiss()
         main.post {
             takeMedia(video) { uri -> if (uri != null) onPicked(listOf(uri)) }
@@ -445,6 +504,7 @@ internal class OfflineTalarAttachSheet(
     }
 
     private fun openShaped() {
+        stopLiveCamera()
         dialog?.dismiss()
         main.post { openShapedCamera() }
     }
@@ -610,11 +670,15 @@ internal class OfflineTalarAttachSheet(
         val img: ImageView,
         val cam: TextView,
         val video: TextView,
-        val badge: TextView
+        val badge: TextView,
+        val live: PreviewView? = null
     ) : RecyclerView.ViewHolder(root)
 
     private inner class MediaAdapter : RecyclerView.Adapter<VH>() {
         override fun getItemCount(): Int = items.size + 1
+
+        // نوع ۰ = خانهٔ دوربین (با پیش‌نمایش زنده)، نوع ۱ = عکس و ویدیو
+        override fun getItemViewType(position: Int): Int = if (position == 0) 0 else 1
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val root = Square(act).apply {
@@ -626,6 +690,16 @@ internal class OfflineTalarAttachSheet(
                 setBackgroundColor(Color.argb(40, 128, 128, 128))
             }
             root.addView(img, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            var live: PreviewView? = null
+            if (viewType == 0) {
+                // TextureView (COMPATIBLE) تا داخل RecyclerView درست بریده و جابه‌جا شود
+                live = PreviewView(act).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                    visibility = View.GONE
+                }
+                root.addView(live, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
             val cam = text("📷", 34f).apply { gravity = Gravity.CENTER }
             root.addView(cam, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             val video = text("▶", 11f, Color.WHITE, bold = true).apply {
@@ -641,7 +715,16 @@ internal class OfflineTalarAttachSheet(
                 gravity = Gravity.TOP or Gravity.END
                 setMargins(0, dp(6), dp(6), 0)
             })
-            return VH(root, img, cam, video, badge)
+            return VH(root, img, cam, video, badge, live)
+        }
+
+        override fun onViewAttachedToWindow(h: VH) {
+            h.live?.let { pv -> if (cameraGranted()) startLiveCamera(pv, h.cam) }
+        }
+
+        override fun onViewDetachedFromWindow(h: VH) {
+            // خانهٔ دوربین از صفحه بیرون رفت (اسکرول): دوربین آزاد می‌شود تا باتری و دوربین هدر نرود
+            if (h.live != null) stopLiveCamera()
         }
 
         override fun onBindViewHolder(h: VH, position: Int) {
@@ -652,7 +735,25 @@ internal class OfflineTalarAttachSheet(
                 h.cam.visibility = View.VISIBLE
                 h.video.visibility = View.GONE
                 h.badge.visibility = View.GONE
-                h.root.setOnClickListener { chooseCamera(h.root) }
+                if (livePreview == null) {
+                    h.cam.textSize = 34f
+                    h.cam.gravity = Gravity.CENTER
+                    h.cam.setPadding(0, 0, 0, 0)
+                }
+                h.root.setOnClickListener {
+                    if (cameraGranted()) {
+                        chooseCamera(h.root)
+                    } else {
+                        // اجازهٔ دوربین را می‌خواهیم تا همین‌جا زنده شود؛ اگر ندهد، منوی عکس/فیلم باز می‌شود
+                        askPerms(arrayOf(Manifest.permission.CAMERA)) {
+                            if (dialog?.isShowing != true) return@askPerms
+                            if (cameraGranted()) notifyItemChanged(0) else chooseCamera(h.root)
+                        }
+                    }
+                }
+                h.live?.let { pv ->
+                    if (cameraGranted() && pv.isAttachedToWindow) startLiveCamera(pv, h.cam)
+                }
                 return
             }
             val m = items[position - 1]
