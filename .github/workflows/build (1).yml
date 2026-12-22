@@ -1,0 +1,967 @@
+name: Build dabire irani application
+
+on:
+  # بیلد خودکار با push برداشته شد؛ فقط دستی (Actions ← Run workflow) اجرا می‌شود
+  workflow_dispatch:
+    inputs:
+      bundle_piper_model:
+        description: 'مدل صدای Piper (حدود ۶۵ مگابایت) همراه برنامه شود؟ (پیش‌فرض: خیر)'
+        type: boolean
+        default: false
+      use_sherpa_aar:
+        description: 'به‌جای مسیر سبک (فقط arm64، دانلود هنگام بیلد، sherpa-onnx نسخهٔ 1.13.x)، فایل AAR sherpa-onnx از Hugging Face گرفته شود؟ (پیش‌فرض: خیر؛ AAR قدیمی‌تر است و مدل DPDFNet را ندارد؛ اگر نداشته باشد خودکار کنار گذاشته می‌شود)'
+        type: boolean
+        default: true
+      sherpa_version:
+        description: 'قفل‌کردن نسخهٔ sherpa-onnx (مثلاً 1.13.7). خالی = مسیر سبک 1.13.7 و در صورت نبودن 1.13.6. ⚠ نسخهٔ 2.x را نگذارید: espeak-ng ندارد و Piper فارسی صدا نمی‌سازد'
+        type: string
+        default: ''
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: write
+  actions: write   # لازم برای حذف کش‌ها در پایان
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: PersianFontKeyboard
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # ═══════════════════════════════════════════════════════
+      # ۰) پیش‌بررسی: تنظیمات بیلد، فضای دیسک و فایل‌های مدل/موتورِ جامانده در مخزن
+      #    • فقط گزارش می‌دهد و هرگز بیلد را متوقف نمی‌کند
+      #    • هر فایل داخل app/src/main/assets همراه APK می‌شود؛ پس اگر مدلی اشتباهی در مخزن مانده باشد همین‌جا هشدار می‌دهد
+      # ═══════════════════════════════════════════════════════
+      - name: Preflight (build settings and leftover check)
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          BUNDLE_PIPER_INPUT: ${{ inputs.bundle_piper_model && 'true' || 'false' }}
+          SHERPA_PIN: ${{ inputs.sherpa_version || '' }}
+        run: |
+          set -uo pipefail
+          {
+            echo "## 🔎 پیش‌بررسی بیلد"
+            echo ""
+            echo "| مورد | مقدار |"
+            echo "|---|---|"
+            echo "| کامیت | \`${GITHUB_SHA::8}\` |"
+            echo "| شاخه | \`${GITHUB_REF_NAME}\` |"
+            echo "| محرک اجرا | \`${GITHUB_EVENT_NAME}\` |"
+            echo "| شمارهٔ بیلد | ${GITHUB_RUN_NUMBER} |"
+            echo "| همراه‌کردن مدل Piper | \`${BUNDLE_PIPER_INPUT}\` |"
+            echo "| نسخهٔ قفل‌شدهٔ sherpa-onnx | \`${SHERPA_PIN:-آخرین نسخه}\` |"
+            echo "| فضای آزاد دیسک | $(df -h / | awk 'NR==2{print $4}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          LEFT=$(find PersianFontKeyboard/app -type f \( -path '*/assets/piper_models/*' -o -name 'sherpa-onnx*.aar' -o -name '*.tar.bz2' -o -name '*.tzf' -o -name '*.tzf.gz' -o -name 'ggml-*.bin' \) 2>/dev/null || true)
+          if [ -n "$LEFT" ]; then
+            echo "::warning::فایل مدل/موتور در مخزن پیدا شد و در صورت قرارگرفتن داخل assets همراه APK می‌شود (جزئیات در خلاصهٔ اجرا)"
+            {
+              echo ""
+              echo "### ⚠️ فایل‌های مدل/موتور موجود در مخزن"
+              echo "| فایل | حجم |"
+              echo "|---|---|"
+              while IFS= read -r f; do
+                [ -n "$f" ] && echo "| \`$f\` | $(du -h "$f" | cut -f1) |"
+              done <<< "$LEFT"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "✅ هیچ فایل مدل یا موتور اضافه‌ای در مخزن نیست." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ -d PersianFontKeyboard/app/src/main/assets/speech_packs ]; then
+            {
+              echo ""
+              echo "### 🎙️ فایل‌های عمداً همراه برنامه (assets/speech_packs)"
+              echo "| فایل | حجم |"
+              echo "|---|---|"
+              for f in PersianFontKeyboard/app/src/main/assets/speech_packs/*; do
+                [ -f "$f" ] && echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
+              done
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "✅ پیش‌بررسی تمام شد"
+
+      # ═══════════════════════════════════════════════════════
+      # ۱) دانلود آخرین نسخهٔ موتور گفتار (sherpa-onnx*.aar) به app/libs — پیش از همهٔ مرحله‌های دیگر
+      #    • آخرین نسخه از Hugging Face خوانده می‌شود (برای قفل‌کردن روی یک نسخه: SHERPA_VERSION را پر کنید، مثلاً 1.12.14)
+      #    • اگر فایل سالمِ همان نسخه از قبل در app/libs باشد، دوباره دانلود نمی‌شود
+      #    • اگر دانلود خطا بدهد، چند بار تلاش می‌شود؛ و هر لحظه فایل کامل و سالم داشته باشیم دیگر دانلود نمی‌شود
+      #    • بعد از بیلد (موفق یا ناموفق)، همین فایل از ران‌نر پاک می‌شود (مرحلهٔ «حذف فایل‌های موتور گفتار» پایین‌تر)
+      # ═══════════════════════════════════════════════════════
+      #    ⚠ پیش‌فرض خاموش است. موتور sherpa به‌صورت سبک در خودِ بیلد گریدل (app/sherpa.gradle) گرفته می‌شود: فقط arm64، فشرده، ≈۱۰ مگابایت.
+      #    در آن مسیر نسخه 1.13.x است (نه 2.x: از 2.0 به بعد espeak-ng حذف شده و Piper فارسی صدای خالی می‌دهد) و فایل‌های Kotlin مربوط به جداسازی گفتار (OfflineSpeechDenoiser) صریحاً گرفته می‌شوند.
+      #    (قبلاً این AAR همیشه گرفته می‌شد و «آخرین نسخه» ممکن بود با پل اتصال هم‌خوان نباشد؛ نتیجه‌اش پیام «موتور sherpa با پشتیبانی جداسازی در این نسخه نیست» بود.)
+      - name: Download sherpa-onnx AAR (speech engine)
+        id: sherpa
+        if: ${{ inputs.use_sherpa_aar }}
+        working-directory: ${{ github.workspace }}
+        env:
+          LIBS_DIR: PersianFontKeyboard/app/libs
+          HF_REPO: csukuangfj/sherpa-onnx-libs
+          HF_PATH: android/aar
+          SHERPA_VERSION: ${{ inputs.sherpa_version || '' }}   # خالی = آخرین نسخه (یا ورودی دستیِ sherpa_version)
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # اختیاری (مخزن عمومی است)؛ اگر ساخته نشده باشد خالی می‌ماند
+        run: |
+          set -uo pipefail
+          mkdir -p "$LIBS_DIR"
+          cd "$LIBS_DIR"
+
+          # فایل AAR یک زیپ است؛ سالم = قابل‌خواندن و دارای AndroidManifest.xml
+          valid_aar() {
+            local f="$1" list
+            [ -s "$f" ] || return 1
+            list=$(unzip -Z1 "$f" 2>/dev/null) || return 1
+            case "$list" in
+              *AndroidManifest.xml*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          # فقط یک نسخه نگه داشته می‌شود (چند AAR هم‌زمان در build.gradle کلاس تکراری می‌سازد)
+          finalize() {
+            local keep="$1" f size version
+            for f in sherpa-onnx-*.aar; do
+              [ -e "$f" ] || continue
+              if [ "$f" != "$keep" ]; then
+                echo "🗑️ حذف نسخهٔ دیگر: $f"
+                rm -f "$f"
+              fi
+            done
+            size=$(du -h "$keep" | cut -f1)
+            version="${keep#sherpa-onnx-}"
+            version="${version%.aar}"
+            echo "file=$keep" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "✅ موتور گفتار آماده است: $keep ($size)"
+            {
+              echo "### 🎙️ موتور گفتار (sherpa-onnx)"
+              echo "- نسخه: \`$version\` — حجم: $size"
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          AUTH=()
+          if [ -n "${HF_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer ${HF_TOKEN}"); fi
+
+          # بقایای دانلودِ نیمه‌کاره
+          rm -f ./*.aar.part
+
+          EXISTING=$(ls -1 sherpa-onnx-*.aar 2>/dev/null | sort -V | tail -n1 || true)
+
+          # ---- پیدا کردن فهرست نسخه‌ها (اول API، اگر نشد صفحهٔ HTML)
+          NAMES=""
+          JSON=$(curl -fsSL --connect-timeout 10 --max-time 45 --retry 2 --retry-delay 2 "${AUTH[@]}" \
+            "https://huggingface.co/api/models/${HF_REPO}/tree/main/${HF_PATH}?limit=1000" 2>/dev/null || true)
+          if [ -n "$JSON" ]; then
+            NAMES=$(printf '%s' "$JSON" | jq -r '.[]? | select(.type=="file") | .path' 2>/dev/null \
+              | sed 's#.*/##' | grep -E '^sherpa-onnx-[0-9]+\.[0-9]+\.[0-9]+\.aar$' | sort -V || true)
+          fi
+          if [ -z "$NAMES" ]; then
+            echo "ℹ️ فهرست از API نیامد؛ صفحهٔ HTML بررسی می‌شود..."
+            HTML=$(curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 30 "${AUTH[@]}" \
+              "https://huggingface.co/${HF_REPO}/tree/main/${HF_PATH}" 2>/dev/null || true)
+            NAMES=$(printf '%s' "$HTML" | grep -oE 'sherpa-onnx-[0-9]+\.[0-9]+\.[0-9]+\.aar' | sort -uV || true)
+          fi
+
+          TARGET=""
+          if [ -n "${SHERPA_VERSION:-}" ]; then
+            TARGET="sherpa-onnx-${SHERPA_VERSION}.aar"
+            if [ -n "$NAMES" ] && ! printf '%s\n' "$NAMES" | grep -qx "$TARGET"; then
+              echo "::error::نسخهٔ ${SHERPA_VERSION} در مخزن Hugging Face پیدا نشد."
+              exit 1
+            fi
+          elif [ -n "$NAMES" ]; then
+            TARGET=$(printf '%s\n' "$NAMES" | tail -n1)
+          fi
+
+          # ---- نشد بفهمیم آخرین نسخه کدام است (شبکه/سایت)
+          if [ -z "$TARGET" ]; then
+            if [ -n "$EXISTING" ] && valid_aar "$EXISTING"; then
+              echo "⚠️ نسخهٔ جدید پیدا نشد؛ از فایل موجود استفاده می‌شود: $EXISTING"
+              finalize "$EXISTING"
+              exit 0
+            fi
+            echo "::error::فهرست نسخه‌های sherpa-onnx از Hugging Face خوانده نشد و فایلی هم در ${LIBS_DIR} نیست."
+            exit 1
+          fi
+          echo "🔎 نسخهٔ هدف: $TARGET"
+
+          # هش معتبر SHA256 از فرادادهٔ LFS هاگینگ‌فیس (در صورت وجود)
+          EXPECTED_SHA256=""
+          if [ -n "$JSON" ]; then
+            EXPECTED_SHA256=$(printf '%s' "$JSON" | jq -r --arg file "${HF_PATH}/${TARGET}" \
+              '.[]? | select(.path==$file) | .lfs.oid // empty' | head -n1)
+            EXPECTED_SHA256="${EXPECTED_SHA256#sha256:}"
+          fi
+
+          # ---- همین نسخه از قبل سالم موجود است: دانلود نمی‌شود
+          if [ -f "$TARGET" ] && valid_aar "$TARGET"; then
+            if [ -n "$EXPECTED_SHA256" ]; then
+              if ! echo "$EXPECTED_SHA256  $TARGET" | sha256sum -c -; then
+                echo "⚠️ هش فایل موجود با هش رسمی مطابقت ندارد؛ فایل دوباره دانلود می‌شود."
+                rm -f "$TARGET"
+              else
+                echo "✅ $TARGET از قبل موجود و دارای SHA256 معتبر است"
+                finalize "$TARGET"
+                exit 0
+              fi
+            else
+              echo "⚠️ مخزن برای این فایل SHA256 رسمی ارائه نکرد؛ فقط ساختار AAR بررسی شد."
+              echo "✅ $TARGET از قبل موجود و سالم است؛ دوباره دانلود نمی‌شود"
+              finalize "$TARGET"
+              exit 0
+            fi
+          fi
+
+          # ---- دانلود با چند تلاش؛ اگر فایل کامل شده باشد دوباره دانلود نمی‌شود
+          URL="https://huggingface.co/${HF_REPO}/resolve/main/${HF_PATH}/${TARGET}"
+          OK=0
+          for attempt in 1 2 3; do
+            if [ -f "$TARGET" ] && valid_aar "$TARGET"; then OK=1; break; fi
+            echo "📥 دانلود $TARGET (تلاش $attempt از 3)..."
+            rm -f "${TARGET}.part"
+            if curl -fL --retry 2 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 180 "${AUTH[@]}" \
+                 -o "${TARGET}.part" "$URL" && valid_aar "${TARGET}.part"; then
+              if [ -n "$EXPECTED_SHA256" ]; then
+                echo "$EXPECTED_SHA256  ${TARGET}.part" | sha256sum -c - || { rm -f "${TARGET}.part"; continue; }
+              else
+                echo "⚠️ SHA256 رسمی از API دریافت نشد؛ بررسی ساختار AAR انجام شد."
+              fi
+              mv -f "${TARGET}.part" "$TARGET"
+              OK=1
+              break
+            fi
+            echo "⚠️ تلاش $attempt ناموفق بود یا فایل ناقص/خراب بود"
+            rm -f "${TARGET}.part"
+            sleep $((attempt * 10))
+          done
+
+          if [ "$OK" = "1" ]; then
+            finalize "$TARGET"
+            exit 0
+          fi
+
+          # دانلود نشد؛ اگر نسخهٔ سالمِ قدیمی‌تری داریم از همان استفاده می‌شود
+          if [ -n "$EXISTING" ] && [ -f "$EXISTING" ] && valid_aar "$EXISTING"; then
+            echo "⚠️ دانلود نشد؛ از فایل موجود استفاده می‌شود: $EXISTING"
+            finalize "$EXISTING"
+            exit 0
+          fi
+          echo "::error::دانلود ${TARGET} از Hugging Face ناموفق بود."
+          exit 1
+
+      # بررسی اینکه AAR گرفته‌شده کلاس جداسازی گفتار (OfflineSpeechDenoiser) و پشتیبانی DPDFNet را دارد.
+      # فقط هشدار می‌دهد؛ اگر OfflineSpeechDenoiser نداشته باشد «دوبلهٔ پیشرفته» اصلاً کار نمی‌کند، و اگر DPDFNet نداشته باشد فقط مدل GTCRN کار می‌کند
+      # (راه‌حل: use_sherpa_aar را خاموش بگذارید یا sherpa_version را بالاتر ببرید)
+      - name: Check sherpa-onnx AAR has the speech denoiser
+        if: ${{ inputs.use_sherpa_aar }}
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -uo pipefail
+          AAR=$(ls -1 PersianFontKeyboard/app/libs/sherpa-onnx-*.aar 2>/dev/null | head -n1 || true)
+          if [ -z "$AAR" ]; then
+            echo "::warning::فایل AAR پیدا نشد؛ بررسی جداسازی گفتار انجام نشد."
+            exit 0
+          fi
+          unzip -p "$AAR" classes.jar > /tmp/sherpa-classes.jar 2>/dev/null || true
+          LIST=$(unzip -Z1 /tmp/sherpa-classes.jar 2>/dev/null || true)
+          rm -f /tmp/sherpa-classes.jar
+          if grep -q 'com/k2fsa/sherpa/onnx/OfflineSpeechDenoiser' <<< "$LIST"; then
+            echo "✅ $AAR کلاس OfflineSpeechDenoiser را دارد"
+            echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ✅" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiser ندارد؛ این AAR قدیمی است و کنار گذاشته می‌شود (مسیر سبک sherpa-onnx 1.13.x جایش می‌آید)."
+            echo "- AAR دارای جداسازی گفتار (OfflineSpeechDenoiser): ❌ → AAR حذف شد و مسیر سبک استفاده می‌شود" >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$AAR"
+            exit 0
+          fi
+          if grep -q 'com/k2fsa/sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig' <<< "$LIST"; then
+            echo "✅ $AAR از مدل‌های DPDFNet پشتیبانی می‌کند"
+            echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ✅" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::$AAR کلاس OfflineSpeechDenoiserDpdfNetModelConfig ندارد (مدل‌های DPDFNet اجرا نمی‌شوند)؛ AAR کنار گذاشته می‌شود و مسیر سبک sherpa-onnx 1.13.x جایش می‌آید."
+            echo "- AAR دارای پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig): ❌ → AAR حذف شد و مسیر سبک استفاده می‌شود" >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$AAR"
+          fi
+
+      # ═══════════════════════════════════════════════════════
+      # ۱-ب) دانلود مدل صدای Piper (فارسی) برای حالت آفلاین — داخل assets برنامه می‌رود (PiperLocal.ensureBundled)
+      #    • موتور آفلاین (sherpa-onnx) در مرحلهٔ بالا آمد؛ این‌جا «مدل صدا» می‌آید تا Piper از اولین اجرا بدون اینترنت و سرور کار کند
+      #    • برای ساخت APK سبک‌تر (حدود ۶۵ مگابایت کمتر): BUNDLE_PIPER_MODEL را 'false' کنید؛ کاربر مدل را در «موتور گفتار» دانلود می‌کند
+      #    • اگر دانلود خطا بدهد، بیلد ادامه می‌یابد (continue-on-error) و کاربر مدل را داخل برنامه دانلود می‌کند
+      #    • بسته باید tokens.txt داشته باشد (اعتبارسنجی)؛ بعد از بیلد موفق از ران‌نر پاک می‌شود
+      # ═══════════════════════════════════════════════════════
+      - name: Download Piper voice model (offline, bundled in app assets)
+        id: piper_model
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          ASSET_DIR: PersianFontKeyboard/app/src/main/assets/piper_models
+          BUNDLE_PIPER_MODEL: ${{ inputs.bundle_piper_model && 'true' || 'false' }}   # پیش‌فرض false؛ با اجرای دستی و تیک bundle_piper_model روشن می‌شود
+          PIPER_MODEL: vits-piper-fa_IR-gyro-medium
+        run: |
+          set -uo pipefail
+          if [ "$BUNDLE_PIPER_MODEL" != "true" ]; then
+            echo "ℹ️ BUNDLE_PIPER_MODEL=false؛ مدل Piper همراه برنامه نمی‌شود (کاربر داخل برنامه دانلود می‌کند)"
+            exit 0
+          fi
+          mkdir -p "$ASSET_DIR"
+          cd "$ASSET_DIR"
+          FILE="${PIPER_MODEL}.tar.bz2"
+
+          # سالم = tar.bz2 قابل‌خواندن و دارای tokens.txt و espeak-ng-data
+          valid_model() {
+            local f="$1" list
+            [ -s "$f" ] || return 1
+            list=$(tar -tjf "$f" 2>/dev/null) || return 1
+            case "$list" in *tokens.txt*) ;; *) return 1 ;; esac
+            case "$list" in *espeak-ng-data*) return 0 ;; *) return 1 ;; esac
+          }
+
+          rm -f ./*.part
+          if valid_model "$FILE"; then
+            echo "✅ $FILE از قبل موجود و سالم است"
+          else
+            URLS=(
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${FILE}"
+              "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/download/speech-models/${FILE}"
+            )
+            OK=0
+            for url in "${URLS[@]}"; do
+              GH_REPO=""
+              case "$url" in
+                https://github.com/*/releases/download/*)
+                  GH_REPO=$(printf '%s' "$url" | sed -E 's#https://github.com/([^/]+/[^/]+)/releases/download/.*#\1#')
+                  GH_TAG=$(printf '%s' "$url" | sed -E 's#https://github.com/[^/]+/[^/]+/releases/download/([^/]+)/.*#\1#')
+                  ;;
+              esac
+              EXPECTED_MODEL_SHA256=""
+              if [ -n "$GH_REPO" ]; then
+                RELEASE_JSON=$(curl -fsSL --connect-timeout 8 --max-time 20 --retry 1 \
+                  "https://api.github.com/repos/${GH_REPO}/releases/tags/${GH_TAG}" 2>/dev/null || true)
+                if [ -n "$RELEASE_JSON" ]; then
+                  EXPECTED_MODEL_SHA256=$(printf '%s' "$RELEASE_JSON" | jq -r --arg name "$FILE" \
+                    '.assets[]? | select(.name==$name) | .digest // empty' | head -n1)
+                fi
+              fi
+              for attempt in 1 2 3; do
+                echo "📥 دانلود $FILE از $url (تلاش $attempt از 3)..."
+                rm -f "${FILE}.part"
+                if curl -fL --retry 2 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 240 -o "${FILE}.part" "$url" \
+                   && valid_model "${FILE}.part"; then
+                  if [ -n "$EXPECTED_MODEL_SHA256" ]; then
+                    EXPECTED_MODEL_SHA256="${EXPECTED_MODEL_SHA256#sha256:}"
+                    if ! echo "$EXPECTED_MODEL_SHA256  ${FILE}.part" | sha256sum -c -; then
+                      echo "⚠️ SHA256 مدل با مقدار رسمی GitHub مطابقت ندارد."
+                      rm -f "${FILE}.part"
+                      continue
+                    fi
+                  else
+                    echo "⚠️ GitHub برای این Asset مقدار digest ارائه نکرد؛ فقط ساختار آرشیو بررسی می‌شود."
+                  fi
+                  mv -f "${FILE}.part" "$FILE"
+                  OK=1
+                  break 2
+                fi
+                echo "⚠️ تلاش $attempt ناموفق بود یا فایل ناقص/خراب بود"
+                rm -f "${FILE}.part"
+                sleep $((attempt * 8))
+              done
+            done
+            if [ "$OK" != "1" ]; then
+              echo "::warning::دانلود مدل Piper ناموفق بود؛ برنامه بدون مدل همراه ساخته می‌شود (کاربر داخل برنامه دانلود می‌کند)."
+              exit 1
+            fi
+          fi
+          SIZE=$(du -h "$FILE" | cut -f1)
+          SHA256=$(sha256sum "$FILE" | awk '{print $1}')
+          echo "🔐 SHA256 مدل Piper: $SHA256"
+          echo "✅ مدل صدای Piper آماده است: $FILE ($SIZE)"
+          {
+            echo "### 🗣️ مدل صدای Piper (آفلاین)"
+            echo "- مدل: \`$PIPER_MODEL\` — حجم: $SIZE (داخل APK/AAB)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.2'
+          cache-disabled: true   # نه کش می‌خونه، نه کش جدید می‌سازه
+          validate-wrappers: false
+
+      - name: Setup Android SDK
+        working-directory: ${{ github.workspace }}
+        run: |
+          export ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+
+          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
+            echo "📥 Downloading Android cmdline-tools..."
+            mkdir -p $ANDROID_HOME/cmdline-tools
+            cd /tmp
+            curl -sSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools
+            mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+            rm -f cmdline-tools.zip
+          fi
+
+          echo "✅ Android SDK آماده است"
+
+      - name: Accept Android SDK Licenses
+        working-directory: ${{ github.workspace }}
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Install Android 36 SDK platform & build-tools
+        working-directory: ${{ github.workspace }}
+        run: |
+          timeout --signal=TERM --kill-after=5s 12m \
+            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+
+      - name: Install NDK explicitly
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "📦 در حال نصب NDK 27.0.12077973..."
+          NDK_DIR="$ANDROID_HOME/ndk/27.0.12077973"
+          NDK_OK=0
+          for i in 1 2 3; do
+            if timeout --signal=TERM --kill-after=5s 12m \
+              $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" \
+              && [ -f "$NDK_DIR/source.properties" ]; then
+              NDK_OK=1
+              break
+            fi
+            echo "⚠️ تلاش $i شکست خورد، دوباره امتحان می‌کنم..."
+            rm -rf "$NDK_DIR"
+            if [ "$i" -lt 3 ]; then sleep 5; fi
+          done
+          if [ "$NDK_OK" != "1" ]; then
+            echo "::error::نصب NDK 27.0.12077973 پس از 3 تلاش ناموفق بود."
+            exit 1
+          fi
+          grep -E 'Pkg.Revision' "$NDK_DIR/source.properties" || true
+          echo "✅ NDK با موفقیت نصب و بررسی شد"
+
+      - name: Build tinyasr engine (Rust to libtinyasr.a)
+        continue-on-error: true
+        run: bash tools/build_tinyasr.sh
+
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Read app version from build.gradle
+        id: app_version
+        run: |
+          VERSION=$(grep -oP 'versionName\s*=?\s*"\K[^"]+' app/build.gradle | head -1)
+          if [ -z "$VERSION" ]; then
+            echo "❌ خطا: نسخه در app/build.gradle پیدا نشد!"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "📱 نسخه اپلیکیشن: $VERSION"
+
+      - name: Generate Changelog
+        id: changelog
+        working-directory: ${{ github.workspace }}
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          USE_NOTES=false
+          if [ -f release-notes/RELEASE_NOTES.md ]; then
+            NOTES=$(sed -e 's/\r$//' -e '/^[[:space:]]*<!--.*-->[[:space:]]*$/d' -e '/^---[[:space:]]*$/d' release-notes/RELEASE_NOTES.md)
+            if echo "$NOTES" | grep -qE "^[[:space:]]*- "; then
+              USE_NOTES=true
+            fi
+          fi
+
+          if [ "$USE_NOTES" = "true" ]; then
+            {
+              echo "CHANGELOG<<CHANGELOG_EOF"
+              echo ""
+              printf '%s\n' "$NOTES"
+              echo ""
+              echo "CHANGELOG_EOF"
+            } >> $GITHUB_OUTPUT
+            echo "✅ Changelog از release-notes/RELEASE_NOTES.md ساخته شد"
+            exit 0
+          fi
+
+          if [ -z "$PREV_TAG" ]; then
+            COMMITS=$(git log --no-merges --pretty=format:"%s" -20)
+          else
+            COMMITS=$(git log --no-merges --pretty=format:"%s" ${PREV_TAG}..HEAD)
+          fi
+
+          COMMITS=$(echo "$COMMITS" | grep -vE "^(Update|Create|Delete|Rename|Add|Upload|Move) .*\.[A-Za-z0-9]{1,6}$|^(Add|Upload) (files|file|folder) via upload|^Merge |^Revert |\[skip ci\]" || true)
+
+          FEATURES=$(echo "$COMMITS" | grep -E "^feat(\(.+\))?:" | sed -E 's/^feat(\(.+\))?:\s*/- ✨ /' || true)
+          FIXES=$(echo "$COMMITS" | grep -E "^fix(\(.+\))?:" | sed -E 's/^fix(\(.+\))?:\s*/- 🐛 /' || true)
+          DOCS=$(echo "$COMMITS" | grep -E "^docs(\(.+\))?:" | sed -E 's/^docs(\(.+\))?:\s*/- 📚 /' || true)
+          STYLE=$(echo "$COMMITS" | grep -E "^(style|refactor|perf)(\(.+\))?:" | sed -E 's/^(style|refactor|perf)(\(.+\))?:\s*/- 🔧 /' || true)
+          OTHERS=$(echo "$COMMITS" | grep -vE "^(feat|fix|docs|style|refactor|perf|chore|build|ci)(\(.+\))?:" | grep -v '^[[:space:]]*$' | sed 's/^/- /' || true)
+
+          if [ -z "$FEATURES$FIXES$DOCS$STYLE$OTHERS" ]; then
+            STYLE="- 🔧 بهبودهای جزئی و افزایش پایداری برنامه"
+          fi
+
+          {
+            echo "CHANGELOG<<CHANGELOG_EOF"
+            echo ""
+            [ -n "$FEATURES" ] && { echo "### ✨ ویژگی‌های جدید"; echo "$FEATURES"; echo ""; }
+            [ -n "$FIXES" ] && { echo "### 🐛 رفع باگ"; echo "$FIXES"; echo ""; }
+            [ -n "$DOCS" ] && { echo "### 📚 مستندات"; echo "$DOCS"; echo ""; }
+            [ -n "$STYLE" ] && { echo "### 🔧 بهبودها"; echo "$STYLE"; echo ""; }
+            [ -n "$OTHERS" ] && { echo "### 📌 سایر تغییرات"; echo "$OTHERS"; echo ""; }
+            echo "CHANGELOG_EOF"
+          } >> $GITHUB_OUTPUT
+          echo "✅ Changelog ساخته شد"
+
+      - name: Decode release keystore
+        run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
+
+      # ═══════════════════════════════════════════════════════
+      # بررسی سریع کامپایل کاتلین (پیش از بیلد کامل)
+      #    • خطاهای کدنویسی (مثل «Too many characters in a character literal») را با نام جداگانه و واضح نشان می‌دهد
+      #    • بیلد کامل ادامه می‌دهد و تسک‌های انجام‌شده را دوباره اجرا نمی‌کند (خروجی‌ها در همین job می‌مانند)
+      #    • خروجی در build.log هم ذخیره می‌شود تا مرحلهٔ آپلود لاگِ خطا آن را بگیرد
+      # ═══════════════════════════════════════════════════════
+      - name: Quick Kotlin compile check (غیرفعال)
+        if: ${{ false }}
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
+          else
+            gradle :app:compileReleaseKotlin --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
+          fi
+          exit ${PIPESTATUS[0]}
+
+      # تست‌های واحد؛ خطای آن‌ها فقط هشدار می‌دهد و انتشار را متوقف نمی‌کند
+      - name: Unit tests
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORG_GRADLE_PROJECT_sherpaVersion: ${{ inputs.use_sherpa_aar && '' || inputs.sherpa_version }}
+        run: |
+          set -o pipefail
+          GRADLE=gradle
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; fi
+          if ! $GRADLE :app:testReleaseUnitTest --no-daemon --console=plain --continue 2>&1 | tee test.log; then
+            echo "::warning title=Unit tests::بعضی تست‌ها شکست خوردند؛ لاگ مرحلهٔ Unit tests را ببینید"
+            exit 1
+          fi
+
+      - name: Build release APK & AAB
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          # توکن: sherpa.gradle با آن فهرست فایل‌های kotlin-api را از GitHub API می‌خواند (محدودیت نرخ ندارد)
+          GITHUB_TOKEN: ${{ github.token }}
+          # نسخهٔ قفل‌شدهٔ مسیر سبک (فقط وقتی AAR استفاده نمی‌شود؛ خالی = پیش‌فرض 1.13.7 ← 1.13.6)
+          ORG_GRADLE_PROJECT_sherpaVersion: ${{ inputs.use_sherpa_aar && '' || inputs.sherpa_version }}
+        run: |
+          # هنگام Cancel، فرایندهای فرزند را فوراً متوقف کن تا Gradle در پس‌زمینه نماند.
+          cleanup_on_cancel() {
+            echo "درخواست توقف دریافت شد؛ خاتمهٔ Gradle و فرایندهای فرزند..."
+            pkill -TERM -P $$ 2>/dev/null || true
+            pkill -TERM -f 'org.gradle.launcher.daemon|GradleWrapperMain' 2>/dev/null || true
+            sleep 2
+            pkill -KILL -f 'org.gradle.launcher.daemon|GradleWrapperMain' 2>/dev/null || true
+            exit 130
+          }
+          trap cleanup_on_cancel INT TERM
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleRelease bundleRelease --no-daemon --console=plain --stacktrace --warning-mode all 2>&1 | tee build.log
+            exit ${PIPESTATUS[0]}
+          else
+            gradle assembleRelease bundleRelease --no-daemon --console=plain --stacktrace --warning-mode all 2>&1 | tee build.log
+            exit ${PIPESTATUS[0]}
+          fi
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log
+          path: PersianFontKeyboard/build.log
+          retention-days: 3
+
+      - name: Rename APK & AAB
+        id: files
+        run: |
+          VERSION="${{ steps.app_version.outputs.VERSION }}"
+          BUILD_NUM="${{ github.run_number }}"
+          mkdir -p renamed
+
+          cp app/build/outputs/apk/release/app-release.apk \
+             "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          cp app/build/outputs/apk/release/app-release.apk \
+             "renamed/dabire_irani_iranian_script.apk"
+
+          cp app/build/outputs/bundle/release/app-release.aab \
+             "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
+          cp app/build/outputs/bundle/release/app-release.aab \
+             "renamed/dabire_irani_iranian_script.aab"
+
+          APK_SIZE=$(du -h "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk" | cut -f1)
+          echo "APK_SIZE=$APK_SIZE" >> $GITHUB_OUTPUT
+
+          echo "✅ فایل‌ها آماده شدند:"
+          ls -la renamed/
+
+      - name: Check APK exists
+        run: |
+          VERSION="${{ steps.app_version.outputs.VERSION }}"
+          BUILD_NUM="${{ github.run_number }}"
+          FILE="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          if [ ! -f "$FILE" ]; then
+            echo "❌ فایل APK پیدا نشد: $FILE"
+            exit 1
+          fi
+          echo "✅ فایل APK موجود است: $FILE"
+
+      # ═══════════════════════════════════════════════════════
+      # ۱-ج) گزارش حجم APK و AAB (پیش از حذف Releaseهای قبلی، تا با نسخهٔ قبلی مقایسه شود)
+      #    • توزیع حجم بر اساس بخش (lib به تفکیک ABI، assets، dex، res)، ۲۰ فایل بزرگ‌تر و فایل‌های مدل داخل APK
+      #    • فقط گزارش می‌دهد؛ اگر خطا بدهد بیلد را خراب نمی‌کند
+      # ═══════════════════════════════════════════════════════
+      - name: APK & AAB size report
+        id: size_report
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
+          BUNDLE_PIPER: ${{ inputs.bundle_piper_model && 'true' || 'false' }}
+        run: |
+          set -uo pipefail
+          APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          AAB="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
+          PREV=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" \
+            --jq '.assets[] | select(.name=="dabire_irani_iranian_script.apk") | .size' 2>/dev/null | head -n1 || true)
+          export APK AAB PREV
+
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, zipfile, collections
+
+          def hs(n):
+              n = float(n)
+              for u in ("B", "KB", "MB", "GB"):
+                  if n < 1024 or u == "GB":
+                      return f"{int(n)} B" if u == "B" else f"{n:.1f} {u}"
+                  n /= 1024
+
+          apk, aab = os.environ["APK"], os.environ["AAB"]
+          prev = os.environ.get("PREV", "").strip()
+          out = []
+          p = out.append
+          apk_size = os.path.getsize(apk)
+
+          p("## 📦 گزارش حجم APK و AAB")
+          p("")
+          p("| فایل | حجم |")
+          p("|---|---|")
+          p(f"| APK | **{hs(apk_size)}** |")
+          if os.path.exists(aab):
+              p(f"| AAB | **{hs(os.path.getsize(aab))}** |")
+          p("")
+          if prev.isdigit() and int(prev) > 0:
+              d = apk_size - int(prev)
+              p(f"نسبت به نسخهٔ قبلی ({hs(int(prev))}): **{'+' if d >= 0 else '−'}{hs(abs(d))}**")
+          else:
+              p("نسخهٔ قبلی برای مقایسه پیدا نشد.")
+
+          z = zipfile.ZipFile(apk)
+          infos = [i for i in z.infolist() if not i.is_dir()]
+
+          def cat(n):
+              if n.startswith("lib/"):
+                  parts = n.split("/")
+                  return f"lib/{parts[1]}" if len(parts) > 2 else "lib"
+              if n.startswith("assets/"):
+                  return "assets"
+              if n.startswith("res/") or n == "resources.arsc":
+                  return "res"
+              if n.endswith(".dex"):
+                  return "dex"
+              return "other"
+
+          agg = collections.defaultdict(lambda: [0, 0, 0])
+          for i in infos:
+              a = agg[cat(i.filename)]
+              a[0] += i.compress_size
+              a[1] += i.file_size
+              a[2] += 1
+
+          p("")
+          p("### 🧩 توزیع حجم داخل APK")
+          p("| بخش | تعداد فایل | فشرده | خام |")
+          p("|---|---|---|---|")
+          for k, v in sorted(agg.items(), key=lambda kv: -kv[1][0]):
+              p(f"| `{k}` | {v[2]} | {hs(v[0])} | {hs(v[1])} |")
+          abis = sorted(k for k in agg if k.startswith("lib/"))
+          if len(abis) > 1:
+              p("")
+              p(f"💡 کتابخانه‌های native برای {len(abis)} معماری در APK هست ({', '.join(a[4:] for a in abis)}). محدودکردن ABI حجم را کم می‌کند، ولی گوشی‌های قدیمی‌تر را از دست می‌دهد.")
+
+          p("")
+          p("### 🏋️ ۲۰ فایل بزرگ‌تر")
+          p("| فایل | فشرده | خام |")
+          p("|---|---|---|")
+          for i in sorted(infos, key=lambda i: -i.compress_size)[:20]:
+              p(f"| `{i.filename}` | {hs(i.compress_size)} | {hs(i.file_size)} |")
+
+          exts = (".onnx", ".tzf", ".tzf.gz", ".tar.bz2", ".gguf", ".ggml")
+          def is_model(i):
+              n = i.filename.lower()
+              return ("piper_models/" in n or "speech_packs/" in n or n.endswith(exts)
+                      or (n.startswith("assets/") and n.endswith(".bin") and i.compress_size > 1_000_000))
+          models = [i for i in infos if is_model(i)]
+          p("")
+          p("### 🎙️ فایل‌های مدل و گفتار داخل APK")
+          if models:
+              p("| فایل | فشرده |")
+              p("|---|---|")
+              for i in sorted(models, key=lambda i: -i.compress_size):
+                  p(f"| `{i.filename}` | {hs(i.compress_size)} |")
+          else:
+              p("هیچ فایل مدلی داخل APK نیست.")
+          print("\n".join(out))
+          PY
+
+          LIST=$(unzip -Z1 "$APK")
+          PIPER_IN_APK=false
+          if grep -q '^assets/piper_models/' <<< "$LIST"; then PIPER_IN_APK=true; fi
+          {
+            echo ""
+            echo "- مدل Piper داخل APK: \`${PIPER_IN_APK}\` (تنظیم همراه‌کردن: \`${BUNDLE_PIPER}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PIPER_IN_APK" = "true" ] && [ "$BUNDLE_PIPER" != "true" ]; then
+            echo "::warning::مدل Piper داخل APK هست، با اینکه همراه‌کردنش خاموش است. فایل جامانده در assets/piper_models را بررسی کنید."
+          fi
+          echo "APK_BYTES=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
+          echo "✅ گزارش حجم در خلاصهٔ اجرا (Summary) ثبت شد"
+
+      # ═══════════════════════════════════════════════════════
+      # ۱-د) بررسی موتورهای گفتار داخل APK (فقط گزارش/هشدار؛ بیلد را خراب نمی‌کند)
+      #    • sherpa: کتابخانهٔ بومی arm64، پل اتصال (SherpaAsrBridge) و بخش جداسازی گفتار (OfflineSpeechDenoiser + SherpaDenoiseBridge)
+      #      باید داخل APK باشند؛ وگرنه برنامه می‌نویسد «موتور sherpa در این بیلد نیست» و «دوبلهٔ پیشرفته» کار نمی‌کند
+      #    • Vosk: libvosk.so نباید داخل APK باشد (ماژولار است؛ کاربر داخل برنامه دانلودش می‌کند)، مگر با voskBundled=true
+      # ═══════════════════════════════════════════════════════
+      - name: Verify speech engines inside the APK
+        continue-on-error: true
+        env:
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          set -uo pipefail
+          APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
+          LIST=$(unzip -Z1 "$APK")
+          SHERPA_SO=no; SHERPA_BRIDGE=no; SHERPA_DENOISER=no; DENOISE_BRIDGE=no; DPDFNET_CFG=no; VOSK_SO=no; SHERPA_API=no; SHERPA_TTS=no
+          grep -q '^lib/arm64-v8a/libsherpa-onnx-jni.so$' <<< "$LIST" && SHERPA_SO=yes
+          # dex در فایل موقت ریخته می‌شود (grep -q داخل pipe با pipefail گاهی به‌اشتباه شکست گزارش می‌کرد)
+          unzip -p "$APK" 'classes*.dex' > /tmp/all-classes.dex 2>/dev/null || true
+          grep -aq 'translate/SherpaAsrBridge' /tmp/all-classes.dex && SHERPA_BRIDGE=yes
+          grep -aq 'sherpa/onnx/OfflineRecognizer' /tmp/all-classes.dex && SHERPA_API=yes
+          grep -aq 'sherpa/onnx/OfflineTts' /tmp/all-classes.dex && SHERPA_TTS=yes
+          grep -aq 'sherpa/onnx/OfflineSpeechDenoiser' /tmp/all-classes.dex && SHERPA_DENOISER=yes
+          grep -aq 'translate/SherpaDenoiseBridge' /tmp/all-classes.dex && DENOISE_BRIDGE=yes
+          grep -aq 'sherpa/onnx/OfflineSpeechDenoiserDpdfNetModelConfig' /tmp/all-classes.dex && DPDFNET_CFG=yes
+          rm -f /tmp/all-classes.dex
+          grep -q '/libvosk.so$' <<< "$LIST" && VOSK_SO=yes
+          {
+            echo "### 🎙️ موتورهای گفتار داخل APK"
+            echo "| مورد | وضعیت |"
+            echo "|---|---|"
+            echo "| sherpa-onnx (کتابخانهٔ بومی arm64) | ${SHERPA_SO} |"
+            echo "| sherpa-onnx (پل اتصال SherpaAsrBridge) | ${SHERPA_BRIDGE} |"
+            echo "| sherpa-onnx (کلاس‌های Kotlin: OfflineRecognizer) | ${SHERPA_API} |"
+            echo "| Piper (کلاس OfflineTts) | ${SHERPA_TTS} |"
+            echo "| جداسازی گفتار (کلاس OfflineSpeechDenoiser) | ${SHERPA_DENOISER} |"
+            echo "| جداسازی گفتار (پل SherpaDenoiseBridge) | ${DENOISE_BRIDGE} |"
+            echo "| پشتیبانی DPDFNet (OfflineSpeechDenoiserDpdfNetModelConfig) | ${DPDFNET_CFG} (اگر no: فقط GTCRN کار می‌کند) |"
+            echo "| Vosk (libvosk.so داخل APK) | ${VOSK_SO} (انتظار: no؛ جداشدنی) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SHERPA_SO" != yes ] || [ "$SHERPA_BRIDGE" != yes ] || [ "$SHERPA_API" != yes ]; then
+            echo "::warning::موتور sherpa کامل داخل APK نیست (کتابخانه: $SHERPA_SO، پل: $SHERPA_BRIDGE، کلاس‌های Kotlin: $SHERPA_API). احتمالاً دانلود از GitHub هنگام بیلد خطا داده؛ لاگ مرحلهٔ Build را برای «sherpa:» ببینید."
+          fi
+          if [ "$SHERPA_TTS" != yes ]; then
+            echo "::warning::کلاس OfflineTts (Piper روی گوشی) داخل APK نیست؛ حالت آفلاین Piper کار نمی‌کند (لاگ Build را برای «sherpa:» ببینید)."
+          fi
+          if [ "$SHERPA_DENOISER" != yes ] || [ "$DENOISE_BRIDGE" != yes ]; then
+            echo "::warning::بخش جداسازی گفتار (دوبلهٔ پیشرفته) داخل APK نیست (OfflineSpeechDenoiser: $SHERPA_DENOISER، SherpaDenoiseBridge: $DENOISE_BRIDGE). لاگ مرحلهٔ Build را برای «sherpa:» ببینید؛ معمولاً دانلود فایل‌های Kotlin ناموفق بوده است."
+          fi
+          if [ "$DPDFNET_CFG" != yes ]; then
+            echo "::warning::نسخهٔ sherpa-onnx داخل APK پشتیبانی DPDFNet ندارد؛ مدل‌های DPDFNet اجرا نمی‌شوند و فقط GTCRN کار می‌کند."
+          fi
+          if [ "$VOSK_SO" = yes ]; then
+            echo "::warning::libvosk.so داخل APK هست؛ voskBundled=true است یا حذفش کار نکرده."
+          fi
+
+      # ═══════════════════════════════════════════════════════
+      # ۲) حذف فایل‌های موتور گفتار پس از بیلد — چه موفق چه ناموفق (if: always())
+      #    فقط از دیسک ران‌نر پاک می‌شود؛ هیچ commit/push ای انجام نمی‌شود، پس این فایل (build.yml)
+      #    دوباره خودکار اجرا نمی‌شود. ران‌نر هر بار تازه است، پس نگه‌داشتن فایل برای «دانلود دوباره‌نشدن» فایده‌ای ندارد.
+      #    شامل: AAR کامل، مدل Piper، و دانلودهای مسیر سبک گریدل (app/build/sherpa)
+      # ═══════════════════════════════════════════════════════
+      - name: Delete downloaded sherpa-onnx engine files (after build, success or failure)
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -f PersianFontKeyboard/app/libs/sherpa-onnx-*.aar PersianFontKeyboard/app/libs/sherpa-onnx-*.aar.part
+          rm -f PersianFontKeyboard/app/src/main/assets/piper_models/*.tar.bz2 PersianFontKeyboard/app/src/main/assets/piper_models/*.part
+          rm -rf PersianFontKeyboard/app/build/sherpa
+          rm -rf PersianFontKeyboard/app/src/main/java/com/k2fsa
+          rm -f /tmp/sherpa-classes.jar /tmp/all-classes.dex
+          echo "🧹 فایل‌های موتور گفتار (sherpa-onnx) و مدل صدای Piper پس از بیلد حذف شدند"
+
+      # ═══════════════════════════════════════════════════════
+      # حذف Release های قبلی از مخزن اصلی
+      # ═══════════════════════════════════════════════════════
+      - name: Delete all previous releases (main repo)
+        working-directory: ${{ github.workspace }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "🗑️  در حال حذف Release های قبلی از مخزن اصلی..."
+          RELEASES=$(curl -s -X GET \
+            -H "Authorization: token $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/releases?per_page=100")
+          echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
+            if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
+              echo "  ➜ حذف Release: $tag (id=$id)"
+              curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/$id"
+              curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${{ github.repository }}/git/refs/tags/$tag"
+            fi
+          done
+          echo "✅ تمام Release های قبلی مخزن اصلی حذف شدند"
+
+      # ═══════════════════════════════════════════════════════
+      # ساخت Release جدید در مخزن اصلی
+      # ═══════════════════════════════════════════════════════
+      - name: Create Release in main repo
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.aab
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.aab
+          tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+          name: "دبیره ایرانی ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
+          body: |
+            ## 📦 دبیره ایرانی - نسخه ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+
+            ${{ steps.changelog.outputs.CHANGELOG }}
+
+            ---
+
+            ### 📥 دانلود
+            - **APK** (اندروید): `dabire_irani_iranian_script.apk`
+            - **AAB** (کافه‌بازار/پلی): `dabire_irani_iranian_script.aab`
+
+            ### 🔗 لینک‌های مرتبط
+            - [📥 صفحه دانلود](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
+            - [🐛 گزارش باگ](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ═══════════════════════════════════════════════════════
+      # ℹ️ همگام‌سازی فونت‌ها (WebIraniDabire و Ancient-Iranian-script-download-)
+      #    از این فایل برداشته شد و به فایل مستقل زیر منتقل شد:
+      #    .github/workflows/sync-fonts.yml
+      # ═══════════════════════════════════════════════════════
+      
+      - name: Force kill orphan Java processes
+        if: always()
+        run: |
+          echo "🧹 در حال خاتمه اجباری فرآیندهای جاوا..."
+          pkill -9 -x java || true
+          echo "✅ فرآیندهای جاوا متوقف شدند"
+
+      # ═══════════════════════════════════════════════════════
+      # حذف همه کش‌های Actions در پایان (حتی اگر بیلد fail شد)
+      # ═══════════════════════════════════════════════════════
+      - name: Delete all Actions caches
+        if: success()
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "🧹 در حال حذف همه کش‌های Actions..."
+          gh cache delete --all --repo "${{ github.repository }}" || true
+          echo "✅ کش‌ها پاک شدند"
+
+      # ═══════════════════════════════════════════════════════
+      # پس از بیلد: بررسی آنچه روی گیت‌هاب مانده (کش‌ها، Releaseها، فایل‌های مدل/موتور در ران‌نر)
+      #    • فقط گزارش می‌دهد؛ هرگز بیلد را خراب نمی‌کند
+      # ═══════════════════════════════════════════════════════
+      - name: Post-build leftover check (workspace, caches, releases)
+        if: always()
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          LEFT=$(find PersianFontKeyboard/app -type f \( -path '*/assets/piper_models/*' -o -name 'sherpa-onnx*.aar' -o -name 'sherpa-onnx*.part' \) 2>/dev/null || true)
+          CACHE_COUNT=$(gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json id --jq 'length' 2>/dev/null || echo "؟")
+          CACHE_BYTES=$(gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json sizeInBytes --jq '[.[].sizeInBytes] | add // 0' 2>/dev/null || echo 0)
+          REL_COUNT=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq 'length' 2>/dev/null || echo "؟")
+          {
+            echo "## 🧹 بررسی پس از بیلد"
+            echo ""
+            echo "| مورد | وضعیت |"
+            echo "|---|---|"
+            if [ -z "$LEFT" ]; then
+              echo "| فایل موتور/مدل جامانده در ران‌نر | ✅ ندارد |"
+            else
+              echo "| فایل موتور/مدل جامانده در ران‌نر | ⚠️ دارد (ران‌نر پس از اجرا نابود می‌شود؛ مخزن تغییری نمی‌کند) |"
+            fi
+            echo "| کش‌های Actions | ${CACHE_COUNT} مورد ($(( CACHE_BYTES / 1048576 )) MB) |"
+            echo "| Releaseهای مخزن | ${REL_COUNT} مورد |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$LEFT" ]; then
+            echo "فایل‌های جامانده:"; echo "$LEFT"
+          fi
