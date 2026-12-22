@@ -10,4 +10,7 @@
          فهرست‌های واردشده از گوشی هم ممکن است نام کاربری و رمز داخل لینک‌ها داشته باشند -->
     <exclude domain="sharedpref" path="satellite_tv_secure.xml" />
     <exclude domain="file" path="satellite_tv_local" />
+    <!-- دستیار صوتی: فایل مدل (سقف پشتیبان ۲۵ مگابایت است) و جمله‌های نفهمیده که فقط روی گوشی می‌مانند -->
+    <exclude domain="file" path="ai_model" />
+    <exclude domain="sharedpref" path="voice_assistant.xml" />
 </full-backup-content>

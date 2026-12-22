@@ -23,6 +23,7 @@ class StudioApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(com.example.persianfontkeyboard.assistant.AssistantHost)
         // موتور بومی Vosk جداشدنی است (اگر دانلود شده باشد پیدایش می‌کند)؛ فقط Context را نگه می‌دارد
         VoskRuntime.attach(this)
         // امضای خروجی‌ها (برند) برای رسم در همهٔ خروجی‌ها

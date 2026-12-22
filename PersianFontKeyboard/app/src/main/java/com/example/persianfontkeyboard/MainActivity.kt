@@ -36,7 +36,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.min
 
-class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physical.AppKeyboardHider {
+class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assistant.VoiceScreen, com.example.persianfontkeyboard.physical.AppKeyboardHider {
 
     private companion object {
         /** بیشینهٔ طول متنی که در Bundle وضعیت صفحه گذاشته می‌شود؛ بیشتر از آن فقط در پیش‌نویس. */
@@ -44,6 +44,11 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
     }
 
     private lateinit var editText: EditText
+    /** نوشته‌های دستیار (برای «برگردون») */
+    /** خروجیِ صوتی پنجرهٔ اشتراک باز نمی‌کند تا بدون لمس بماند */
+    private var voiceExport = false
+    private var voiceShare = false
+    private val voiceWrites = ArrayDeque<Pair<Int, String>>()
     private lateinit var textScrollView: ScrollView
     private lateinit var customKeyboard: CustomKeyboardView
     private lateinit var scriptLabel: TextView
@@ -791,6 +796,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
      * بلوک‌ها با همان موتور طراحی آزاد رسم می‌شوند. ساخت هندسهٔ قلم‌ها پس‌زمینه‌ای است، پس روی نخ جدا اجرا می‌شود.
      */
     private fun saveRichPng(bg: ExportBg?, sticker: Boolean) {
+        val share = voiceShare
         val snap = android.text.SpannableStringBuilder(editText.text)
         val sizePx = currentTextSizeSp * resources.displayMetrics.density
         val color = TextColorManager.getColor(this)
@@ -827,6 +833,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
                             Toast.LENGTH_LONG
                         ).show()
                         if (sticker) startActivity(StickerUtils.shareIntent(this, file))
+                        else if (share) sharePdfOrImage(file, "image/png")
                     }
                 } finally {
                     layers.recycle()
@@ -1304,6 +1311,11 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.physic
 
         // تور آموزشی اولیه (اختیاری): اگر فعال باشد و برای این آیتم پیامی در فایل تور باشد، نشان داده می‌شود
         com.example.persianfontkeyboard.onboarding.OnboardingTour.onMenuItem(this, item.itemId)
+
+        // همان پنجرهٔ تنظیماتِ دکمهٔ 🎙 (نگه‌داشتن)
+        if (item.itemId == R.id.nav_voice_assistant) {
+            window.decorView.findViewWithTag<View>(com.example.persianfontkeyboard.assistant.ScreenNumbers.MIC_TAG)?.performLongClick()
+        }
 
         // سخنگو: نام آیتم انتخاب‌شده با TalkBack اعلام می‌شود (اگر کاربر روشن گذاشته باشد)
         SpeakingApp.onMenuItem(editText, item.title ?: "")
@@ -2899,6 +2911,7 @@ R.id.nav_backup ->
      * ساخت هندسهٔ قلم‌ها پس‌زمینه‌ای است و نباید نخ اصلی را مسدود کند.
      */
     private fun buildRichFile(prefix: String, ext: String, mime: String, build: (java.io.File, CharSequence) -> Unit) {
+        val quiet = voiceExport
         val snap = android.text.SpannableStringBuilder(editText.text)
         val file = timestampedFile(prefix, ext)
         Toast.makeText(this, AppLang.t("در حال ساخت فایل…", "Creating the file…"), Toast.LENGTH_SHORT).show()
@@ -2908,7 +2921,7 @@ R.id.nav_backup ->
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     Toast.makeText(this, AppLang.t("فایل ذخیره شد:\n${file.absolutePath}", "File saved:\n${file.absolutePath}"), Toast.LENGTH_LONG).show()
-                    sharePdfOrImage(file, mime)
+                    if (!quiet) sharePdfOrImage(file, mime)
                 }
             } catch (e: Throwable) {
                 file.delete()
@@ -2959,7 +2972,7 @@ R.id.nav_backup ->
                 Toast.LENGTH_LONG
             ).show()
 
-            sharePdfOrImage(
+            if (!voiceExport) sharePdfOrImage(
                 file,
                 "application/pdf"
             )
@@ -2971,6 +2984,81 @@ R.id.nav_backup ->
                 AppLang.t("خطا در ساخت PDF: ${e.message}", "Error creating PDF: ${e.message}"),
                 Toast.LENGTH_LONG
             ).show()
+        }
+    }
+
+    override fun voiceCommands() = com.example.persianfontkeyboard.assistant.mainScreenCommands(
+        farsiKeyboard = {
+            check(customKeyboard.selectScriptByName("عربی / فارسی")) { "خط فارسی پیدا نشد" }
+            "کیبورد فارسی شد"
+        },
+        exportFaravahar = {
+            check(editText.text.isNotBlank()) { "متنی برای خروجی نیست" }
+            voiceExport = true
+            try { exportImageWith(ExportBg.FARAVAHAR) } finally { voiceExport = false }
+            "خروجی عکس را شروع کردم"
+        },
+        clearText = { editText.text.clear(); voiceWrites.clear(); "متن پاک شد" },
+        sharePhoto = {
+            check(editText.text.isNotBlank()) { "متنی برای خروجی نیست" }
+            voiceShare = true
+            try { exportImageWith(ExportBg.FARAVAHAR) } finally { voiceShare = false }
+            "برنامهٔ مقصد را انتخاب کنید"
+        },
+        exportPdf = {
+            check(editText.text.isNotBlank()) { "متنی برای خروجی نیست" }
+            voiceExport = true
+            try { exportPdfWith(ExportBg.WHITE) } finally { voiceExport = false }
+            "ساخت پی دی اف را شروع کردم"
+        },
+        exportWord = {
+            check(editText.text.isNotBlank()) { "متنی برای خروجی نیست" }
+            voiceExport = true
+            try { exportDocxText() } finally { voiceExport = false }
+            "ساخت فایل ورد را شروع کردم"
+        },
+        copyText = {
+            check(editText.text.isNotBlank()) { "متنی برای کپی نیست" }
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("text", editText.text.toString()))
+            "کپی شد"
+        },
+        biggerText = { voiceResize(4f) },
+        smallerText = { voiceResize(-4f) },
+        readText = {
+            check(editText.text.isNotBlank()) { "متنی برای خواندن نیست" }
+            SpeechQuick.speak(this, SpeechQuick.textOf(editText))
+            "" // پاسخ صوتی روی خواندن متن نیفتد
+        },
+        stopReading = { SpeechQuick.stop(); "خواندن قطع شد" },
+        countWords = { com.example.persianfontkeyboard.assistant.countText(editText.text.toString()) }
+    )
+
+    private fun voiceResize(delta: Float): String {
+        val size = (currentTextSizeSp + delta).coerceIn(TextSizeManager.MIN_SP, 60f)
+        check(size != currentTextSizeSp) { "اندازه بیشتر از این تغییر نمی‌کند" }
+        currentTextSizeSp = size
+        editText.textSize = size
+        TextSizeManager.set(this, size)
+        findViewById<SeekBar>(R.id.fontSizeSeekBar)?.let { it.progress = size.toInt().coerceAtMost(it.max) }
+        updateLineNumbers()
+        return "اندازهٔ متن ${size.toInt()} شد"
+    }
+
+    override val voiceTarget = object : com.example.persianfontkeyboard.assistant.DictationTarget {
+        override fun insert(text: String, glue: Boolean) {
+            val at = editText.selectionEnd.coerceIn(0, editText.text.length)
+            val space = if (glue && at > 0 && !editText.text[at - 1].isWhitespace()) " " else ""
+            editText.text.insert(at, space + text)
+            voiceWrites.add(at to (space + text))
+        }
+
+        override fun undo(): Boolean {
+            val (at, text) = voiceWrites.removeLastOrNull() ?: return false
+            val end = at + text.length
+            if (end > editText.text.length || editText.text.substring(at, end) != text) return false
+            editText.text.delete(at, end)
+            return true
         }
     }
 
@@ -3015,7 +3103,7 @@ R.id.nav_backup ->
                 Toast.LENGTH_LONG
             ).show()
 
-            sharePdfOrImage(
+            if (!voiceExport) sharePdfOrImage(
                 file,
                 "image/png"
             )
@@ -3068,7 +3156,7 @@ R.id.nav_backup ->
                 AppLang.t("فایل DOCX ذخیره شد:\n${file.absolutePath}", "DOCX file saved:\n${file.absolutePath}"),
                 Toast.LENGTH_LONG
             ).show()
-            sharePdfOrImage(file, DocxWriter.MIME)
+            if (!voiceExport) sharePdfOrImage(file, DocxWriter.MIME)
         } catch (e: Exception) {
             Toast.makeText(
                 this,

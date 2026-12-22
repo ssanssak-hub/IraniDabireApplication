@@ -56,3 +56,6 @@
 -keep class com.yausername.** { *; }
 -keep class com.fasterxml.jackson.** { *; }
 -dontwarn com.fasterxml.jackson.**
+
+# LiteRT-LM (JNI)
+-keep class com.google.ai.edge.litertlm.** { *; }

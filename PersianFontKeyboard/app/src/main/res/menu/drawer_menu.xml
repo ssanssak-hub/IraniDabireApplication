@@ -235,6 +235,10 @@
             android:title="@string/menu_glide_typing"
             android:checkable="true" />
 
+        <item android:id="@+id/nav_voice_assistant"
+            android:icon="@android:drawable/ic_btn_speak_now"
+            android:title="@string/menu_voice_assistant" />
+
         <item android:id="@+id/nav_system_keyboard"
             android:icon="@android:drawable/ic_menu_call"
             android:title="@string/menu_system_keyboard"

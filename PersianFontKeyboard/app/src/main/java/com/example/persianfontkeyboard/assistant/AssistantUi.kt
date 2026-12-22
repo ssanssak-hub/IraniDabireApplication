@@ -1,0 +1,134 @@
+package com.example.persianfontkeyboard.assistant
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.text.InputType
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.example.persianfontkeyboard.AppLang
+
+/** تنظیمات، راهنمای دستورها و دفترچهٔ نفهمیده‌ها (فقط روی گوشی). */
+class PrefShortcuts(context: Context) : ShortcutStore {
+    private val p = context.getSharedPreferences("voice_shortcuts", Context.MODE_PRIVATE)
+    override fun all(): Map<String, String> = p.all.mapValues { it.value.toString() }
+    override fun put(name: String, steps: String) = p.edit().putString(name, steps).apply()
+    override fun remove(name: String) = p.edit().remove(name).apply()
+}
+
+object AssistantPrefs {
+    private fun p(c: Context) = c.getSharedPreferences("voice_assistant", Context.MODE_PRIVATE)
+    fun flag(c: Context, key: String, default: Boolean) = p(c).getBoolean(key, default)
+    fun set(c: Context, key: String, value: Boolean) = p(c).edit().putBoolean(key, value).apply()
+    fun log(c: Context) = p(c).getString("unknown", "").orEmpty()
+    fun wakeWord(c: Context) = p(c).getString("wake", null)?.takeIf { it.isNotBlank() } ?: "دستیار"
+    fun offMinutes(c: Context) = p(c).getInt("offMinutes", 2)
+    fun save(c: Context, wake: String, minutes: Int) =
+        p(c).edit().putString("wake", wake.trim()).putInt("offMinutes", minutes.coerceIn(1, 30)).apply()
+    fun addUnknown(c: Context, text: String) {
+        if (!flag(c, "keepUnknown", false)) return
+        val lines = (log(c).lines() + text.replace('\n', ' ')).filter { it.isNotBlank() }.takeLast(100)
+        p(c).edit().putString("unknown", lines.joinToString("\n")).apply()
+    }
+    fun clearLog(c: Context) = p(c).edit().remove("unknown").apply()
+}
+
+object AssistantUi {
+    private const val MODEL_URL = "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/en-fa.tzf.gz"
+
+    fun help(act: Activity, examples: List<String>) {
+        AlertDialog.Builder(act).setTitle(AppLang.t("اینجا چی بگم؟", "What can I say?"))
+            .setItems(examples.toTypedArray(), null).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+            // بدون لمس هم بسته شود تا گوش‌دادن ادامه پیدا کند
+            .also { d -> d.window?.decorView?.postDelayed({ if (d.isShowing && !act.isFinishing) d.dismiss() }, 12_000) }
+    }
+
+    fun answer(act: Activity, text: String) {
+        val d = AlertDialog.Builder(act).setTitle(AppLang.t("راهنما", "Guide")).setMessage(text)
+            .setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+        d.window?.decorView?.postDelayed({ if (d.isShowing && !act.isFinishing) d.dismiss() }, 12_000)
+    }
+
+    fun modelMissing(act: Activity) {
+        AlertDialog.Builder(act).setTitle(AppLang.t("مدل گفتار فارسی نصب نیست", "No Persian speech model"))
+            .setMessage(AppLang.t(
+                "دستیار برای شنیدن فارسی به یک مدل روی گوشی نیاز دارد (en-fa، حدود ۳۰ مگابایت). آن را دانلود کنید و از «نصب مدل» اضافه کنید.",
+                "The assistant needs an on-device Persian model (en-fa, about 30 MB). Download it, then add it from Install model."))
+            .setPositiveButton(AppLang.t("نصب مدل", "Install model")) { _, _ ->
+                act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.dictionary.SttEngineActivity"))
+            }
+            .setNeutralButton(AppLang.t("دانلود با مرورگر", "Download in browser")) { _, _ ->
+                act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MODEL_URL)))
+            }
+            .setNegativeButton(AppLang.t("بعداً", "Later"), null).show()
+    }
+
+    fun settings(act: Activity, examples: List<String>, tutorial: () -> Unit, testMic: () -> Unit, onClose: () -> Unit) {
+        val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
+        fun check(key: String, default: Boolean, fa: String, en: String) = box.addView(CheckBox(act).apply {
+            text = AppLang.t(fa, en)
+            isChecked = AssistantPrefs.flag(act, key, default)
+            setOnCheckedChangeListener { _, on -> AssistantPrefs.set(act, key, on) }
+        })
+        check("enabled", false, "دستیار روشن باشد", "Assistant on")
+        check("continuous", false, "گوش‌دادن مداوم (با کلمهٔ بیدارباش)", "Continuous listening (with wake word)")
+        check("speak", false, "پاسخ صوتی (نیاز به صدای فارسی گوشی)", "Spoken replies (needs a Persian voice)")
+        check("confirm", true, "تأیید پیش از کارهای حساس", "Confirm sensitive actions")
+        check("useModel", false, "استفاده از مدل برای جمله‌های نفهمیده", "Use the AI model for unrecognised sentences")
+        check("keepUnknown", false, "ذخیرهٔ جمله‌های نفهمیده (فقط روی گوشی)", "Keep unrecognised sentences (on device)")
+        fun field(label: String, value: String, type: Int): EditText {
+            box.addView(TextView(act).apply { text = label })
+            return EditText(act).apply { inputType = type; setText(value); box.addView(this) }
+        }
+        val wake = field(AppLang.t("کلمهٔ بیدارباش", "Wake word"), AssistantPrefs.wakeWord(act), InputType.TYPE_CLASS_TEXT)
+        val off = field(AppLang.t("خاموشی خودکار پس از چند دقیقه سکوت", "Auto-off after silent minutes"),
+            AssistantPrefs.offMinutes(act).toString(), InputType.TYPE_CLASS_NUMBER)
+        box.addView(Button(act).apply { text = AppLang.t("آزمایش میکروفون", "Test microphone"); setOnClickListener { testMic() } })
+        box.addView(Button(act).apply { text = AppLang.t("فهرست دستورها", "Commands"); setOnClickListener { help(act, examples) } })
+        box.addView(Button(act).apply { text = AppLang.t("نفهمیده‌ها", "Unrecognised"); setOnClickListener { unknown(act) } })
+        box.addView(TextView(act).apply { text = AppLang.t("مدل گفتار فارسی (en-fa، حدود ۳۰ مگابایت):", "Persian speech model (en-fa, about 30 MB):") })
+        box.addView(Button(act).apply {
+            text = AppLang.t("دانلود با مرورگر", "Download in browser")
+            setOnClickListener { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MODEL_URL))) }
+        })
+        box.addView(Button(act).apply {
+            text = AppLang.t("افزودن دستی مدل / انتخاب موتور", "Add model file / choose engine")
+            setOnClickListener { act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.dictionary.SttEngineActivity")) }
+        })
+        box.addView(Button(act).apply {
+            text = AppLang.t("مدل هوش مصنوعی", "AI model")
+            setOnClickListener { (act as? androidx.activity.ComponentActivity)?.let(AiModelUi::show) }
+        })
+        var practise = false
+        val d = AlertDialog.Builder(act).setTitle(AppLang.t("دستیار صوتی", "Voice assistant"))
+            .setView(ScrollView(act).apply { addView(box) })
+            .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
+            .setNeutralButton(AppLang.t("آموزش", "Practice")) { _, _ -> practise = true }
+            .create()
+        d.setOnDismissListener {
+            AssistantPrefs.save(act, wake.text.toString(), off.text.toString().toIntOrNull() ?: 2)
+            onClose()
+            val on = AssistantPrefs.flag(act, "enabled", false)
+            if (on && (practise || !AssistantPrefs.flag(act, "tutorialDone", false))) tutorial()
+        }
+        d.show()
+    }
+
+    private fun unknown(act: Activity) {
+        val log = AssistantPrefs.log(act)
+        val d = AlertDialog.Builder(act).setTitle(AppLang.t("نفهمیده‌ها", "Unrecognised"))
+            .setMessage(log.ifBlank { AppLang.t("خالی است", "Empty") })
+            .setPositiveButton(AppLang.t("بستن", "Close"), null)
+        if (log.isNotBlank()) d.setNegativeButton(AppLang.t("پاک کردن", "Clear")) { _, _ -> AssistantPrefs.clearLog(act) }
+            .setNeutralButton(AppLang.t("فرستادن", "Send")) { _, _ ->
+                act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log), null))
+            }
+        d.show()
+    }
+}

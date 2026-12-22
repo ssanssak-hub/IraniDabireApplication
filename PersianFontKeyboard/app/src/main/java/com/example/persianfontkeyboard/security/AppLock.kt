@@ -54,6 +54,8 @@ object AppLock {
     // ------------------------------------------------------------ تنظیمات
     fun isEnabled(ctx: Context) = prefs(ctx).getBoolean(K_ENABLED, false)
     fun method(ctx: Context) = prefs(ctx).getInt(K_METHOD, METHOD_DEVICE)
+    /** قفل روشن است و هنوز باز نشده. */
+    fun isLocked(ctx: Context) = isEnabled(ctx) && !unlocked
     fun setMethod(ctx: Context, m: Int) = prefs(ctx).edit().putInt(K_METHOD, m).apply()
     fun timeoutSec(ctx: Context) = prefs(ctx).getInt(K_TIMEOUT, 30)
     fun setTimeoutSec(ctx: Context, s: Int) = prefs(ctx).edit().putInt(K_TIMEOUT, s).apply()

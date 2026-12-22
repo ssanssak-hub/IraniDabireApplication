@@ -1,0 +1,149 @@
+package com.example.persianfontkeyboard.assistant
+
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.example.persianfontkeyboard.AppLang
+import java.util.WeakHashMap
+
+/** صفحه‌ای که دستور یا متنِ مخصوص خودش دارد. */
+interface VoiceScreen {
+    fun voiceCommands(): List<VoiceCommand>
+    val voiceTarget: DictationTarget
+}
+
+/** دستیار را روی همهٔ صفحه‌های غیرمدیریتی سوار می‌کند. */
+object AssistantHost : Application.ActivityLifecycleCallbacks {
+    private val active = WeakHashMap<Activity, VoiceAssistant>()
+    // صفحه‌هایی که خودشان میکروفون دارند: اینجا گوش‌دادن مداوم خودکار شروع نمی‌شود
+    private val OWN_MIC = setOf("TranslateEngineActivity", "TranslateDubSettingsActivity", "IraniLearnActivity", "SttEngineActivity",
+        "StudyActivity", "WordSearchActivity", "TalarActivity", "WordCommentsActivity", "SavedMessagesActivity", "OfflineTalarActivity",
+        "WordDetailActivity", "BatchRecordActivity", "AddEditWordActivity", "ScriptConverterActivity", "AudioStudioActivity")
+
+    // قفل، امنیت و صفحه‌های مدیریتی‌ای که نامشان «Admin» ندارد
+    private val EXCLUDED = setOf("LockActivity", "SecurityActivity", "PendingWordsActivity", "PendingDictionariesActivity",
+        "ReportsActivity", "UsersActivity", "StatsActivity", "BroadcastActivity", "OnboardingEditActivity")
+
+    /** دکمهٔ شناور فقط وقتی دستیار روشن است دیده می‌شود تا روی محتوای صفحه‌ها نیفتد. */
+    private fun showFloatingMic(act: Activity) {
+        val mic = act.window.decorView.findViewWithTag<View>(ScreenNumbers.MIC_TAG) ?: return
+        if (mic.parent === act.findViewById<View>(android.R.id.content))
+            mic.visibility = if (AssistantPrefs.flag(act, "enabled", false)) View.VISIBLE else View.GONE
+    }
+
+    override fun onActivityResumed(activity: Activity) {
+        if (activity !is AppCompatActivity || !activity.javaClass.name.startsWith("com.example.persianfontkeyboard") ||
+            activity.javaClass.simpleName.contains("Admin") || activity.javaClass.simpleName in EXCLUDED) return
+        val assistant = active[activity] ?: attach(activity) ?: return
+        showFloatingMic(activity)
+        if (activity.javaClass.simpleName !in OWN_MIC) assistant.resume()
+    }
+
+    override fun onActivityPaused(activity: Activity) { active[activity]?.cancel() }
+    override fun onActivityDestroyed(activity: Activity) { active.remove(activity)?.release() }
+    override fun onActivityCreated(a: Activity, b: Bundle?) {}
+    override fun onActivityStarted(a: Activity) {}
+    override fun onActivityStopped(a: Activity) {}
+    override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+
+    /** در صفحه‌های دیگر متن در کادرِ فعال نوشته می‌شود. */
+    private fun focusedField(act: Activity) = object : DictationTarget {
+        private val done = ArrayDeque<Triple<EditText, Int, String>>()
+        override fun insert(text: String, glue: Boolean) {
+            val field = act.currentFocus as? EditText ?: error("اول یک کادر متن را انتخاب کنید")
+            val at = field.selectionEnd.coerceIn(0, field.text.length)
+            val value = (if (glue && at > 0 && !field.text[at - 1].isWhitespace()) " " else "") + text
+            field.text.insert(at, value)
+            done.add(Triple(field, at, value))
+        }
+        override fun undo(): Boolean {
+            val (field, at, value) = done.removeLastOrNull() ?: return false
+            if (at + value.length > field.text.length || field.text.substring(at, at + value.length) != value) return false
+            field.text.delete(at, at + value.length)
+            return true
+        }
+    }
+
+    private fun windowCommands(numbers: ScreenNumbers) = listOf(
+        VoiceCommand("close", "ببند", matches = { _, t -> t == "ببند" || t == "پنجره را ببند" }, run = numbers::close),
+        VoiceCommand("down", "برو پایین", matches = { _, t -> t == "برو پایین" }, run = { numbers.scroll(1) }),
+        VoiceCommand("up", "برو بالا", matches = { _, t -> t == "برو بالا" }, run = { numbers.scroll(-1) })
+    )
+
+    private fun attach(act: AppCompatActivity): VoiceAssistant? {
+        val screen = act as? VoiceScreen
+        val numbers = ScreenNumbers(act)
+        val mic = TextView(act).apply {
+            text = "🎙"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            tag = ScreenNumbers.MIC_TAG
+            contentDescription = AppLang.t("دستیار صوتی؛ نگه‌داشتن برای تنظیمات", "Voice assistant; hold for settings")
+        }
+        val dp = act.resources.displayMetrics.density
+        val core = AssistantCore(screen?.voiceTarget ?: focusedField(act), PrefShortcuts(act)) { AssistantPrefs.addUnknown(act, it) }
+        core.register(AssistantCore.GLOBAL, globalCommands(
+            open = { name ->
+                act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.$name")
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                "باز کردم"
+            },
+            back = { act.onBackPressedDispatcher.onBackPressed(); "برگشتم" },
+            showNumbers = numbers::show, hideNumbers = numbers::hide
+        ) + windowCommands(numbers))
+        screen?.let { core.screen = "own"; core.register("own", it.voiceCommands()) }
+        core.dynamic = numbers::command
+        core.page = act.javaClass.simpleName
+        core.choosing = { numbers.visible }
+
+        // صفحهٔ اصلی: نوار بالا؛ بقیه: دکمهٔ شناور
+        val menuId = act.resources.getIdentifier("btnMenu", "id", act.packageName)
+        val menu = act.findViewById<android.view.View>(menuId)
+        val row = menu?.parent as? LinearLayout
+        if (row != null) row.addView(mic, row.indexOfChild(menu) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
+        else {
+            val content = act.findViewById<ViewGroup>(android.R.id.content) as? FrameLayout ?: return null
+            mic.setBackgroundColor(0x66000000)
+            content.addView(mic, FrameLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
+        }
+
+        var listening = false
+        val assistant = VoiceAssistant(act, { on ->
+            // فقط هنگام تغییر حالت؛ تابع تنظیم لمسیِ گوشی است و مجوز نمی‌خواهد
+            if (on != listening) mic.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            listening = on
+            mic.text = if (on) "🔴" else "🎙"
+            mic.contentDescription = if (on) AppLang.t("دستیار در حال گوش دادن است", "Assistant is listening")
+                else AppLang.t("دستیار صوتی؛ نگه‌داشتن برای تنظیمات", "Voice assistant; hold for settings")
+        }, core) { answer ->
+            if (answer == null) AssistantUi.help(act, numbers.labels() + core.examples()) else AssistantUi.answer(act, answer)
+        }
+        fun settings() = AssistantUi.settings(act, core.examples(), { assistant.tutorial() }, { assistant.testMic() }) {
+            if (!AssistantPrefs.flag(act, "enabled", false)) assistant.cancel()
+            showFloatingMic(act)
+        }
+        mic.setOnClickListener {
+            core.confirmSensitive = AssistantPrefs.flag(act, "confirm", true)
+            if (AssistantPrefs.flag(act, "enabled", false)) assistant.toggle() else settings()
+        }
+        mic.setOnLongClickListener { settings(); true }
+        mic.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+            core.confirmSensitive = AssistantPrefs.flag(act, "confirm", true)
+            // پنجره‌های خود برنامه گوش‌دادن را قطع نمی‌کنند؛ تداخل میکروفون در ضبط بررسی می‌شود
+            if (!focused && act.javaClass.simpleName in OWN_MIC) assistant.cancel()
+            else if (focused && act.javaClass.simpleName !in OWN_MIC) assistant.resume()
+        }
+        active[act] = assistant
+        return assistant
+    }
+}
