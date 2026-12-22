@@ -6,7 +6,7 @@
 // │ و در ۲٫x فقط پیام «phoneme_codepoints is empty, no lexicon, and no frontend available» می‌دهند و صدای خالی برمی‌گردد   │
 // │ (در برنامه: «موتور آفلاین صدایی نساخت»). برای همین قبلاً هم کار نمی‌کرد و خاموش‌کردن AAR فرقی نداشت.                     │
 // │ راه‌حل: مسیر سبک پیش‌فرض جدیدترین نسخه‌های پایدار ۱٫x را از فهرست releaseهای GitHub پیدا می‌کند (حداکثر ۳ نسخه) و بعد       │
-// │ نسخه‌های ثابت 1.13.7 و 1.13.6 را امتحان می‌کند؛ نسخهٔ ۲٫x هرگز خودکار انتخاب نمی‌شود.                                    │
+// │ نسخه‌های ثابت 1.13.8 و 1.13.7 را امتحان می‌کند؛ نسخهٔ ۲٫x هرگز خودکار انتخاب نمی‌شود.                                    │
 // │ نسخهٔ دلخواه با -PsherpaVersion=… یا gradle.properties قابل تعیین است (نسخهٔ ۲٫x با هشدار؛ Piper در آن کار نمی‌کند).     │
 // │ دانلود فایل‌های Kotlin هم مقاوم‌تر شد: فایل‌های اختیاری اگر نبودند کل موتور حذف نمی‌شود، و در صورت نیاز همهٔ فایل‌های     │
 // │ kotlin-api با فهرست GitHub API گرفته می‌شود. اگر کتابخانهٔ بومی دانلود نشود، فایل‌های Kotlin هم گرفته نمی‌شوند           │
@@ -29,14 +29,14 @@
 //
 // تنظیم (gradle.properties یا -P):
 //   withSherpa=false        خاموش‌کردن کامل (برنامه بدون موتور sherpa ساخته می‌شود)
-//   sherpaVersion=1.13.7    نسخهٔ sherpa-onnx (پیش‌فرض: 1.13.7 و در صورت نبودن 1.13.6؛ نسخهٔ 2.x فاقد espeak-ng است و Piper در آن صدا نمی‌سازد)
+//   sherpaVersion=1.13.8    نسخهٔ sherpa-onnx (پیش‌فرض: جدیدترین 1.x، پشتیبان 1.13.8 و 1.13.7؛ نسخهٔ 2.x فاقد espeak-ng است و Piper در آن صدا نمی‌سازد)
 //   sherpaStrict=true       اگر دانلود ناموفق بود، بیلد را متوقف کن (پیش‌فرض: فقط هشدار و ساخت بدون موتور)
 //   sherpaAllowOldAar=true  AAR ناقص (بدون جداسازی گفتار/DPDFNet) را هم قبول کن (پیش‌فرض: خیر)
 // اگر فایل sherpa-onnx-*.aar در app/libs باشد و کلاس‌های لازم را داشته باشد، همان استفاده می‌شود.
 
 // ⚠ نسخهٔ 2.x: espeak-ng حذف شده؛ Piper (فارسی) صدای خالی می‌دهد. پیش‌فرض: آخرین نسخه‌های 1.13
 def sherpaPinned = (project.findProperty('sherpaVersion') ?: '').toString().trim()
-def sherpaCandidates = sherpaPinned ? [sherpaPinned] : ['1.13.7', '1.13.6']
+def sherpaCandidates = sherpaPinned ? [sherpaPinned] : ['1.13.8', '1.13.7']
 def sherpaVersion = sherpaCandidates[0]
 def sherpaEnabled = (project.findProperty('withSherpa') ?: 'true').toString().trim() == 'true'
 def sherpaStrict = (project.findProperty('sherpaStrict') ?: 'false').toString().trim() == 'true'
@@ -173,7 +173,7 @@ if (sherpaEnabled && !sherpaAarPresent) {
     }
 
     // جدیدترین نسخه‌های پایدار 1.x که فایل اندروید دارند (از فهرست releaseهای GitHub)؛ نسخهٔ 2.x عمداً کنار گذاشته می‌شود
-    // چون espeak-ng ندارد. خطا/بدون‌شبکه = فهرست خالی و فقط نسخه‌های ثابت (1.13.7، 1.13.6) امتحان می‌شوند.
+    // چون espeak-ng ندارد. خطا/بدون‌شبکه = فهرست خالی و فقط نسخه‌های ثابت (1.13.8، 1.13.7) امتحان می‌شوند.
     def discoverSherpaVersions = {
         def json = fetchText('https://api.github.com/repos/k2-fsa/sherpa-onnx/releases?per_page=100')
         if (json == null) return []
