@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import android.app.Activity
 import android.content.Context
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
@@ -7,7 +8,7 @@ import android.icu.util.ULocale
 import android.media.AudioManager
 import android.os.BatteryManager
 
-/** دستورهای گوشی: صدای پخش، تاریخ و باتری. مجوز تازه‌ای نمی‌خواهند. */
+/** دستورهای گوشی (صدا، تاریخ، باتری) و دستورهای مخصوص صفحه. مجوز تازه‌ای نمی‌خواهند. */
 fun deviceCommands(context: Context): List<VoiceCommand> {
     val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -26,7 +27,7 @@ fun deviceCommands(context: Context): List<VoiceCommand> {
         return SimpleDateFormat(pattern, locale).format(Calendar.getInstance(locale).time)
     }
 
-    return listOf(
+    val device = listOf(
         command("volumeUp", "صدا را زیاد کن", "صدا رو زیاد کن", "صداشو زیاد کن", "بلندتر کن") {
             volume(AudioManager.ADJUST_RAISE, "صدا زیاد شد")
         },
@@ -51,4 +52,5 @@ fun deviceCommands(context: Context): List<VoiceCommand> {
             if (level in 0..100) "باتری $level درصد است" else "میزان باتری خوانده نشد"
         }
     )
+    return device + (context as? Activity)?.let(::pageCommands).orEmpty()
 }
