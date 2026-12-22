@@ -68,7 +68,7 @@ jobs:
           set -o pipefail
           GRADLE=gradle
           if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; fi
-          $GRADLE :app:testReleaseUnitTest --no-daemon --console=plain --continue 2>&1 | tee test.log
+          $GRADLE :app:testDebugUnitTest --no-daemon --console=plain --continue 2>&1 | tee test.log
 
       - name: Upload logs and test reports
         if: always()
