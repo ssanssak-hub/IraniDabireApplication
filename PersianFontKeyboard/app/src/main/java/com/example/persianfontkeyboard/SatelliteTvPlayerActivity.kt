@@ -278,6 +278,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        SatAdultPrivacy.onStart()
         if (retryAfterSettings) {
             // برگشتیم از تنظیمات تاریخ/ساعت یا VPN: پخش را دوباره امتحان کن
             retryAfterSettings = false
@@ -291,6 +292,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         wasPlaying = player?.playWhenReady ?: false
         // بستن پنجرهٔ تصویر در تصویر هم onStop را صدا می‌زند؛ آن‌جا باید پخش (و اتصال کانال) تمام شود
         if (inPip) finish() else if (!audioOnly) player?.pause()
+        SatAdultPrivacy.onStop(this)
         super.onStop()
     }
 
@@ -839,7 +841,9 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
         lastFailCode = 0
         lastFailKind = ""
         lastFailDateMs = 0L
-        SatStore.addRecent(this, item.key)
+        // «ثبت‌نشدن کانال‌های ۱۸+ در اخیر» و «جلوگیری از اسکرین‌شات» (هر دو اختیاری، از ابزارهای ۱۸+)
+        if (!(item.info.adult && SatAdultTools.noHistory(this))) SatStore.addRecent(this, item.key)
+        SatAdultPrivacy.applySecure(this, item.info.adult && SatAdultTools.secureScreen(this))
         SatStore.setLastVariant(this, item.key, varIdx)
         // پیش‌تنظیم ترجمه/دوبلهٔ این کانال (یا بازگشت به تنظیمات عمومی)؛ باید پیش از شروع پخش و تشخیص صدا اعمال شود
         try { SatChannelPresets.applyFor(applicationContext, item.key) } catch (_: Throwable) {}

@@ -67,7 +67,7 @@ class SatelliteTvActivity : AppCompatActivity() {
         }
     }
 
-    private enum class Scope { ALL, FAV, RECENT, IRANIAN, AFGHAN, FOREIGN }
+    private enum class Scope { ALL, FAV, ADULT_FAV, RECENT, IRANIAN, AFGHAN, FOREIGN }
 
     private var all: List<SatItem> = emptyList()
     private var errors: List<String> = emptyList()
@@ -136,7 +136,9 @@ class SatelliteTvActivity : AppCompatActivity() {
 
     private fun shareFavoritesQr() {
         val favs = SatStore.favorites(this)
-        val list = favs.mapNotNull { SatRepo.find(it) }.map { it.best }
+        val sep = SatAdultTools.separateFavs(this)
+        // با «علاقه‌مندی‌های ۱۸+ جدا» کانال‌های ۱۸+ هرگز در QR اشتراک فهرست عادی نمی‌آیند
+        val list = favs.mapNotNull { SatRepo.find(it) }.filter { !(sep && it.info.adult) }.map { it.best }
         if (list.isEmpty()) { toast(AppLang.t("هنوز کانالی را علاقه‌مندی نکرده‌ای؛ روی ☆ بزنید", "No favorites yet; tap ☆")); return }
         SatShareUi.showQr(this, AppLang.t("QR فهرست شخصی (علاقه‌مندی‌ها)", "Personal list QR (favorites)"), list)
     }
@@ -168,10 +170,21 @@ class SatelliteTvActivity : AppCompatActivity() {
         SatUpdateScheduler.ensureScheduled(this)
     }
 
+    override fun onStart() {
+        super.onStart()
+        SatAdultPrivacy.onStart()
+    }
+
+    override fun onStop() {
+        SatAdultPrivacy.onStop(this)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         // بعد از برگشت از پخش‌کننده: علاقه‌مندی‌ها و آخرین دیده‌شده‌ها ممکن است عوض شده باشند
         if (all.isNotEmpty() && ::adapter.isInitialized) refreshUi()
+        SatAdultPrivacy.applySecure(this, SatAdultTools.secureScreen(this) && SatParental.adultVisible(this))
         // گزارش به‌روزرسانی خودکارِ پس‌زمینه که هنوز دیده نشده (یک بار)
         if (SatStore.noticeAccepted(this)) SatUpdateUi.showUnseenIfAny(this)
     }
@@ -422,14 +435,19 @@ class SatelliteTvActivity : AppCompatActivity() {
         val favs = SatStore.favorites(this)
         var l: List<SatItem> = when (scope) {
             Scope.ALL -> all
-            Scope.FAV -> all.filter { it.key in favs }
+            // «علاقه‌مندی‌های ۱۸+ جدا» (اختیاری): ۱۸+ ها از ⭐ عادی بیرون می‌روند و در 🔞⭐ جدا می‌آیند
+            Scope.FAV -> all.filter { it.key in favs && !(SatAdultTools.separateFavs(this) && it.info.adult) }
+            Scope.ADULT_FAV -> all.filter { it.key in favs && it.info.adult }
             Scope.RECENT -> SatStore.recents(this).mapNotNull { SatRepo.find(it) }
+                .filter { !(SatAdultTools.noHistory(this) && it.info.adult) }
             Scope.IRANIAN -> all.filter { it.info.origin == SatOrigin.IRANIAN }
             Scope.AFGHAN -> all.filter { it.info.origin == SatOrigin.AFGHAN }
             Scope.FOREIGN -> all.filter { it.info.origin == SatOrigin.FOREIGN }
         }
         // کانال‌های ۱۸+ فقط تا ۱۰ دقیقه بعد از وارد کردن رمز برنامه دیده می‌شوند
         if (!SatParental.adultVisible(this)) l = l.filter { !it.info.adult }
+        // پنهان‌کردن اختیاریِ کانال‌های مردهٔ ۱۸+ (پس از «تست» در ابزارهای ۱۸+)
+        if (SatAdultTools.hideDeadAdult(this)) l = l.filter { !SatAdultTools.shouldHideDead(this, it) }
         country?.let { c -> l = l.filter { it.info.country == c } }
         if (query.isNotBlank()) {
             val q = SatClassifier.norm(query)
@@ -459,6 +477,7 @@ class SatelliteTvActivity : AppCompatActivity() {
         })
         add(AppLang.t("همه", "All"), Scope.ALL)
         add("⭐ " + AppLang.t("علاقه‌مندی", "Favorites"), Scope.FAV)
+        if (SatAdultTools.separateFavs(this) && SatParental.adultVisible(this)) add("🔞⭐ " + AppLang.t("علاقه‌مندی ۱۸+", "18+ favorites"), Scope.ADULT_FAV)
         add("🕘 " + AppLang.t("آخرین دیده‌شده", "Recent"), Scope.RECENT)
         add(SatOrigin.IRANIAN.icon + " " + SatOrigin.IRANIAN.title(en()), Scope.IRANIAN)
         add(SatOrigin.AFGHAN.icon + " " + SatOrigin.AFGHAN.title(en()), Scope.AFGHAN)
@@ -466,6 +485,7 @@ class SatelliteTvActivity : AppCompatActivity() {
     }
 
     private fun refreshList() {
+        SatAdultPrivacy.applySecure(this, SatAdultTools.secureScreen(this) && SatParental.adultVisible(this))
         val base = baseList()
         // چیپ‌های دسته‌بندی فقط شامل دسته‌هایی است که در این نما کانال دارند
         val counts = LinkedHashMap<SatCategory, Int>()
@@ -490,7 +510,7 @@ class SatelliteTvActivity : AppCompatActivity() {
         statusText.text = if (list.isEmpty()) {
             when {
                 all.isEmpty() -> (errors.firstOrNull()?.let { AppLang.t("فهرست دریافت نشد: ", "Couldn't load the list: ") + it } ?: AppLang.t("هنوز فهرستی بارگذاری نشده", "No list loaded yet"))
-                scope == Scope.FAV -> AppLang.t("هنوز کانالی را علاقه‌مندی نکرده‌ای؛ روی ☆ بزنید", "No favorites yet; tap ☆")
+                scope == Scope.FAV || scope == Scope.ADULT_FAV -> AppLang.t("هنوز کانالی را علاقه‌مندی نکرده‌ای؛ روی ☆ بزنید", "No favorites yet; tap ☆")
                 else -> AppLang.t("کانالی پیدا نشد", "No channels found")
             }
         } else {
@@ -597,7 +617,7 @@ class SatelliteTvActivity : AppCompatActivity() {
                 val now = SatStore.toggleFavorite(this@SatelliteTvActivity, item.key)
                 h.star.text = if (now) "★" else "☆"
                 h.star.setTextColor(if (now) Color.rgb(255, 193, 7) else secondaryAttr())
-                if (scope == Scope.FAV && !now) refreshList()
+                if ((scope == Scope.FAV || scope == Scope.ADULT_FAV) && !now) refreshList()
             }
             h.box.setOnClickListener { open(item) }
             h.box.setOnLongClickListener { showChannelMenu(item); true }
@@ -763,7 +783,8 @@ class SatelliteTvActivity : AppCompatActivity() {
             AppLang.t("🔞 کانال‌های ۱۸+ (فقط بزرگسالان)", "🔞 18+ channels (adults only)"),
             AppLang.t("⚙ به‌روزرسانی خودکار و لینک‌های مرده", "⚙ Auto-update and dead links"),
             AppLang.t("🗂 مخزن‌های من (گیت‌هاب / هاگینگ‌فیس)", "🗂 My repositories (GitHub / Hugging Face)"),
-            AppLang.t("📊 گزارش آخرین به‌روزرسانی", "📊 Last update report")
+            AppLang.t("📊 گزارش آخرین به‌روزرسانی", "📊 Last update report"),
+            AppLang.t("🧰 ابزارهای ۱۸+ (اختیاری)", "🧰 18+ tools (optional)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -791,6 +812,7 @@ class SatelliteTvActivity : AppCompatActivity() {
                     18 -> SatUpdateUi.showSettings(this, { load(true) }) { refreshList() }
                     19 -> SatUpdateUi.showRepos(this) { load(true, true) }
                     20 -> SatUpdateUi.showLast(this)
+                    21 -> SatAdultTools.showDialog(this, { load(false) }, { refreshUi() })
                     16 -> {
                         val favs = SatStore.favorites(this)
                         val favItems = all.filter { it.key in favs }

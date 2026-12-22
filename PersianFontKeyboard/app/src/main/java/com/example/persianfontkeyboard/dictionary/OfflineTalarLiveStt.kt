@@ -104,16 +104,27 @@ class OfflineTalarLiveStt private constructor(
         }
     }
 
+    private val pending = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** تعداد تکه‌های صدای در صفِ پردازش؛ خوراندن فایل با آن کند می‌شود تا صف از حافظه پر نشود. */
+    fun pendingChunks(): Int = pending.get()
+
     /** صدای ۱۶kHz تک‌کاناله؛ از هر نخی. */
     fun feed(pcm: ShortArray) {
         if (dead || failed) return
+        pending.incrementAndGet()
         try {
             exec.execute {
-                val r = rec ?: return@execute
-                if (dead) return@execute
-                try { r.feed(pcm) } catch (_: Throwable) { }
+                try {
+                    val r = rec ?: return@execute
+                    if (dead) return@execute
+                    try { r.feed(pcm) } catch (_: Throwable) { }
+                } finally {
+                    pending.decrementAndGet()
+                }
             }
         } catch (_: Throwable) {
+            pending.decrementAndGet()
         }
     }
 

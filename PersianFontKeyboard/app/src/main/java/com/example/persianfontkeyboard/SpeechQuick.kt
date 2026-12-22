@@ -3,6 +3,8 @@ package com.example.persianfontkeyboard
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -10,6 +12,7 @@ import com.example.persianfontkeyboard.dictionary.AudioHelper
 import com.example.persianfontkeyboard.dictionary.PhoneticPrep
 import com.example.persianfontkeyboard.dictionary.SpeechSettings
 import com.example.persianfontkeyboard.dictionary.SttDialog
+import com.example.persianfontkeyboard.translate.WordHighlight
 
 /**
  * دسترسی سریع به «موتور گفتار» (تبدیل متن به صدا) و «موتور تبدیل صدا به متن» از هر جا:
@@ -107,8 +110,78 @@ object SpeechQuick {
         return ""
     }
 
+    // ─────────────────────────── خواندن با هایلایت کلمه ───────────────────────────
+
+    private val main = Handler(Looper.getMainLooper())
+    /** شمارندهٔ نشست خواندنِ هایلایت‌دار؛ با هر خواندن/توقف تازه عوض می‌شود تا تماس‌های کهنه بی‌اثر شوند. */
+    private var session = 0
+    private var sessionEnd: (() -> Unit)? = null
+
+    /** نشست هایلایت جاری را تمام می‌کند و [onEnd]اش را (یک بار) صدا می‌زند. */
+    private fun endSession() {
+        val e = sessionEnd
+        sessionEnd = null
+        session++
+        e?.invoke()
+    }
+
+    /**
+     * مثل [speak] ولی کلمهٔ در حال خوانده‌شدن را هم خبر می‌دهد: [onWord] شمارهٔ کلمه (از ۰، جداشده با فاصله) در [raw] را
+     * می‌گیرد و [onEnd] وقتی خواندن تمام یا قطع شد صدا زده می‌شود (برای برداشتن هایلایت). همه روی نخ اصلی.
+     *
+     * موتور گوشی بازهٔ کلمه را می‌دهد (دقیق)؛ موتورهای عصبی از زمان پخش فایل صدا برآورد می‌شوند؛ اگر موتور گوشی
+     * هیچ بازه‌ای نداد، پس از کمی انتظار برآوردِ زمانی جایگزین می‌شود.
+     */
+    fun speakHighlighted(ctx: Context, raw: String, onWord: (Int) -> Unit, onEnd: () -> Unit) {
+        val app = ctx.applicationContext
+        val plan = planFor(app, raw)
+        if (plan == null) {
+            Toast.makeText(app, AppLang.t("متنی برای خواندن نیست.", "There's no text to read."), Toast.LENGTH_SHORT).show()
+            onEnd()
+            return
+        }
+        endSession()
+        val my = session
+        sessionEnd = onEnd
+        val planWords = WordHighlight.wordRanges(plan.text)
+        val rawCount = WordHighlight.wordRanges(raw).size
+        var last = -1
+        var gotPosition = false
+        fun emit(planIdx: Int) {
+            if (my != session) return
+            val idx = SpeakHighlightMap.mapIndex(planIdx, planWords.size, rawCount)
+            if (idx >= 0 && idx != last) { last = idx; onWord(idx) }
+        }
+        val hook = AudioHelper.SpeakHook(
+            onRange = { start, _ -> gotPosition = true; emit(SpeakHighlightMap.wordAtChar(planWords, start)) },
+            onTime = { pos, dur -> gotPosition = true; emit(SpeakHighlightMap.wordAtTime(planWords, pos, dur)) }
+        )
+        val h = helper ?: AudioHelper(app).also { helper = it }
+        h.speakPlan(
+            plan,
+            onError = { msg -> Toast.makeText(app, msg, Toast.LENGTH_LONG).show() },
+            slow = false,
+            onDone = { if (my == session) endSession() },
+            speakHook = hook
+        )
+        // موتور گوشیِ بدون بازهٔ کلمه: برآورد زمانی (فقط وقتی موتور عصبی نیست و پس از ۹۰۰ میلی‌ثانیه چیزی نرسیده)
+        if (!SpeechSettings.isNeural(app)) {
+            val t0 = System.currentTimeMillis() + 900L
+            val dur = SpeakHighlightMap.estimateMs(plan.text.length, SpeechSettings.rate(app))
+            val tick = object : Runnable {
+                override fun run() {
+                    if (my != session || gotPosition) return
+                    emit(SpeakHighlightMap.wordAtTime(planWords, (System.currentTimeMillis() - t0).coerceAtLeast(0L).toInt(), dur.toInt()))
+                    main.postDelayed(this, 90L)
+                }
+            }
+            main.postDelayed(tick, 900L)
+        }
+    }
+
     /** متن را می‌خواند (آهنگ و سرعت از «موتور گفتار» می‌آید). */
     fun speak(ctx: Context, raw: String) {
+        endSession()
         val app = ctx.applicationContext
         val plan = planFor(app, raw)
         if (plan == null) {
@@ -126,6 +199,7 @@ object SpeechQuick {
     /** خواندن را قطع می‌کند. */
     fun stop() {
         helper?.stop()
+        endSession()
     }
 
     // ─────────────────────────── صدا به متن ───────────────────────────

@@ -19,6 +19,8 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
+import android.text.style.BackgroundColorSpan
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
@@ -452,6 +454,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         // رادیو فقط وقتی خاموش می‌شود که دیگر پیوسته نباشد
         if (isFinishing && !TalarBackgroundService.wantsOffline(this)) OfflineTalarEngine.stop()
         if (::views.isInitialized) views.release()
+        if (speakingMsg != null) com.example.persianfontkeyboard.SpeechQuick.stop()
         super.onDestroy()
     }
 
@@ -1146,8 +1149,8 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             }
         }
         if (m.att == null && m.text.isNotEmpty()) {
-            acts += if (mine) Act(AppLang.t("🔊 تبدیل به وویس (ویرایش پیام)", "🔊 Convert to voice (edit message)")) { confirmTextToVoice(m) }
-            else Act(AppLang.t("🔊 خواندن با صدا", "🔊 Read aloud")) { com.example.persianfontkeyboard.SpeechQuick.speak(this, m.text) }
+            acts += Act(AppLang.t("🔊 خواندن با صدا (با هایلایت کلمه)", "🔊 Read aloud (with word highlight)")) { speakMessage(m, mine) }
+            if (mine) acts += Act(AppLang.t("🎙 تبدیل به وویس (ویرایش پیام)", "🎙 Convert to voice (edit message)")) { confirmTextToVoice(m) }
         }
         if (m.text.isNotEmpty()) acts += Act(AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "talar_offline") }
         m.word?.let { w -> acts += Act(AppLang.t("📚 باز کردن واژه", "📚 Open the word")) { openWord(w) } }
@@ -1548,7 +1551,8 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• 🎙 میکروفون: صدا ضبط می‌شود و می‌توانید فقط متنِ گفتار، فقط وویس، یا هر دو را بفرستید. در «فقط متن» و «هر دو» گفتارتان هم‌زمان با ضبط، همان لحظه به متن تبدیل می‌شود (با موتور انتخاب‌شده در «موتور تبدیل صدا به متن»؛ کلمهٔ در حال گفته‌شدن مثل زیرنویس زندهٔ استودیو فیلم هایلایت می‌شود و با ✨ یا «تنظیمات دوبله و ترجمه» خاموش و روشن می‌شود). «هر دو»: وویس با متنش به‌صورت شرح (کپشن) وویس فرستاده می‌شود. متن پیش از ارسال قابل ویرایش است. نگه‌داشتن میکروفون: دیکته‌کردن داخل کادر نوشتن.\n" +
                     "• 🎬 فیلم: در 📎 دوربین (خانهٔ اول) › «فیلم با شکل» با دوربین برنامه تا ۶۰ ثانیه فیلم می‌گیرد؛ پیش از ارسال شکل را انتخاب کنید (دایره، مربع، مربع گرد، مثلث، لوزی، پنج‌ضلعی، شش‌ضلعی، هشت‌ضلعی، ستاره، قلب) و گیرنده فیلم را در همان شکل می‌بیند. زدن روی هر فیلم آن را در «پخش زنده فیلم» باز می‌کند، و «🎬 استودیو فیلم» (یا نگه‌داشتن روی پیام) زیرنویس، دوبله، زیرنویس خودکار و شبکه‌های ماهواره‌ای را در دسترس می‌گذارد.\n" +
                     "• روی وویس و موسیقی دو آیکون هست: میکروفون = تبدیل صدا به متن (موتور فرهنگ واژگان)، ترجمه = موتور ترجمهٔ فرهنگ واژگان. متن و ترجمه فقط روی گوشی شما می‌مانند و نمایششان اختیاری است (تنظیمات).\n" +
-                    "• 🔊 روی پیام متنیِ خودتان آن را به وویس تبدیل و پیام را برای همه ویرایش می‌کند؛ روی پیام دیگران آن را با صدا می‌خواند.\n" +
+                    "• 🔊 روی پیام متنی آن را با صدا می‌خواند و کلمهٔ در حال خواندن را روی خود متن هایلایت می‌کند (لمس دوباره = توقف). «تبدیل به وویس» (ویرایش پیام برای همه) در منوی نگه‌داشتن پیام خودتان است.\n" +
+                    "• 🎙 روی وویس یا موسیقیِ در حال پخش: متن همان لحظه هم‌زمان با صدا نوشته و کلمهٔ در حال گفته‌شدن هایلایت می‌شود و زیر فایل می‌ماند؛ اگر پخش نشود، فقط متن کل فایل ساخته می‌شود.\n" +
                     "• تالار عمومی است: هر کس در برد، پیام‌ها و نام مستعار را می‌بیند. هویت فرستنده تأیید نمی‌شود و نام مستعار قابل جعل است؛ اطلاعات شخصی ننویسید.\n" +
                     "• پیام‌ها فقط روی گوشی‌ها ذخیره می‌شوند و به سرور نمی‌روند. فقط گوشی‌های اندروید با سرویس‌های گوگل پشتیبانی می‌شوند.",
                 "• Works over Bluetooth and Wi-Fi Direct; no internet needed.\n" +
@@ -1564,11 +1568,69 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                     "• 🎙 Microphone: records your voice and lets you send only the speech as text, only the voice, or both. In “Text only” and “Both” your speech is turned into text live while you record (with the engine chosen in the Speech-to-text engine; the word being spoken is highlighted like the live subtitles in Video studio, and ✨ or the Dubbing & translation settings turn that on/off). “Both” sends the voice with its text as the voice caption. The text can be edited before sending. Long-press the microphone to dictate into the message box.\n" +
                     "• 🎬 Video: in 📎 camera (first tile) › “Shaped video” records up to 60 s with the app camera; pick the shape before sending (circle, square, rounded square, triangle, diamond, pentagon, hexagon, octagon, star, heart) and the receiver sees it in that shape. Tapping any video opens it in Live Movie, and “🎬 Video studio” (or long-pressing the message) gives you subtitles, dubbing, auto subtitles and the satellite channels.\n" +
                     "• Voice and music messages have two icons: microphone = speech to text (the dictionary's engine), translate = the dictionary's translation engine. Text and translation stay on your phone and showing them is optional (Settings).\n" +
-                    "• 🔊 on your own text message converts it to a voice message and edits it for everyone; on others' messages it reads them aloud.\n" +
+                    "• 🔊 on a text message reads it aloud and highlights the word being read in the text itself (tap again to stop). “Convert to voice” (edits the message for everyone) is in the long-press menu of your own message.\n" +
+                    "• 🎙 on a voice message or song that is playing: the text is written live along with the sound and the word being spoken is highlighted; it stays under the file. If it isn't playing, only the full text of the file is made.\n" +
                     "• The hall is public: anyone in range sees messages and nicknames. Senders aren't verified and nicknames can be faked; don't share personal information.\n" +
                     "• Messages are stored on phones only and never go to a server. Only Android phones with Google services are supported."
             )
         )
+    }
+
+    // ------------------------------------------------------------------ خواندن پیام با صدا + هایلایت کلمه
+
+    private var speakingMsg: OfflineMsg? = null
+    private var speakingMine = false
+    private var speakingWord = -1
+    private val msgTextViews = HashMap<String, java.lang.ref.WeakReference<TextView>>()
+
+    /**
+     * پیام را با «موتور گفتار» می‌خواند و کلمهٔ در حال خوانده‌شدن را روی خود متن پیام هایلایت می‌کند
+     * (همان هایلایت «تنظیمات دوبله و ترجمه»؛ اگر آن‌جا برای متن اصلی خاموش باشد فقط خوانده می‌شود).
+     * لمس دوبارهٔ همان پیام، خواندن را قطع می‌کند.
+     */
+    private fun speakMessage(m: OfflineMsg, mine: Boolean) {
+        if (speakingMsg?.id == m.id) {
+            com.example.persianfontkeyboard.SpeechQuick.stop()
+            return
+        }
+        restoreSpeaking()
+        speakingMsg = m
+        speakingMine = mine
+        speakingWord = -1
+        val highlight = com.example.persianfontkeyboard.translate.LiveTranslateSettings.highlightEnabled(this) &&
+            com.example.persianfontkeyboard.translate.WordHighlight.applies(
+                com.example.persianfontkeyboard.translate.LiveTranslateSettings.highlightMode(this), true
+            )
+        com.example.persianfontkeyboard.SpeechQuick.speakHighlighted(
+            this, m.text,
+            onWord = { idx ->
+                if (speakingMsg?.id == m.id) {
+                    speakingWord = idx
+                    if (highlight) paintSpeaking()
+                }
+            },
+            onEnd = { if (speakingMsg?.id == m.id) restoreSpeaking() }
+        )
+    }
+
+    /** هایلایت را برمی‌دارد و متن پیام را به حالت عادی برمی‌گرداند. */
+    private fun restoreSpeaking() {
+        val m = speakingMsg ?: return
+        speakingMsg = null
+        speakingWord = -1
+        msgTextViews[m.id]?.get()?.text = withMentions(m.text, speakingMine)
+    }
+
+    private fun paintSpeaking() {
+        val m = speakingMsg ?: return
+        val tv = msgTextViews[m.id]?.get() ?: return
+        val r = com.example.persianfontkeyboard.translate.WordHighlight.wordRanges(m.text).getOrNull(speakingWord) ?: return
+        val sb = SpannableStringBuilder(withMentions(m.text, speakingMine))
+        // روی حباب رنگی خودم رنگ متن، روی حباب دیگران رنگ تأکید برنامه
+        val base = if (speakingMine) tv.currentTextColor else color(R.attr.appAccent)
+        sb.setSpan(BackgroundColorSpan(Color.argb(105, Color.red(base), Color.green(base), Color.blue(base))), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(StyleSpan(Typeface.BOLD), r[0], r[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tv.text = sb
     }
 
     /** برجسته کردن @نام‌ها داخل متن پیام. */
@@ -1714,14 +1776,15 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
             // ─── متن پیام (فونت برنامه یا گوشی) ───
             if (m.text.isNotEmpty() && views.captionVisible(m)) {
-                bubble.addView(
-                    label(withMentions(m.text, mine), 14f).apply {
-                        setTextColor(fg)
-                        maxWidth = maxW
-                        DictFontPrefs.apply(this, 14f, 16f)
-                    },
-                    lp(2)
-                )
+                val msgTv = label(withMentions(m.text, mine), 14f).apply {
+                    setTextColor(fg)
+                    maxWidth = maxW
+                    DictFontPrefs.apply(this, 14f, 16f)
+                }
+                msgTextViews[m.id] = java.lang.ref.WeakReference(msgTv)
+                bubble.addView(msgTv, lp(2))
+                // پیام در حال خواندن بود و نما دوباره ساخته شد: هایلایت را برگردان
+                if (speakingMsg?.id == m.id && speakingWord >= 0) paintSpeaking()
                 com.example.persianfontkeyboard.translate.TranslateInline.attach(this@OfflineTalarActivity, bubble, m.text, fg, "talar_offline")
                 // آیکون بلندگو: پیام متنی خودم ← وویس (ویرایش پیام)؛ پیام دیگران ← خواندن با صدا
                 if (m.att == null) {
@@ -1731,10 +1794,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                             imageTintList = android.content.res.ColorStateList.valueOf(fg)
                             scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
                             setPadding(dp(6), dp(6), dp(6), dp(6))
-                            contentDescription = if (mine) AppLang.t("تبدیل به وویس", "Convert to voice") else AppLang.t("خواندن با صدا", "Read aloud")
-                            setOnClickListener {
-                                if (mine) confirmTextToVoice(m) else com.example.persianfontkeyboard.SpeechQuick.speak(this@OfflineTalarActivity, m.text)
-                            }
+                            contentDescription = AppLang.t("خواندن با صدا", "Read aloud")
+                            // لمس = خواندن با هایلایت کلمه (برای پیام خودم هم)؛ «تبدیل به وویس» در منوی نگه‌داشتن پیام است
+                            setOnClickListener { speakMessage(m, mine) }
                             setOnLongClickListener { showMessageMenu(m); true }
                         },
                         LinearLayout.LayoutParams(dp(34), dp(34)).apply { topMargin = dp(2) }

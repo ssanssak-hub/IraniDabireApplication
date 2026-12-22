@@ -366,6 +366,12 @@ object SatStore {
     fun recents(ctx: Context): List<String> =
         prefs(ctx).getString("recents", "")!!.split('\n').filter { it.isNotBlank() }
 
+    /** از «آخرین دیده‌شده» هر کلیدی را که [drop] برایش true بدهد برمی‌دارد. */
+    fun dropRecents(ctx: Context, drop: (String) -> Boolean) {
+        val l = recents(ctx).filterNot(drop)
+        prefs(ctx).edit().putString("recents", l.joinToString("\n")).apply()
+    }
+
     fun addRecent(ctx: Context, key: String) {
         val l = ArrayList(recents(ctx)); l.remove(key); l.add(0, key)
         prefs(ctx).edit().putString("recents", l.take(30).joinToString("\n")).apply()

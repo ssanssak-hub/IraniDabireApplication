@@ -30,6 +30,13 @@ import com.example.persianfontkeyboard.AudioFxLibrary
  * تنظیمات موتور گفتار (موتور، صدا، سرعت، زیر و بمی، زبان خواندن آوانگاری) از [SpeechSettings] خوانده می‌شود.
  */
 class AudioHelper(private val ctx: Context) {
+    /**
+     * قلاب پیشرفتِ خواندن برای هایلایت کلمه: [onRange] از موتور گوشی (بازهٔ نویسه‌های در حال گفته‌شدن، دقیق) و
+     * [onTime] از پخش فایل صدای موتورهای عصبی/افکت (جایگاه و طول، میلی‌ثانیه). هر دو روی نخ اصلی صدا زده می‌شوند.
+     */
+    class SpeakHook(val onRange: ((Int, Int) -> Unit)? = null, val onTime: ((Int, Int) -> Unit)? = null)
+
+    @Volatile private var hook: SpeakHook? = null
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var tts: TextToSpeech? = null
@@ -116,10 +123,12 @@ class AudioHelper(private val ctx: Context) {
                         }
                     }
                     mp.start()
+                    pollPlayback(mp)
                 }
                 setOnCompletionListener { mp ->
                     // اگر در این فاصله پخش دیگری شروع شده، این تماس دیگر معتبر نیست
                     val mine = player === mp
+                    if (mine) hook = null
                     stopPlayer()
                     if (mine) onDone?.invoke(true)
                 }
@@ -139,6 +148,23 @@ class AudioHelper(private val ctx: Context) {
             onError(AppLang.t("فایل صوتی پخش نشد.", "The audio file couldn't be played."))
             onDone?.invoke(false)
         }
+    }
+
+    /** هنگام پخش فایل صدا، جایگاه پخش را برای هایلایت کلمه گزارش می‌کند. */
+    private fun pollPlayback(mp: MediaPlayer) {
+        val cb = hook?.onTime ?: return
+        val r = object : Runnable {
+            override fun run() {
+                if (player !== mp) return
+                try {
+                    if (mp.isPlaying) cb(mp.currentPosition, mp.duration)
+                } catch (_: Exception) {
+                    return
+                }
+                main.postDelayed(this, 70L)
+            }
+        }
+        main.post(r)
     }
 
     // ------------------------------------------------------------------ موتور گفتار
@@ -165,7 +191,8 @@ class AudioHelper(private val ctx: Context) {
         plan: SpeechSettings.Plan?,
         onError: (String) -> Unit,
         slow: Boolean = false,
-        onDone: ((Boolean) -> Unit)? = null
+        onDone: ((Boolean) -> Unit)? = null,
+        speakHook: SpeakHook? = null
     ) {
         if (plan == null) {
             onError(AppLang.t("برای تلفظ ماشینی، آوانگاری یا ترجمهٔ فارسی لازم است.", "Machine pronunciation needs a transcription or a Persian translation."))
@@ -176,6 +203,7 @@ class AudioHelper(private val ctx: Context) {
         // پخش تازه، تماس‌های پایان پخش‌های قبلیِ قطع‌شده را بی‌اثر می‌کند
         dropPlaybackCallbacks()
         cancelFx()
+        hook = speakHook
         val fx = SpeechSettings.fx(ctx)
         if (fx.id != "none" && fx.ff != "anull") {
             speakWithFx(plan, fx, onError, slow, onDone)
@@ -522,6 +550,13 @@ class AudioHelper(private val ctx: Context) {
 
     private val progress = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) = Unit
+
+        // موتور گوشی (API 26 به بالا) بازهٔ کلمهٔ در حال گفته‌شدن را می‌دهد
+        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+            val cb = hook?.onRange ?: return
+            main.post { cb(start, end) }
+        }
+
         override fun onDone(utteranceId: String?) = finish(utteranceId, true)
 
         @Suppress("OVERRIDE_DEPRECATION")
@@ -529,6 +564,7 @@ class AudioHelper(private val ctx: Context) {
         override fun onError(utteranceId: String?, errorCode: Int) = finish(utteranceId, false)
 
         private fun finish(id: String?, ok: Boolean) {
+            if (id?.startsWith("word_") == true) hook = null
             val cb = id?.let { utteranceDone.remove(it) } ?: return
             main.post { cb(ok) }
         }

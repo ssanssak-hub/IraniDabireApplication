@@ -35,7 +35,9 @@ import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.translate.TranslateEngine
 import com.example.persianfontkeyboard.translate.TranslateQuick
+import com.example.persianfontkeyboard.translate.LiveTranslateSettings
 import com.example.persianfontkeyboard.translate.TranslateSettings
+import com.example.persianfontkeyboard.translate.WordHighlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
@@ -145,6 +147,11 @@ class OfflineTalarAttachViews(
     private val hideTranscript = HashSet<String>()
     private val hideTranslation = HashSet<String>()
 
+    /** متن زندهٔ وویس/موسیقیِ در حال پخش ([OfflineTalarAudioLive])، به‌ازای شناسهٔ پیام. */
+    private val liveCaps = HashMap<String, OfflineTalarAudioLive>()
+    private val captionViews = HashMap<String, TextView>()
+    private val captionFg = HashMap<String, Int>()
+
     private class PlayerUi(val btn: TextView, val seek: SeekBar, val time: TextView, val dur: Long)
     private val players = HashMap<String, PlayerUi>()
 
@@ -222,6 +229,9 @@ class OfflineTalarAttachViews(
         players.clear()
         statusViews.clear()
         cancels.values.forEach { it.cancelled = true }
+        liveCaps.values.forEach { try { it.cancel() } catch (_: Throwable) { } }
+        liveCaps.clear()
+        captionViews.clear()
     }
 
     // ------------------------------------------------------------------ متن اصلی وویس (اختیاری)
@@ -527,8 +537,14 @@ class OfflineTalarAttachViews(
         card.addView(status, topGap(3))
 
         val d = OfflineTalarStore.derived(m.id)
-        // متن اصلی وویسِ ساخته‌شده از متن همان کپشن پیام است؛ اینجا فقط نتیجهٔ «تبدیل صدا به متن» نشان داده می‌شود
-        if (!hasCaption && d.transcript.isNotEmpty() && m.id !in hideTranscript) {
+        // کپشن زنده: همین حالا هم‌زمان با پخش نوشته می‌شود (آیکون میکروفون در حال پخش زده شده)
+        if (liveCaps.containsKey(m.id)) {
+            captionFg[m.id] = fg
+            val tv = text("📝 ", 13f, fg).apply { DictFontPrefs.apply(this, 13f, 14.5f) }
+            captionViews[m.id] = tv
+            card.addView(tv, topGap(4))
+            renderLive(m.id)
+        } else if (!hasCaption && d.transcript.isNotEmpty() && m.id !in hideTranscript) {
             card.addView(text("📝 " + d.transcript, 13f, fg).apply {
                 setTextIsSelectable(false)
                 DictFontPrefs.apply(this, 13f, 14.5f)
@@ -566,6 +582,13 @@ class OfflineTalarAttachViews(
         if (a.kind == AttachKind.VOICE && m.text.isNotBlank()) m.text else OfflineTalarStore.derived(m.id).transcript
 
     private fun onSttClicked(m: OfflineMsg, a: OfflineAttach, file: File?, hasCaption: Boolean) {
+        // لمس دوباره وسط کپشن زنده = توقف (آنچه نوشته شده کنار گذاشته می‌شود، مثل لغو تبدیل)
+        liveCaps.remove(m.id)?.let {
+            it.cancel()
+            captionViews.remove(m.id)
+            refresh()
+            return
+        }
         if (hasCaption) {
             // این وویس از متن ساخته شده: متن اصلی را داریم؛ لمس، نمایش/پنهان‌کردنش است
             if (!captionToggled.add(m.id)) captionToggled.remove(m.id)
@@ -586,7 +609,70 @@ class OfflineTalarAttachViews(
             startDownload(a)
             return
         }
+        // همین حالا این صدا پخش می‌شود: متن زنده و هم‌زمان با پخش (با هایلایت)؛ اگر نشد، مثل همیشه از روی فایل
+        if (TalarAudio.fid == a.fid && TalarAudio.playing && startLive(m, a, file)) return
         runStt(m, file, thenTranslate = OfflineTalarStore.autoTranslateAfterStt())
+    }
+
+    private fun speechCode(): String =
+        try { com.example.persianfontkeyboard.dictionary.SttLanguages.byId(SttSettings.language(act)).recog } catch (_: Throwable) { "auto" }
+
+    /** کپشن زنده را راه می‌اندازد؛ false = موتور زنده‌ای نیست (صدا زننده از روش فایل استفاده می‌کند). */
+    private fun startLive(m: OfflineMsg, a: OfflineAttach, file: File): Boolean {
+        val id = m.id
+        val live = OfflineTalarAudioLive(
+            act, file, a.fid, speechCode(),
+            onChange = { renderLive(id) },
+            onFinished = { text ->
+                liveCaps.remove(id)
+                captionViews.remove(id)
+                if (text.isBlank()) {
+                    toast(AppLang.t("گفتاری شناخته نشد.", "No speech was recognized."))
+                } else {
+                    val old = OfflineTalarStore.derived(id)
+                    OfflineTalarStore.setDerived(id, old.copy(transcript = text, translation = "", hidden = false))
+                    hideTranscript.remove(id)
+                    if (OfflineTalarStore.autoTranslateAfterStt()) runTranslate(m, text)
+                }
+                refresh()
+            },
+            onFail = { msg ->
+                liveCaps.remove(id)
+                captionViews.remove(id)
+                toast(msg)
+                refresh()
+            }
+        )
+        if (!live.start()) return false
+        liveCaps[id] = live
+        refresh()
+        return true
+    }
+
+    /** متن زنده را در نمای کپشن می‌گذارد: نیمه‌کاره کم‌رنگ و کلمهٔ در حال گفته‌شدن هایلایت (اگر در تنظیمات دوبله و ترجمه روشن است). */
+    private fun renderLive(id: String) {
+        val tv = captionViews[id] ?: return
+        val buf = liveCaps[id]?.buffer ?: return
+        val fg = captionFg[id] ?: tv.currentTextColor
+        val prefix = "📝 "
+        val txt = buf.text()
+        val sb = android.text.SpannableStringBuilder(prefix + txt)
+        buf.partialRange()?.let {
+            sb.setSpan(
+                android.text.style.ForegroundColorSpan(Color.argb(150, Color.red(fg), Color.green(fg), Color.blue(fg))),
+                prefix.length + it[0], prefix.length + it[1].coerceAtMost(txt.length), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        if (LiveTranslateSettings.highlightEnabled(act) && WordHighlight.applies(LiveTranslateSettings.highlightMode(act), true)) {
+            buf.currentWordRange()?.let {
+                val ac = color(R.attr.appAccent)
+                val s0 = prefix.length + it[0]
+                val e0 = prefix.length + it[1].coerceAtMost(txt.length)
+                sb.setSpan(android.text.style.BackgroundColorSpan(Color.argb(95, Color.red(ac), Color.green(ac), Color.blue(ac))), s0, e0, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), s0, e0, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        tv.text = sb
     }
 
     private fun runStt(m: OfflineMsg, file: File, thenTranslate: Boolean) {

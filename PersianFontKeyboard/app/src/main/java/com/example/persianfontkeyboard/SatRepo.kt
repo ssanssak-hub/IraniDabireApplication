@@ -100,7 +100,10 @@ object SatRepo {
         val accounts = SatStore.accounts(app).filter { it.id in enabled }
         val adultOn = SatParental.adultEnabled(app)
         // منبع‌های ۱۸+ تا وقتی بزرگسال حالت ۱۸+ را (با رمز) روشن نکرده دانلود نمی‌شوند؛ با روشن بودنش همه فعال‌اند
-        val presets = SatPresets.all.filter { if (SatPresets.isAdult(it.id)) adultOn else it.id in enabled }
+        val presets = SatPresets.all.filter {
+            if (it.id == "nsfw_extra") adultOn && SatAdultTools.builtinExtra(app)
+            else if (SatPresets.isAdult(it.id)) adultOn else it.id in enabled
+        }
         val customRepos = SatCustomRepos.all(app).filter { it.enabled }
         val errors = ArrayList<String>()
         val results = ArrayList<Fetched>()
@@ -109,6 +112,11 @@ object SatRepo {
             val tasks = ArrayList<Callable<Fetched>>()
             accounts.forEach { a -> tasks.add(Callable { fetchAccount(app, a, force) }) }
             presets.forEach { p -> tasks.add(Callable { fetchPreset(app, p, force) }) }
+            // ابزارهای ۱۸+ (اختیاری): کانال‌های چسبانده‌شدهٔ کاربر و لیست‌های اینترنتی خودش؛ فقط در حالت ۱۸+
+            if (adultOn) {
+                if (SatAdultTools.userFile(app).isFile) tasks.add(Callable { fetchAdultUser(app) })
+                SatAdultTools.remoteLists(app).forEach { u -> tasks.add(Callable { fetchAdultRemote(app, u, force) }) }
+            }
             // مخزن‌های دلخواه کاربر (گیت‌هاب/هاگینگ‌فیس): فایل‌های M3U آن‌ها هر بار دوباره خوانده می‌شود
             customRepos.forEach { r -> tasks.add(Callable { fetchCustom(app, r, force) }) }
             // جمع‌آوری خودکار تازه‌ترین لینک‌ها از مخزن‌های به‌روز گیت‌هاب و هاگینگ‌فیس (آخرین کار، تا منبع‌های اصلی اولویت داشته باشند)
@@ -298,6 +306,37 @@ object SatRepo {
             Fetched(p.title(AppLang.isEnglish), r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
         } catch (e: Exception) {
             Fetched(p.title(AppLang.isEnglish), emptyList(), 0, e.message ?: e.toString(), false)
+        }
+    }
+
+    /** همهٔ کانال‌های این منبع‌ها ۱۸+ حساب می‌شوند (گروه ثابت)، حتی اگر فایل کاربر گروه نداشته باشد. */
+    private fun asAdult(list: List<SatChannel>, id: String): List<SatChannel> =
+        list.map { it.copy(sourceId = id, group = if (SatClassifier.isAdult(it)) it.group else SatAdultTools.GROUP) }
+
+    private fun fetchAdultUser(app: Context): Fetched {
+        val title = AppLang.t("🔞 کانال‌های چسبانده‌شده", "🔞 Pasted channels")
+        return try {
+            val r = SatM3u.parse(SatAdultTools.userText(app))
+            Fetched(title, asAdult(r.channels, "nsfw_user"), r.skipped, null, false)
+        } catch (e: Exception) {
+            Fetched(title, emptyList(), 0, e.message ?: e.toString(), false)
+        }
+    }
+
+    private fun fetchAdultRemote(app: Context, url: String, force: Boolean): Fetched {
+        val title = AppLang.t("🔞 لیست من: ", "🔞 My list: ") + url.substringAfter("://").take(40)
+        return try {
+            val file = File(cacheDir(app), "src_nsfw_remote_" + Integer.toHexString(url.hashCode()) + ".m3u")
+            val (text, net) = cachedText(file, 6L * 3600_000L, force) {
+                val t = download(url, emptyMap())
+                if (!SatDiscoveryLogic.looksLikeM3u(t)) throw IOException("not an M3U playlist")
+                t
+            }
+            val r = SatM3u.parse(text)
+            Fetched(title, asAdult(r.channels, "nsfw_remote"), r.skipped, null, net)
+        } catch (e: Exception) {
+            // آدرس از دسترس خارج است: نسخهٔ ذخیره‌شدهٔ قبلی (اگر باشد) خوانده می‌شود، وگرنه خطا گزارش می‌شود
+            Fetched(title, emptyList(), 0, e.message ?: e.toString(), false)
         }
     }
 
