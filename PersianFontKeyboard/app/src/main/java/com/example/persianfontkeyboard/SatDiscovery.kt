@@ -125,7 +125,9 @@ object SatDiscoveryLogic {
         val arr = JSONArray(json)
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            if (o.optBoolean("private") || o.optBoolean("gated")) continue
+            // gated در هاگینگ‌فیس یا false است یا رشتهٔ "auto"/"manual"؛ optBoolean رشته‌ها را false می‌خواند
+            val gated = o.opt("gated")
+            if (o.optBoolean("private") || (gated != null && gated != false && gated != JSONObject.NULL)) continue
             val id = o.optString("id").ifBlank { o.optString("modelId") }
             if (id.contains('/')) out.add(id)
         }

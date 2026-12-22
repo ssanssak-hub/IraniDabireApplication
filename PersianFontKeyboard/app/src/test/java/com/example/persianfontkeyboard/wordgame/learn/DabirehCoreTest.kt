@@ -38,6 +38,8 @@ class DabirehCoreTest {
     @Test fun latinRoundTripOverAllContent() {
         for (s in LearnContent.stages) for (w in s.words) {
             assertTrue("${w.fa} ${w.keys}", DabirehCore.usesOnly36(w.keys))
+            // نگارش‌های زیباشناختی (ویره سومین) عمداً با خواندارشان فرق دارند
+            if (w in LearnContent.aesthetic) continue
             assertTrue("${w.fa}: ${w.keys} vs ${w.latin}", DabirehCore.sameKeys(DabirehCore.latinToKeys(w.latin), w.keys))
         }
     }

@@ -94,13 +94,13 @@ class TranscriptFormatsTest {
             val data = ByteArray(samples * 2)
             f.writeBytes(WavTools.header(1, rate, 16, data.size.toLong()) + data)
         }
-        val a = File.createTempFile("a", ".wav"); val b = File.createTempFile("b", ".wav"); val o = File.createTempFile("o", ".wav")
+        val a = File.createTempFile("wav_a", ".wav"); val b = File.createTempFile("wav_b", ".wav"); val o = File.createTempFile("wav_o", ".wav")
         wav(a, 1000, 16000); wav(b, 500, 16000)
         val info = WavTools.merge(listOf(a, b), o, 250)
         assertNotNull(info)
         assertEquals((1000 + 500 + 4000) * 2L, info!!.dataLength)
         assertEquals(info.dataLength, WavTools.readInfo(o)!!.dataLength)
-        val c = File.createTempFile("c", ".wav"); wav(c, 10, 8000)
+        val c = File.createTempFile("wav_c", ".wav"); wav(c, 10, 8000)
         assertNull(WavTools.merge(listOf(a, c), o))
         listOf(a, b, c, o).forEach { it.delete() }
     }

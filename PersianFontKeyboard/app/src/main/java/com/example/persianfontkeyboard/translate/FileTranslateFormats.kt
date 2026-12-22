@@ -260,7 +260,8 @@ object FileTranslateFormats {
                 continue
             }
             val head = lines.take(strIdx).filterNot { it.startsWith("#, fuzzy") }
-            out.add((head + "msgstr \"" + poEscape(tr(src).trim()) + "\"").joinToString("\n"))
+            val msgstr = "msgstr \"" + poEscape(tr(src).trim()) + "\""
+            out.add((head + msgstr).joinToString("\n"))
         }
         return out.joinToString("\n\n") + "\n"
     }

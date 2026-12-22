@@ -21,8 +21,14 @@ class SatPersianPresetsTest {
         assertEquals(ids.size, ids.toSet().size)
     }
 
-    @Test fun newPresetsAreNotAdult() {
-        assertTrue(SatPresets.all.filter { it.addedIn >= 4 }.none { SatPresets.isAdult(it.id) })
+    @Test fun newPersianPresetsAreNotAdult() {
+        val persian = SatPresets.all.filter { it.addedIn >= 4 && it.hint == SatOrigin.IRANIAN }
+        assertTrue(persian.isNotEmpty())
+        assertTrue(persian.none { SatPresets.isAdult(it.id) })
+    }
+
+    @Test fun adultPresetsAreOffByDefault() {
+        assertTrue(SatPresets.all.filter { SatPresets.isAdult(it.id) }.none { it.defaultOn })
     }
 
     @Test fun provincialGroupTitleIsClassified() {

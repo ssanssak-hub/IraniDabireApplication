@@ -25,7 +25,8 @@ class Sheet3DRotateTest {
     fun turningAroundYNarrowsTheSheet() {
         val b = FreeDesign3DRotate.sheetBounds(FreeDesign3DRotate.rotY((Math.PI / 3).toFloat()), 100f, 50f)
         assertTrue("w=${b[0]}", b[0] in 60f..150f)
-        assertEquals(100f, b[1], 15f)
+        // پرسپکتیو لبهٔ نزدیک‌تر را بزرگ‌تر می‌کند، پس بلندی جعبه از ۱۰۰ به حدود ۱۲۴ می‌رسد
+        assertEquals(124f, b[1], 2f)
     }
 
     @Test

@@ -92,7 +92,7 @@ class ExportIdeasTest {
         assertEquals(1f, GlyphAnimStyles.waveAlpha(1f, 4, 5), 1e-4f)
         assertTrue(GlyphAnimStyles.wipeFront(1f, 0f, 100f, true, 20f) <= -20f + 1e-3f)
         assertTrue(GlyphAnimStyles.wipeFront(1f, 0f, 100f, false, 20f) >= 120f - 1e-3f)
-        assertEquals(5, AnimStyle.values().size)
+        assertEquals(8, AnimStyle.values().size)
     }
 
     // ---- گروهی

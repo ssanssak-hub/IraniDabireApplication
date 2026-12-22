@@ -137,9 +137,9 @@ object LearnContent {
 
     /** دستورهای کمکی، ویره دومین: واژه‌هایی با دو یا چند آوایو؛ نگارش درست با اژم ِ (I) نوشته می‌شود. */
     val multiPron = listOf(
-        w("آموزگار", "amuzIgar", "āmuzegār"), w("آسمان", "asIman", "āseman"),
-        w("باغبان", "bawIban", "bāğeban"), w("روزگار", "ruzIgar", "ruzegār"),
-        w("سازمان", "sazIman", "sāzeman"), w("پاسبان", "pasIban", "pāseban"),
+        w("آموزگار", "amuzIgar", "āmuzegār"), w("آسمان", "asIman", "āsemān"),
+        w("باغبان", "bawIban", "bāğebān"), w("روزگار", "ruzIgar", "ruzegār"),
+        w("سازمان", "sazIman", "sāzemān"), w("پاسبان", "pasIban", "pāsebān"),
         w("کردگار", "KIrdIgar", "cerdegār"), w("پروردگار", "pArVArdIgar", "parvardegār"),
         w("کاروان", "karVan")
     )
