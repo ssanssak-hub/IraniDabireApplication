@@ -34,9 +34,9 @@ class GlyphExtras2Test {
         assertTrue(!Leitner.isDue(ok, now))
         val fail = Leitner.next(ok, false, now)
         assertEquals(1, fail.box)
-        var it: Leitner.Item? = s
-        repeat(10) { it = Leitner.next(it, true, now) }
-        assertEquals(Leitner.MAX_BOX, it!!.box)
+        var item: Leitner.Item? = s
+        repeat(10) { item = Leitner.next(item, true, now) }
+        assertEquals(Leitner.MAX_BOX, item!!.box)
     }
 
     @Test fun leitnerCodec() {
