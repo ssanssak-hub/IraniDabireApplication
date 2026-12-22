@@ -351,8 +351,6 @@ object AppLock {
         startAuth(a)
     }
 
-    internal fun isLocked(ctx: Context) = isEnabled(ctx) && !unlocked
-
     /** پنجرهٔ سیستمی اثر انگشت/چهره/قفل گوشی. */
     internal fun showPrompt(
         host: FragmentActivity,

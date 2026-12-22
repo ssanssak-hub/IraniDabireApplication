@@ -45,14 +45,16 @@ class LiveDubber(
         helper.speakPlan(
             SpeechSettings.Plan(text, lang, lang == "fa"),
             { _ -> },
-            false
-        ) { _ ->
-            if (mine != token) return@speakPlan      // بین‌راهی قطع شد
-            speaking = false
-            val next = pending
-            pending = null
-            if (next != null) begin(next.first, next.second) else setMovieVolume(1f)
-        }
+            false,
+            onDone = { _ ->
+                if (mine == token) {      // وگرنه بین‌راهی قطع شده است
+                    speaking = false
+                    val next = pending
+                    pending = null
+                    if (next != null) begin(next.first, next.second) else setMovieVolume(1f)
+                }
+            }
+        )
     }
 
     fun stop() {
