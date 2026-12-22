@@ -5,7 +5,8 @@ val DESTINATIONS = linkedMapOf(
     "صفحه اصلی" to "MainActivity", "طراحی ازاد" to "FreeDesignActivity", "فایل های ذخیره" to "SavedFilesActivity",
     "ماهواره" to "SatelliteTvActivity", "استودیو صدا" to "AudioStudioActivity", "دانلود فونت" to "FontDownloadActivity",
     "جدول الفبا" to "AlphabetTableActivity", "واژه روز" to "DailyWordActivity", "ازمون" to "QuizActivity",
-    "مبدل خط" to "ScriptConverterActivity", "موتور گفتار" to "dictionary.SttEngineActivity"
+    "مبدل خط" to "ScriptConverterActivity", "موتور گفتار" to "dictionary.SttEngineActivity",
+    "کتابخانه" to "library.presentation.LibraryActivity"
 )
 
 private val NUMBERS = listOf("یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده",
