@@ -12,7 +12,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
 import com.example.persianfontkeyboard.AppLang
 import java.util.WeakHashMap
 
@@ -30,9 +30,9 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         "StudyActivity", "WordSearchActivity", "TalarActivity", "WordCommentsActivity", "SavedMessagesActivity", "OfflineTalarActivity",
         "WordDetailActivity", "BatchRecordActivity", "AddEditWordActivity", "ScriptConverterActivity", "AudioStudioActivity")
 
-    // قفل، امنیت و صفحه‌های مدیریتی‌ای که نامشان «Admin» ندارد
+    // قفل، امنیت و صفحه‌های مدیریتی‌ای که نامشان «Admin» ندارد؛ ExternalPdfActivity فقط یک واسط شفاف است
     private val EXCLUDED = setOf("LockActivity", "SecurityActivity", "PendingWordsActivity", "PendingDictionariesActivity",
-        "ReportsActivity", "UsersActivity", "StatsActivity", "BroadcastActivity", "OnboardingEditActivity")
+        "ReportsActivity", "UsersActivity", "StatsActivity", "BroadcastActivity", "OnboardingEditActivity", "ExternalPdfActivity")
 
     /** دکمهٔ شناور فقط وقتی دستیار روشن است دیده می‌شود تا روی محتوای صفحه‌ها نیفتد. */
     private fun showFloatingMic(act: Activity) {
@@ -42,7 +42,8 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
-        if (activity !is AppCompatActivity || !activity.javaClass.name.startsWith("com.example.persianfontkeyboard") ||
+        // ComponentActivity: هم صفحه‌های AppCompat و هم صفحه‌های Compose
+        if (activity !is ComponentActivity || !activity.javaClass.name.startsWith("com.example.persianfontkeyboard") ||
             activity.javaClass.simpleName.contains("Admin") || activity.javaClass.simpleName in EXCLUDED) return
         val assistant = active[activity] ?: attach(activity) ?: return
         showFloatingMic(activity)
@@ -80,7 +81,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         VoiceCommand("up", "برو بالا", matches = { _, t -> t == "برو بالا" }, run = { numbers.scroll(-1) })
     )
 
-    private fun attach(act: AppCompatActivity): VoiceAssistant? {
+    private fun attach(act: ComponentActivity): VoiceAssistant? {
         val screen = act as? VoiceScreen
         val numbers = ScreenNumbers(act)
         val mic = TextView(act).apply {
@@ -100,7 +101,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
             },
             back = { act.onBackPressedDispatcher.onBackPressed(); "برگشتم" },
             showNumbers = numbers::show, hideNumbers = numbers::hide
-        ) + windowCommands(numbers))
+        ) + windowCommands(numbers) + deviceCommands(act))
         screen?.let { core.screen = "own"; core.register("own", it.voiceCommands()) }
         core.dynamic = numbers::command
         core.page = act.javaClass.simpleName
@@ -115,6 +116,10 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
             val content = act.findViewById<ViewGroup>(android.R.id.content) as? FrameLayout ?: return null
             mic.setBackgroundColor(0x66000000)
             content.addView(mic, FrameLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
+            // در پنجرهٔ کوچک (تصویر در تصویر) دکمه روی محتوا نیفتد
+            act.addOnPictureInPictureModeChangedListener { info ->
+                if (info.isInPictureInPictureMode) mic.visibility = View.GONE else showFloatingMic(act)
+            }
         }
 
         var listening = false
