@@ -101,7 +101,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
             },
             back = { act.onBackPressedDispatcher.onBackPressed(); "برگشتم" },
             showNumbers = numbers::show, hideNumbers = numbers::hide
-        ) + windowCommands(numbers))
+        ) + windowCommands(numbers) + deviceCommands(act))
         screen?.let { core.screen = "own"; core.register("own", it.voiceCommands()) }
         core.dynamic = numbers::command
         core.page = act.javaClass.simpleName
