@@ -1,0 +1,83 @@
+name: Kotlin check and unit tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      sherpa_version:
+        description: 'نسخهٔ sherpa-onnx (خالی = جدیدترین 1.x پایدار؛ نسخهٔ 2.x را نگذارید)'
+        type: string
+        default: ''
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kotlin-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: PersianFontKeyboard
+    env:
+      # sherpa.gradle با این توکن فایل‌های kotlin-api را از GitHub API می‌خواند
+      GITHUB_TOKEN: ${{ github.token }}
+      ORG_GRADLE_PROJECT_sherpaVersion: ${{ inputs.sherpa_version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.2'
+          cache-disabled: true
+          validate-wrappers: false
+
+      - name: Install Android SDK platforms
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          timeout --signal=TERM --kill-after=5s 12m \
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          echo "sdk.dir=$SDK" > local.properties
+
+      - name: Quick Kotlin compile check
+        run: |
+          set -o pipefail
+          GRADLE=gradle
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; fi
+          $GRADLE :app:compileReleaseKotlin --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          GRADLE=gradle
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; fi
+          $GRADLE :app:testReleaseUnitTest --no-daemon --console=plain --continue 2>&1 | tee test.log
+
+      - name: Upload logs and test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-and-test-logs
+          path: |
+            PersianFontKeyboard/build.log
+            PersianFontKeyboard/test.log
+            PersianFontKeyboard/app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 3
