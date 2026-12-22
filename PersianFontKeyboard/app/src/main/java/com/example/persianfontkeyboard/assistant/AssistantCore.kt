@@ -81,7 +81,8 @@ class AssistantCore(
         listOf("بنویس امروز آفتابی است", "شروع نوشتن … پایان نوشتن", "نقطه / خط بعد", "آخری را پاک کن", "ذخیره را بزن", "… سپس …", "میانبر کار همیشگی یعنی … سپس …", "میانبرها را نشان بده", "دوباره", "لغو", "دیگه گوش نده")
 
     fun handle(raw: String): Reply {
-        val n = normalize(raw)
+        // هنگام املا جمله‌های هم‌معنی تبدیل نمی‌شوند تا متن کاربر دستور حساب نشود
+        val n = normalize(raw).let { if (dictating || it in shortcuts.all()) it else canonical(it) }
         if (n == "دیگه گوش نده" || n == "دیگر گوش نده") { reset(); return Reply("دیگر گوش نمی‌دهم", stop = true) }
         if (step >= 0) return tutorial(raw, n)
         if (n == "اموزش") return startTutorial()
@@ -169,7 +170,7 @@ class AssistantCore(
         val name = normalize(m.groupValues[1])
         val steps = split(m.groupValues[2])
         // نام نباید دستور دیگری را بپوشاند
-        if (name.isEmpty() || find(name) != null || name in CANCEL || name in HELP || name in UNDO) return Reply("این نام را نمی‌شود گذاشت")
+        if (name.isEmpty() || find(name) != null || canonical(name) in CANCEL || canonical(name) in HELP || canonical(name) in UNDO) return Reply("این نام را نمی‌شود گذاشت")
         plan(steps) ?: return Reply("همهٔ قدم‌ها باید دستورهای غیرحساسِ همین صفحه باشند")
         shortcuts.put(name, steps.joinToString(" سپس "))
         return Reply("میانبر «$name» ذخیره شد")
@@ -199,7 +200,8 @@ class AssistantCore(
         return Reply(done.joinToString("، "))
     }
 
-    private fun find(n: String): VoiceCommand? {
+    private fun find(said: String): VoiceCommand? {
+        val n = canonical(said)
         val words = n.split(' ').toSet()
         // جملهٔ منفی اجرا نمی‌شود
         return if (words.any { it in NEGATIVE }) null else visibleCommands().firstOrNull { it.matches(words, n) }
