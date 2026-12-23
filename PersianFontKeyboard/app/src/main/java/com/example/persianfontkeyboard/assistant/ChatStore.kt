@@ -7,7 +7,7 @@ import java.io.File
 
 /** گفت‌وگوها و یادداشت‌های ماندگار؛ روی گوشی و بدون پشتیبان‌گیری ابری. */
 object ChatStore {
-    class Chat(val turns: ArrayList<Pair<String, String>> = ArrayList(), var file: String? = null) {
+    class Chat(val turns: ArrayList<Pair<String, String>> = ArrayList(), var file: String? = null, var image: String? = null) {
         fun title() = turns.firstOrNull()?.first?.replace('\n', ' ')?.take(40) ?: "گفت‌وگوی تازه"
     }
 
@@ -20,7 +20,7 @@ object ChatStore {
     private fun store(c: Context) = File(c.noBackupFilesDir, "assistant_chats.json")
 
     private fun read(json: JSONObject): Chat {
-        val chat = Chat(file = json.optString("file").ifEmpty { null })
+        val chat = Chat(file = json.optString("file").ifEmpty { null }, image = json.optString("image").ifEmpty { null })
         val turns = json.getJSONArray("turns")
         for (i in 0 until turns.length()) chat.turns.add(turns.getJSONArray(i).getString(0) to turns.getJSONArray(i).getString(1))
         return chat
@@ -53,11 +53,14 @@ object ChatStore {
             chats.forEach { chat ->
                 val turns = JSONArray()
                 chat.turns.takeLast(200).forEach { turns.put(JSONArray().put(it.first).put(it.second)) }
-                all.put(JSONObject().put("turns", turns).put("file", chat.file.orEmpty()))
+                all.put(JSONObject().put("turns", turns).put("file", chat.file.orEmpty()).put("image", chat.image.orEmpty()))
             }
             val temp = File(c.noBackupFilesDir, "assistant_chats.tmp")
             temp.writeText(JSONObject().put("chats", all).put("current", chats.indexOf(current)).toString())
             temp.renameTo(store(c))
+            // تصویرهایی که دیگر در هیچ گفت‌وگویی نیستند پاک می‌شوند
+            val used = chats.mapNotNull { it.image }.toSet() + listOfNotNull(current.image)
+            File(c.noBackupFilesDir, "assistant_media").listFiles()?.forEach { if (it.path !in used) it.delete() }
         }
     }
 

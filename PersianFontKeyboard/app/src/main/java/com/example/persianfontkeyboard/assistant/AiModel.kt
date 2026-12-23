@@ -41,7 +41,6 @@ object AiModel {
     )
     val ALL = listOf(SMALL, LARGE, HEAVY)
     const val CUSTOM = "custom"
-    const val GEMMA_PAGE = "https://huggingface.co/litert-community/Gemma3-1B-IT"
 
     private fun prefs(c: Context) = c.getSharedPreferences("ai_model", Context.MODE_PRIVATE)
     private fun dir(c: Context) = File(c.filesDir, "ai_model")
@@ -53,6 +52,8 @@ object AiModel {
     fun installed(c: Context) = (ALL.map { it.id } + CUSTOM).filter { isInstalled(c, it) }
     fun partBytes(c: Context, m: ModelChoice) = part(c, m).length()
     fun title(id: String) = ALL.firstOrNull { it.id == id }?.title ?: "مدل قبلی یا دستی"
+
+    fun customName(c: Context) = prefs(c).getString("customName", null) ?: "model.litertlm"
 
     fun activeId(c: Context): String {
         val chosen = prefs(c).getString("active", null)
@@ -205,24 +206,18 @@ object AiModel {
         AiRuntime.executor.submit { AiRuntime.unload() }.get()
     }
 
-    private fun isModelFile(file: File): Boolean {
-        val magic = ByteArray(8)
-        val read = file.inputStream().use { it.read(magic) }
-        return read == 8 && String(magic) == "LITERTLM"
-    }
-
-    /** افزودن دستی: کپی امن و بررسی سربرگ قالب. */
-    fun install(c: Context, input: InputStream): String {
+    /** افزودن دستی: ‎.gguf، ‎.litertlm یا zip حاوی یکی از این دو. */
+    fun install(c: Context, input: InputStream, name: String): String {
         val target = target(c, CUSTOM)
         target.parentFile?.mkdirs()
         val temp = File(target.path + ".part")
         try {
-            temp.outputStream().use { input.copyTo(it, 1 shl 16) }
-            if (!isModelFile(temp)) return "این فایل مدل .litertlm نیست"
+            val model = ModelInfo.extract(input, name, temp) ?: return "در این فایل مدل ‎.gguf یا ‎.litertlm پیدا نشد"
             unloadNow()
             if (!temp.renameTo(target)) return "نصب نشد"
+            prefs(c).edit().putString("customName", model).apply()
             activate(c, CUSTOM)
-            return "مدل دستی نصب و فعال شد"
+            return "مدل $model نصب و فعال شد"
         } finally {
             temp.delete()
         }
@@ -232,7 +227,7 @@ object AiModel {
     fun verify(c: Context, id: String): String {
         val file = target(c, id)
         if (!file.exists()) return "نصب نیست"
-        if (!isModelFile(file)) return "❌ سربرگ فایل خراب است؛ حذف و دوباره دانلود کنید"
+        if (ModelInfo.format(file) == null) return "❌ سربرگ فایل خراب است؛ حذف و دوباره دانلود کنید"
         val expected = ALL.firstOrNull { it.id == id }?.sha256 ?: return "✅ سربرگ درست است (هش مدل دستی معلوم نیست)"
         return if (sha256(file) == expected) "✅ فایل سالم است" else "❌ هش فایل نمی‌خواند؛ حذف و دوباره دانلود کنید"
     }

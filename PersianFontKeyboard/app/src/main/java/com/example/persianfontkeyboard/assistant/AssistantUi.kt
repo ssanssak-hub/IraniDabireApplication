@@ -3,7 +3,6 @@ package com.example.persianfontkeyboard.assistant
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.text.InputType
 import android.widget.Button
 import android.widget.CheckBox
@@ -40,8 +39,6 @@ object AssistantPrefs {
 }
 
 object AssistantUi {
-    private const val MODEL_URL = "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/en-fa.tzf.gz"
-
     fun help(act: Activity, examples: List<String>) {
         AlertDialog.Builder(act).setTitle(AppLang.t("اینجا چی بگم؟", "What can I say?"))
             .setItems(examples.toTypedArray(), null).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
@@ -58,13 +55,10 @@ object AssistantUi {
     fun modelMissing(act: Activity) {
         AlertDialog.Builder(act).setTitle(AppLang.t("مدل گفتار فارسی نصب نیست", "No Persian speech model"))
             .setMessage(AppLang.t(
-                "دستیار برای شنیدن فارسی به یک مدل روی گوشی نیاز دارد (en-fa، حدود ۳۰ مگابایت). آن را دانلود کنید و از «نصب مدل» اضافه کنید.",
-                "The assistant needs an on-device Persian model (en-fa, about 30 MB). Download it, then add it from Install model."))
+                "دستیار برای شنیدن فارسی به یک مدل روی گوشی نیاز دارد (en-fa، حدود ۳۰ مگابایت). از «نصب مدل» آن را دانلود یا اضافه کنید.",
+                "The assistant needs an on-device Persian model (en-fa, about 30 MB). Download or add it from Install model."))
             .setPositiveButton(AppLang.t("نصب مدل", "Install model")) { _, _ ->
                 act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.dictionary.SttEngineActivity"))
-            }
-            .setNeutralButton(AppLang.t("دانلود با مرورگر", "Download in browser")) { _, _ ->
-                act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MODEL_URL)))
             }
             .setNegativeButton(AppLang.t("بعداً", "Later"), null).show()
     }
@@ -101,11 +95,6 @@ object AssistantUi {
         box.addView(Button(act).apply { text = AppLang.t("فهرست دستورها", "Commands"); setOnClickListener { help(act, examples) } })
         box.addView(Button(act).apply { text = AppLang.t("یادگرفته‌ها", "Learned"); setOnClickListener { learned(act) } })
         box.addView(Button(act).apply { text = AppLang.t("نفهمیده‌ها", "Unrecognised"); setOnClickListener { unknown(act) } })
-        box.addView(TextView(act).apply { text = AppLang.t("مدل گفتار فارسی (en-fa، حدود ۳۰ مگابایت):", "Persian speech model (en-fa, about 30 MB):") })
-        box.addView(Button(act).apply {
-            text = AppLang.t("دانلود با مرورگر", "Download in browser")
-            setOnClickListener { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MODEL_URL))) }
-        })
         box.addView(Button(act).apply {
             text = AppLang.t("افزودن دستی مدل / انتخاب موتور", "Add model file / choose engine")
             setOnClickListener { act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.dictionary.SttEngineActivity")) }

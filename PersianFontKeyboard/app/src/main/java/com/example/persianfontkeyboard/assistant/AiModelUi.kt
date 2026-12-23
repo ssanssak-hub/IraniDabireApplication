@@ -1,7 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -87,7 +86,7 @@ object AiModelUi {
             val star = if (m === best) "  ⭐ پیشنهاد برای گوشی شما" else ""
             card.addView(TextView(act).apply { text = "${m.tier}: ${m.title}$star"; textSize = 17f; setTypeface(typeface, android.graphics.Typeface.BOLD) })
             val blocked = DeviceAdvisor.blocker(specs, m)
-            card.addView(TextView(act).apply { text = "${m.about} • ${DeviceAdvisor.gb(m.bytes)} گیگابایت" + if (blocked != null) "\n⛔ $blocked" else "" })
+            card.addView(TextView(act).apply { text = "${m.about} • ${DeviceAdvisor.gb(m.bytes)} گیگابایت\n" + ModelInfo.capabilities(m.id, m.title) + if (blocked != null) "\n⛔ $blocked" else "" })
             val bar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }.also { card.addView(it) }
             val state = TextView(act).also { card.addView(it) }
             val row = LinearLayout(act).also { card.addView(it) }
@@ -143,23 +142,27 @@ object AiModelUi {
         updates.add {
             val has = AiModel.isInstalled(app, AiModel.CUSTOM)
             val active = has && AiModel.activeId(app) == AiModel.CUSTOM
-            customText.text = if (!has) "" else "مدل دستی: ${if (active) "✅ فعال" else "نصب شده"}"
+            customText.text = if (!has) "" else "مدل دستی: ${AiModel.customName(app)} — ${if (active) "✅ فعال" else "نصب شده"}\n" +
+                ModelInfo.capabilities(AiModel.CUSTOM, AiModel.customName(app))
             customText.visibility = if (has) View.VISIBLE else View.GONE
             useCustom.visibility = if (has && !active) View.VISIBLE else View.GONE
             deleteCustom.visibility = if (has) View.VISIBLE else View.GONE
         }
 
         val pick = act.activityResultRegistry.register("ai_model_pick", ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) run { act.contentResolver.openInputStream(uri)!!.use { AiModel.install(app, it) } }
+            if (uri != null) run {
+                var name = "model"
+                act.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) name = it.getString(0) ?: name
+                }
+                act.contentResolver.openInputStream(uri)!!.use { AiModel.install(app, it, name) }
+            }
         }
         fun button(label: String, action: () -> Unit) =
             Button(act).apply { text = label; setOnClickListener { action() } }.also { box.addView(it) }
-        button("افزودن دستی فایل .litertlm") { pick.launch(arrayOf("*/*")) }
-        button("صفحهٔ Gemma 3 1B (نیاز به ورود و پذیرش مجوز)") {
-            runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AiModel.GEMMA_PAGE))) }
-        }
+        button("افزودن دستی مدل (gguf، litertlm یا zip)") { pick.launch(arrayOf("*/*")) }
         box.addView(CheckBox(act).apply {
-            text = "استفاده از GPU (آزمایشی؛ شاید سریع‌تر)"
+            text = "استفاده از GPU (فقط مدل‌های litertlm؛ آزمایشی)"
             isChecked = AiModel.useGpu(app)
             setOnCheckedChangeListener { _, on -> AiModel.setGpu(app, on) }
         })

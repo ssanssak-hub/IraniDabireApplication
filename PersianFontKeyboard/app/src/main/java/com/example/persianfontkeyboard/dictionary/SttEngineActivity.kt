@@ -52,6 +52,7 @@ class SttEngineActivity : BaseDictActivity() {
     private lateinit var packStatus: TextView
     private lateinit var packSummary: TextView
     private lateinit var extSummary: TextView
+    private lateinit var aiBox: LinearLayout
     private lateinit var cancelBtn: android.widget.Button
     @Volatile private var cancelDownload = false
     private var packBusy = false
@@ -152,6 +153,14 @@ class SttEngineActivity : BaseDictActivity() {
         check(AppLang.t("۳) تلفظ ماشینی «موتور گفتار» برای واژه‌های بی‌صدا", "3) Machine pronunciation of the “Speech engine” for silent words"), SttSettings.useTts(this)) { SttSettings.setUseTts(this, it) }
         check(AppLang.t("۴) تشخیص‌دهندهٔ خود گوشی (دکمهٔ «گفتن دوباره»)", "4) The phone's own recognizer (the “say again” button)"), SttSettings.useSystem(this)) { SttSettings.setUseSystem(this, it) }
         check(AppLang.t("۵) هوش مصنوعی (نیازمند ورود به حساب و اینترنت)", "5) AI (needs sign-in and internet)"), SttSettings.useAi(this)) { SttSettings.setUseAi(this, it) }
+
+        // مدل‌های هوش مصنوعی نصب‌شده (دانلودی و دستی) و توانایی‌هایشان
+        content.addView(label(AppLang.t("مدل‌های هوش مصنوعی نصب‌شده", "Installed AI models"), 11.5f, secondary = true), lp(14))
+        aiBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(aiBox, lp(3))
+        content.addView(button(AppLang.t("🧠 مدیریت مدل‌های هوش مصنوعی", "🧠 Manage AI models"), filled = false) {
+            com.example.persianfontkeyboard.assistant.AiModelUi.show(this)
+        }, lp(4))
 
         // فایل‌های موتور: افزودن دستی، دانلود، پوشهٔ داخل برنامه و انتخاب چندتایی
         content.addView(label(AppLang.t("فایل‌های موتور (مدل‌ها و بسته‌ها)", "Engine files (models and packs)"), 11.5f, secondary = true), lp(14))
@@ -289,6 +298,7 @@ class SttEngineActivity : BaseDictActivity() {
     override fun onResume() {
         super.onResume()
         if (::packsBox.isInitialized) syncAndRender()
+        renderAiModels()
     }
 
     private fun listener(on: (Int) -> Unit) = object : AdapterView.OnItemSelectedListener {
@@ -515,6 +525,29 @@ class SttEngineActivity : BaseDictActivity() {
         }
     }
 
+    /** پس از بستن پنجرهٔ مدیریت مدل‌ها، فهرست تازه می‌شود. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) renderAiModels()
+    }
+
+    private fun renderAiModels() {
+        if (!::aiBox.isInitialized) return
+        val models = com.example.persianfontkeyboard.assistant.AiModel
+        aiBox.removeAllViews()
+        val installed = models.installed(this)
+        if (installed.isEmpty()) aiBox.addView(label(AppLang.t("مدلی نصب نیست.", "No model is installed."), 11f, secondary = true))
+        for (id in installed) {
+            val custom = id == models.CUSTOM
+            val title = if (custom) models.customName(this) else models.title(id)
+            val card = card()
+            val active = if (id == models.activeId(this)) " ✅ فعال" else ""
+            card.addView(label(title + (if (custom) " (دستی)" else " (دانلودی)") + active, 12.5f, bold = true))
+            card.addView(label(com.example.persianfontkeyboard.assistant.ModelInfo.capabilities(id, title), 10.5f, secondary = true))
+            aiBox.addView(card, lp(6))
+        }
+    }
+
     private fun renderPacks() {
         if (!::packsBox.isInitialized) return
         packsBox.removeAllViews()
@@ -540,6 +573,15 @@ class SttEngineActivity : BaseDictActivity() {
                 card.addView(label(icon + e.title, 12.5f))
             }
             card.addView(label(info, 10.5f, secondary = true))
+            if (e.usable) {
+                val persian = when {
+                    "fa" in e.langs || "fa" in e.title.lowercase().split('-', '_', '.', ' ') -> "✅"
+                    e.langs.isEmpty() && e.kind == SpeechPacks.Kind.WHISPER -> "✅"
+                    e.langs.isEmpty() -> "❔"
+                    else -> "❌"
+                }
+                card.addView(label("فارسی: $persian · صدا به متن: ✅ · تصویر: ❌", 10.5f, secondary = true))
+            }
             if (!e.usable && e.note.isNotBlank()) card.addView(label(e.note, 10.5f, secondary = true))
             SpeechPacks.problem(this, e)?.takeIf { e.usable }?.let { card.addView(label("⚠ $it", 10.5f, bold = true)) }
             if (e.origin == SpeechPacks.Origin.IMPORTED || e.origin == SpeechPacks.Origin.DOWNLOADED) {
