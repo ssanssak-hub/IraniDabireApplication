@@ -1032,9 +1032,16 @@
             android:label="@string/label_font_studio_host" />
         <activity android:name=".ComposerStudioActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
-        <activity android:name=".assistant.AssistantChatActivity" android:exported="false"
+        <activity android:name=".assistant.AssistantChatActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">
+            <!-- «اشتراک‌گذاری» فایل یا متن از برنامه‌های دیگر با دستیار -->
+            <intent-filter android:label="پرسیدن از دستیار">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <!-- برای گزینهٔ آزمایشی GPU در مدل هوش مصنوعی؛ نبودنشان مشکلی ندارد -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />

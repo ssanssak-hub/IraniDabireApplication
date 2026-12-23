@@ -49,8 +49,8 @@ object ModelInfo {
     }
 
     /** فقط مدل‌های litertlm چندرسانه‌ای (Gemma 4 و 3n) تصویر را مستقیم می‌گیرند. */
-    fun seesImages(id: String, name: String) = id == "gemma4-e2b" ||
-        id == "custom" && name.endsWith(".litertlm") && Regex("gemma-?4|gemma-?3n").containsMatchIn(name.lowercase())
+    fun seesImages(id: String, name: String) = id == "gemma4-e2b" || id == "gemma4-e4b" ||
+        id == "custom" && name.endsWith(".litertlm") && Regex("gemma-?4|gemma-?3n|fastvlm").containsMatchIn(name.lowercase())
 
     /** توانایی‌ها؛ برای مدل دستی فقط حدس از روی نام فایل است. */
     fun capabilities(id: String, name: String): String {

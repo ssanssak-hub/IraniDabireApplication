@@ -23,7 +23,7 @@ fun mainScreenCommands(
         (word in t.replace(" تر", "تر").split(' ')) && (aboutText(w) || w.has("کن", "کنید"))
     return listOf(
         VoiceCommand("read", "متن را بخوان", matches = { w, t ->
-            w.has("بخوان", "بخون") && (t == "بخوان" || t == "بخون" || w.has("متن", "متنو", "نوشته", "این", "اینو", "همین"))
+            w.has("بخوان", "بخون", "بخوانش", "بخونش", "بخان") && (w.size == 1 || w.has("متن", "متنو", "نوشته", "این", "اینو", "همین"))
         }, run = readText),
         VoiceCommand("stopReading", "خواندن را قطع کن", matches = { w, t ->
             t == "ساکت" || (w.has("خواندن", "خوندن") && w.has("قطع", "متوقف", "بس"))

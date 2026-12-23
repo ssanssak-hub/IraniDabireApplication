@@ -622,6 +622,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
         }
 
         // موتور گفتار: متن انتخاب‌شده (وگرنه همهٔ متن) خوانده می‌شود
+        setupAiSelectionMenu()
         findViewById<Button>(R.id.btnSpeak).setOnClickListener {
             SpeechQuick.speak(this, SpeechQuick.textOf(editText))
         }
@@ -3027,7 +3028,10 @@ R.id.nav_backup ->
         smallerText = { voiceResize(-4f) },
         readText = {
             check(editText.text.isNotBlank()) { "متنی برای خواندن نیست" }
-            SpeechQuick.speak(this, SpeechQuick.textOf(editText))
+            val text = SpeechQuick.textOf(editText)
+            android.widget.Toast.makeText(this, "🔊 در حال خواندن متن…", android.widget.Toast.LENGTH_SHORT).show()
+            // کمی صبر تا میکروفون بسته شود و بعد خواندن شروع شود
+            editText.postDelayed({ SpeechQuick.speak(this, text) }, 400)
             "" // پاسخ صوتی روی خواندن متن نیفتد
         },
         stopReading = { SpeechQuick.stop(); "خواندن قطع شد" },
@@ -3043,6 +3047,47 @@ R.id.nav_backup ->
         findViewById<SeekBar>(R.id.fontSizeSeekBar)?.let { it.progress = size.toInt().coerceAtMost(it.max) }
         updateLineNumbers()
         return "اندازهٔ متن ${size.toInt()} شد"
+    }
+
+    private var aiSelection = Triple(0, 0, "")
+    private val aiResult = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val answer = r.data?.getStringExtra("result")
+        if (r.resultCode == RESULT_OK && !answer.isNullOrBlank()) {
+            val (from, to, old) = aiSelection
+            // اگر متن در این فاصله عوض شده، چیزی پاک نمی‌شود و در جای مکان‌نما درج می‌شود
+            if (to <= editText.text.length && editText.text.substring(from, to) == old) editText.text.replace(from, to, answer)
+            else editText.text.insert(editText.selectionEnd.coerceIn(0, editText.text.length), answer)
+        }
+    }
+
+    private fun setupAiSelectionMenu() {
+        val orders = listOf("✨ غلط‌گیری" to "غلط‌های املایی و نگارشی این متن را درست کن.",
+            "✨ رسمی کن" to "این متن را رسمی بازنویسی کن.",
+            "✨ ترجمه" to "اگر این متن فارسی است به انگلیسی و اگر نه به فارسی ترجمه کن.",
+            "✨ پرسش از متن" to "")
+        editText.customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
+            override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
+                orders.forEachIndexed { i, o -> menu.add(0, 9100 + i, 100 + i, o.first) }
+                return true
+            }
+            override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
+            override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean {
+                val order = orders.getOrNull(item.itemId - 9100)?.second ?: return false
+                val from = minOf(editText.selectionStart, editText.selectionEnd).coerceAtLeast(0)
+                val to = maxOf(editText.selectionStart, editText.selectionEnd).coerceAtLeast(0)
+                val text = editText.text.substring(from, to)
+                if (text.length > 6000) {
+                    android.widget.Toast.makeText(this@MainActivity, "حداکثر ۶۰۰۰ نویسه انتخاب کنید", android.widget.Toast.LENGTH_LONG).show()
+                    return true
+                }
+                aiSelection = Triple(from, to, text)
+                aiResult.launch(android.content.Intent(this@MainActivity, com.example.persianfontkeyboard.assistant.AssistantChatActivity::class.java)
+                    .putExtra("editor_text", text).putExtra("editor_order", order))
+                mode.finish()
+                return true
+            }
+            override fun onDestroyActionMode(mode: android.view.ActionMode) {}
+        }
     }
 
     override val voiceTarget = object : com.example.persianfontkeyboard.assistant.DictationTarget {

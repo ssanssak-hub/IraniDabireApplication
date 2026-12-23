@@ -208,6 +208,8 @@ dependencies {
     (project.findProperty('sherpaAarFiles') ?: []).each { implementation files(it) }
     // باز کردن بستهٔ مدل‌های .tar.bz2 / .tar.gz
     implementation 'org.apache.commons:commons-compress:1.26.1'
+    implementation 'com.github.junrar:junrar:7.5.5'   // فهرست فایل RAR4
+    implementation 'org.tukaani:xz:1.9'   // خواندن فایل 7z
     // jarهای احتمالی دیگر
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 

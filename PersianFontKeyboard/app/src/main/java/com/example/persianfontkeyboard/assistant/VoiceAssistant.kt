@@ -179,7 +179,7 @@ class VoiceAssistant(
         val text = result.getOrNull()?.trim()
         if (result.isFailure) { cancel(); say("خطا در میکروفون یا موتور گفتار", "Microphone or speech engine error"); return }
         if (text.isNullOrEmpty()) {
-            if (text != null && ++emptyCount >= 3 || text != null && !continuous) {
+            if (text != null && !continuous) {
                 muted = true; cancel(); say("متنی تشخیص داده نشد؛ موتور گفتار فارسی نصب است؟", "No text recognised. Is a Persian speech model installed?")
             } else if (continuous) { core.dropPending(); listen(id) }
             else { cancel(); say("صدایی نشنیدم", "I heard nothing") }
@@ -188,7 +188,11 @@ class VoiceAssistant(
         emptyCount = 0
         dismissConfirm()
         val command = if (!continuous) text else gate.accept(text, SystemClock.elapsedRealtime(), core.inConversation)
-        if (command == null) { listen(id); return }
+        if (command == null) {
+            // دستور درست بدون کلمهٔ بیدارباش بی‌صدا دور ریخته نشود
+            if (core.match(text) != null) say("اول «${gate.word}» را بگویید", "Say the wake word first")
+            listen(id); return
+        }
         lastUsed = SystemClock.elapsedRealtime()
         val reply = if (command.isEmpty()) Reply("بله؟", true) else core.handle(command)
         val context = act.applicationContext
@@ -293,7 +297,8 @@ class VoiceAssistant(
             .also { openMic = it }
         val all = ShortArray(rate * 12)
         var n = 0
-        var noise = -1.0
+        var floor = Double.MAX_VALUE
+        val levels = ArrayList<Pair<Int, Double>>()
         var lastVoice = -1
         try {
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) rec.startRecording()
@@ -304,11 +309,13 @@ class VoiceAssistant(
                 for (i in n until n + got) sum += all[i].toDouble() * all[i]
                 val rms = kotlin.math.sqrt(sum / got)
                 n += got
-                // برآورد نویز محیط از آرام‌ترین تکهٔ آغاز ضبط
-                if (n <= rate * 3 / 10) { noise = if (noise < 0) rms else minOf(noise, rms); noise = minOf(noise, 2000.0) }
                 if (othersRecording()) { lastVoice = -1; closeMic(); break }
-                if (rms > maxOf(600.0, noise * 3)) lastVoice = n
-                else noise = noise * 0.9 + rms * 0.1
+                // کف نویز = آرام‌ترین تکه تا این لحظه؛ تکه‌های قبلی هم دوباره سنجیده می‌شوند،
+                // تا اگر کاربر بلافاصله حرف زد، حرفش از دست نرود
+                levels.add(n to rms)
+                floor = minOf(floor, rms)
+                val threshold = maxOf(300.0, minOf(floor, 2000.0) * 2.5)
+                lastVoice = levels.lastOrNull { it.second > threshold }?.first ?: -1
                 if (lastVoice > 0 && n - lastVoice > rate * 12 / 10) break
                 if (lastVoice < 0 && n > rate * 5) break
             }

@@ -42,6 +42,7 @@ object AttachReader {
                 type.startsWith("image/") -> { image = saveImage(c, decode(c, uri)); ocr(c, image!!) }
                 type.startsWith("audio/") || type.startsWith("video/") -> {
                     if (type.startsWith("video/")) image = runCatching { frame(c, uri) }.getOrNull()
+                    if (type.startsWith("audio/")) image = runCatching { AudioWav.make(c, uri) }.getOrNull()
                     speech(c, uri, name, progress)
                 }
                 else -> document(c, uri, type)
@@ -101,11 +102,65 @@ object AttachReader {
         }
         val start = ByteArray(4096)
         val n = open().use { it.read(start) }.coerceAtLeast(0)
+        fun isTar(b: ByteArray) = b.size > 262 && String(b, 257, 5) == "ustar"
+        if (n > 1 && start[0] == '7'.code.toByte() && start[1] == 'z'.code.toByte()) return sevenZip(c, uri)
+        if (n > 3 && String(start, 0, 4) == "Rar!") return rar(c, uri)
+        if (isTar(start)) return open().use(::tarText)
+        if (n > 1 && start[0] == 0x1f.toByte() && start[1] == 0x8b.toByte()) {
+            val head = ByteArray(512)
+            java.util.zip.GZIPInputStream(open()).use { java.io.DataInputStream(it).runCatching { readFully(head) } }
+            if (isTar(head)) return java.util.zip.GZIPInputStream(open()).use(::tarText)
+        }
         return when {
             n > 1 && start[0] == 'P'.code.toByte() && start[1] == 'K'.code.toByte() -> open().use(::zipText)
-            (0 until n).any { start[it] == 0.toByte() } -> ""
+            n > 1 && start[0] == 0x1f.toByte() && start[1] == 0x8b.toByte() -> open().use { limited(java.util.zip.GZIPInputStream(it)) }
+            (0 until n).any { start[it] == 0.toByte() } -> open().use(::strings)
             else -> open().use { limited(it) }
         }
+    }
+
+    /** فایل دودویی (doc و xls قدیمی، apk و …): فقط رشته‌های خواندنی آن. */
+    private fun strings(input: InputStream): String {
+        val bytes = ByteArray(1_000_000)
+        var n = 0
+        while (n < bytes.size) { val r = input.read(bytes, n, bytes.size - n); if (r < 0) break; n += r }
+        fun find(s: String) = Regex("[\\p{L}\\p{N}\\p{P} \u200c]{5,}").findAll(s).map { it.value.trim() }
+            .filter { v -> v.count { it in 'a'..'z' || it in 'A'..'Z' || it in '\u0600'..'\u06FF' } > v.length / 2 }
+        val found = (find(String(bytes, 0, n, Charsets.UTF_8)) + find(String(bytes, 0, n, Charsets.UTF_16LE))).joinToString("\n").take(20_000)
+        return if (found.isBlank()) "" else "فایل دودویی است؛ نوشته‌های خواندنی آن:\n$found"
+    }
+
+    private fun tarText(input: InputStream): String {
+        val out = StringBuilder()
+        val tar = org.apache.commons.compress.archivers.tar.TarArchiveInputStream(input)
+        var count = 0
+        while (out.length < 200_000 && count++ < 300) {
+            val e = tar.nextEntry ?: break
+            out.append("• ").append(e.name).append('\n')
+            if (!e.isDirectory && e.name.substringAfterLast('.').lowercase() in TEXT) out.append(limited(tar, 20_000)).append('\n')
+        }
+        return out.toString()
+    }
+
+    /** فقط فهرست؛ چیزی از حالت فشرده خارج نمی‌شود. RAR5 پشتیبانی نمی‌شود. */
+    private fun rar(c: Context, uri: Uri): String {
+        val temp = File(c.cacheDir, "assistant_in.rar")
+        try {
+            c.contentResolver.openInputStream(uri)!!.use { i -> temp.outputStream().use { i.copyTo(it) } }
+            return com.github.junrar.Archive(temp).use { a ->
+                "فهرست فایل‌های داخل rar:\n" + a.fileHeaders.take(300).joinToString("\n") { "• ${it.fileName}" }
+            }
+        } finally { temp.delete() }
+    }
+
+    private fun sevenZip(c: Context, uri: Uri): String {
+        val temp = File(c.cacheDir, "assistant_in.7z")
+        try {
+            c.contentResolver.openInputStream(uri)!!.use { i -> temp.outputStream().use { i.copyTo(it) } }
+            return org.apache.commons.compress.archivers.sevenz.SevenZFile.builder().setFile(temp).setMaxMemoryLimitKb(65_536).get().use { z ->
+                "فهرست فایل‌های داخل 7z:\n" + z.entries.take(300).joinToString("\n") { "• ${it.name}" }
+            }
+        } finally { temp.delete() }
     }
 
     /** docx، pptx، xlsx و odt متن خودشان را می‌دهند؛ zip معمولی فهرست فایل‌ها و متن فایل‌های متنی را. */
@@ -129,7 +184,7 @@ object AttachReader {
         return (if (office.isNotEmpty()) office else plain).toString()
     }
 
-    private val TEXT = setOf("txt", "md", "json", "xml", "csv", "html", "css", "js", "ts", "kt", "java", "py", "c", "cpp", "h", "gradle", "yml", "yaml", "srt", "vtt", "ini", "log", "sh")
+    private val TEXT = setOf("txt", "md", "json", "xml", "csv", "html", "css", "js", "ts", "kt", "java", "py", "c", "cpp", "h", "gradle", "yml", "yaml", "srt", "vtt", "ini", "log", "sh", "xhtml", "dart", "swift", "rs", "go", "php", "sql")
 
     /** سقف نویسه‌ها تا فایل بزرگ حافظه را پر نکند. جریان را نمی‌بندد. */
     fun limited(input: InputStream, max: Int = 400_000): String {

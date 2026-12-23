@@ -39,7 +39,13 @@ object AiModel {
         2_588_147_712L, 7_000_000_000L, "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
         "gemma-4-E2B.part", 7500
     )
-    val ALL = listOf(SMALL, LARGE, HEAVY)
+    val MAX = ModelChoice(
+        "gemma4-e4b", "Gemma 4 E4B", DeviceAdvisor.HEAVY_TIER, "قوی‌ترین؛ متن، عکس و صدا. رم ۱۲ گیگ به بالا",
+        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/2eee7ac325f20eb8c9ac1d0e972f7c84663062da/gemma-4-E4B-it.litertlm",
+        3_659_530_240L, 11_000_000_000L, "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
+        "gemma-4-E4B.part", 7500
+    )
+    val ALL = listOf(SMALL, LARGE, HEAVY, MAX)
     const val CUSTOM = "custom"
 
     private fun prefs(c: Context) = c.getSharedPreferences("ai_model", Context.MODE_PRIVATE)

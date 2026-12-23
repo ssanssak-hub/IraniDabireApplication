@@ -26,7 +26,8 @@ object ChatLogic {
         val head = if (memory.isBlank()) "" else "چیزهایی که کاربر خواسته یادت بماند:\n${memory.takeLast(700)}\n"
         val tail = buildString {
             if (file != null) append("متن فایل:\n${excerpt(file, question, maxOf(800, budget * 2 / 5))}\n")
-            if (hits.isNotEmpty()) append("نتایج وب:\n" + hits.joinToString("\n") { "${it.title}: ${it.snippet.take(250)}" } + "\n")
+            if (hits.isNotEmpty()) append("نتایج وب:\n" + hits.withIndex().joinToString("\n") { "[${it.index + 1}] ${it.value.title}: ${it.value.snippet.take(maxOf(250, budget / (3 * hits.size)))}" } +
+                "\nکنار هر مطلبی که از وب می‌آوری شمارهٔ منبع را مثل [1] بنویس." + "\n")
             append("پرسش: ${question.take(budget / 3)}")
         }
         var room = budget - head.length - tail.length

@@ -24,15 +24,15 @@ interface AiEngine {
     fun close()
 }
 
-private class LiteRtEngine(context: Context, model: File, gpu: Boolean, vision: Boolean) : AiEngine {
+private class LiteRtEngine(context: Context, model: File, gpu: Boolean, vision: Boolean, audio: Boolean) : AiEngine {
     private val engine = Engine(EngineConfig(modelPath = model.path, backend = if (gpu) Backend.GPU() else Backend.CPU(), 
-        visionBackend = if (!vision) null else if (gpu) Backend.GPU() else Backend.CPU(), cacheDir = context.cacheDir.path))
+        visionBackend = if (!vision) null else if (gpu) Backend.GPU() else Backend.CPU(), audioBackend = if (audio) Backend.CPU() else null, cacheDir = context.cacheDir.path))
 
     init { engine.initialize() }
 
     override fun ask(system: String, user: String, stop: () -> Boolean, onPart: ((String) -> Unit)?, images: List<String>): String =
         engine.createConversation(ConversationConfig(systemInstruction = Contents.of(system))).use { chat ->
-            val parts = images.map<String, Content> { Content.ImageFile(it) } + Content.Text(user)
+            val parts = images.map<String, Content> { if (it.endsWith(".wav")) Content.AudioFile(it) else Content.ImageFile(it) } + Content.Text(user)
             val message = Contents.of(*parts.toTypedArray())
             if (onPart == null) chat.sendMessage(message).toString()
             else {
@@ -106,7 +106,7 @@ object AiRuntime {
     /** اگر برنامه هنگام بار کردن مدل بسته شده باشد، نام همان مدل می‌ماند. */
     fun crashedWhileLoading(c: Context): String? = marker(c).getString("loading", null)
 
-    private fun load(c: Context, images: Boolean): AiEngine {
+    private fun load(c: Context, images: Boolean, sound: Boolean): AiEngine {
         val model = AiModel.file(c)
         check(model.exists()) { "مدل نصب نیست" }
         // اگر بار قبلی با GPU برنامه بسته شده، به CPU برمی‌گردد
@@ -117,18 +117,19 @@ object AiRuntime {
         val gpu = AiModel.useGpu(c)
         val base = "${model.path}|${model.lastModified()}|$gpu"
         // موتور با بخش تصویر، برای متن هم می‌ماند تا دوباره بار نشود
-        val vision = images || loaded == "$base|true"
-        val key = "$base|$vision"
+        val vision = images || loaded.startsWith("$base|true|")
+        val audio = sound || loaded == "$base|$vision|true"
+        val key = "$base|$vision|$audio"
         engine?.let { if (key == loaded) return it }
         unload()
         // commit: اگر کتابخانهٔ بومی برنامه را ببندد هم نشانه بماند
         marker(c).edit().putString("loading", AiModel.title(AiModel.activeId(c))).commit()
         val started = try {
             if (ModelInfo.format(model) == ModelInfo.GGUF) GgufEngine(model)
-            else try { LiteRtEngine(c, model, gpu, vision) } catch (t: Throwable) {
+            else try { LiteRtEngine(c, model, gpu, vision, audio) } catch (t: Throwable) {
                 if (!gpu) throw t
                 AiData.error(c, "GPU کار نکرد، با CPU ادامه داده شد: ${t.message}")
-                LiteRtEngine(c, model, false, vision)
+                LiteRtEngine(c, model, false, vision, audio)
             }
         } finally {
             marker(c).edit().remove("loading").commit()
@@ -143,7 +144,7 @@ object AiRuntime {
         unsupported(c)?.let { error(it) }
         release?.cancel(false)
         try {
-            return load(c.applicationContext, images.isNotEmpty()).ask(system, user, stop, onPart, images)
+            return load(c.applicationContext, images.any { !it.endsWith(".wav") }, images.any { it.endsWith(".wav") }).ask(system, user, stop, onPart, images)
         } catch (t: Throwable) {
             AiData.error(c, "${AiModel.title(AiModel.activeId(c))}: ${t.javaClass.simpleName}: ${t.message}")
             throw t
