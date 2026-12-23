@@ -96,6 +96,29 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     private var reloadScheduled = false
 
+    // ─── امکانات تالار آنلاین (همه محلی یا از راه بلوتوث/وای‌فای دایرکت) ───
+    private var searchQuery = ""
+    private val ptt by lazy { TalarPtt(applicationContext) }
+    private var pttRecorder: OfflineTalarPcmRecorder? = null
+    private lateinit var privateChip: TextView
+    private val secretIds = HashSet<String>()
+    private var scheduleJob: kotlinx.coroutines.Job? = null
+    private lateinit var searchBox: EditText
+    private lateinit var pinLabel: TextView
+    private lateinit var selBar: LinearLayout
+    private lateinit var selCount: TextView
+    private lateinit var jumpChip: TextView
+    private lateinit var chatFrame: FrameLayout
+    private val selected = LinkedHashSet<String>()
+    private var userBg: TalarUserBackground.UserBgDrawable? = null
+    private val pickBg = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            if (TalarUserBackground.import(this@OfflineTalarActivity, uri)) applyBackground()
+            else toast(AppLang.t("این فایل باز نشد.", "Couldn't open this file."))
+        }
+    }
+
     /** گروه کوچک دکمه + کنش، برای منوها. */
     private class Act(val label: String, val run: () -> Unit)
 
@@ -310,6 +333,8 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             }
         )
 
+        addBarAction("🔍") { toggleSearch() }
+        addBarAction("🖼") { backgroundMenu() }
         addBarAction(AppLang.t("👥 اطراف", "👥 Nearby")) { showPeers() }
         addBarAction("🔔") { TalarNotifier.showMuteDialog(this, TalarHall.OFFLINE) }
         addBarAction(AppLang.t("🔖 ذخیره‌شده‌ها", "🔖 Saved")) { showSaved() }
@@ -334,8 +359,53 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         head.addView(DictFontPrefs.checkBox(this) { applyFonts() }, lp(2))
         root.addView(head, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(8), dp(10), 0) })
 
+        // ─── جستجو، پین و انتخاب چندتایی ───
+        searchBox = input(AppLang.t("جستجو در پیام‌ها…", "Search messages…"), 1).apply {
+            visibility = android.view.View.GONE
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: Editable?) {
+                    searchQuery = e?.toString()?.trim().orEmpty()
+                    reload(scroll = false)
+                }
+            })
+        }
+        root.addView(searchBox, LinearLayout.LayoutParams(-1, -2))
+        pinLabel = label("", 12f).apply {
+            visibility = android.view.View.GONE
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setBackgroundColor(color(R.attr.appSurface))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { pins().lastOrNull()?.let { jumpTo(it) } }
+            setOnLongClickListener { pins().lastOrNull()?.let { togglePin(it) }; true }
+        }
+        root.addView(pinLabel, LinearLayout.LayoutParams(-1, -2))
+        selBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+        selCount = label("", 13f, bold = true)
+        selBar.addView(selCount, LinearLayout.LayoutParams(0, -2, 1f))
+        selBar.addView(smallAction("📋") { copySelected() })
+        selBar.addView(smallAction("🔖") {
+            selectedMessages().forEach { OfflineTalarStore.save(it) }
+            toast(AppLang.t("ذخیره شد.", "Saved."))
+            clearSelection()
+        })
+        selBar.addView(smallAction("🗑") {
+            selected.forEach { OfflineTalarStore.delete(it) }
+            clearSelection()
+        })
+        selBar.addView(smallAction("✕") { clearSelection() })
+        root.addView(selBar, LinearLayout.LayoutParams(-1, -2))
+
         // ─── فهرست پیام‌ها ───
         val frame = FrameLayout(this)
+        chatFrame = frame
         lm = LinearLayoutManager(this).apply { stackFromEnd = true }
         adapter = MsgAdapter()
         rv = RecyclerView(this).apply {
@@ -357,6 +427,18 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             setPadding(dp(28), dp(20), dp(28), dp(20))
         }
         frame.addView(emptyLabel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        jumpChip = label("⬇ " + AppLang.t("پیام جدید", "New message"), 12f, bold = true).apply {
+            visibility = android.view.View.GONE
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 14)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setOnClickListener {
+                visibility = android.view.View.GONE
+                if (items.isNotEmpty()) rv.scrollToPosition(items.size - 1)
+            }
+        }
+        frame.addView(jumpChip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
+        setupSwipeToReply()
+        applyBackground()
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // ─── کادر نوشتن ───
@@ -396,7 +478,12 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                         post { showMentionPicker(start) }
                     }
                 }
-                override fun afterTextChanged(e: Editable?) {}
+                override fun afterTextChanged(e: Editable?) {
+                    // پیش از این متنِ بلند بی‌صدا بریده می‌شد؛ حالا کاربر خبردار می‌شود
+                    if (e != null && e.length >= OfflineTalarProtocol.MAX_TEXT) {
+                        toast(AppLang.t("به سقف طول پیام رسیدید؛ ادامهٔ متن را جدا بفرستید.", "You reached the message length limit; send the rest separately."))
+                    }
+                }
             })
         }
         // دکمهٔ گردِ ارسال با آیکون هواپیمای کاغذی (مثل تلگرام)
@@ -404,6 +491,22 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             contentDescription = AppLang.t("ارسال", "Send")
             setOnClickListener { onSend() }
         }
+        // ایموجی، استیکر و گیف (مثل تالار آنلاین)
+        com.example.persianfontkeyboard.EmojiText.attachLive(box)
+        inputRow.addView(TextView(this).apply {
+            text = "😊"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            contentDescription = AppLang.t("ایموجی، استیکر و گیف", "Emoji, stickers and GIFs")
+            setOnClickListener {
+                com.example.persianfontkeyboard.EmojiPicker.show(
+                    this@OfflineTalarActivity, box,
+                    allowCustom = true,
+                    onSticker = { onSend() },
+                    onGif = { f -> sendGif(f) }
+                )
+            }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
         inputRow.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
         inputRow.addView(VoiceInputButtons.micButton(this, 36) { voiceSheet.show() }.apply {
@@ -421,6 +524,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) }
         )
         composer.addView(inputRow, lp(4))
+        composer.addView(extrasRow(), lp(4))
         root.addView(composer, LinearLayout.LayoutParams(-1, -2))
 
         applyFonts()
@@ -433,6 +537,13 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         super.onStart()
         // صفحه جلوی چشم است: اعلان‌های این تالار برداشته می‌شوند و تا بسته شدن صفحه اعلان تازه نمی‌آید
         TalarScreen.offlineVisible = true
+        scheduleJob?.cancel()
+        scheduleJob = lifecycleScope.launch {
+            while (true) {
+                TalarScheduler.fireDue(this@OfflineTalarActivity)
+                kotlinx.coroutines.delay(20_000L)
+            }
+        }
         TalarNotifier.clear(this, TalarHall.OFFLINE)
         OfflineTalarEngine.addListener(this)
         myNick = OfflineTalarStore.nickname()
@@ -444,6 +555,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     override fun onStop() {
         statusLabel.removeCallbacks(statusTick)
         TalarScreen.offlineVisible = false
+        scheduleJob?.cancel()
+        pttRecorder?.stop()
+        pttRecorder = null
+        ptt.clear()
+        TalarAlarm.stop()
         OfflineTalarEngine.removeListener(this)
         TalarAudio.stop()
         super.onStop()
@@ -452,6 +568,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     override fun onDestroy() {
         // اگر کاربر هنوز به تالار پیوسته است، سرویس پس‌زمینه ([TalarBackgroundService]) آن را روشن نگه می‌دارد؛
         // رادیو فقط وقتی خاموش می‌شود که دیگر پیوسته نباشد
+        if (isFinishing) TalarSecret.leave()
         if (isFinishing && !TalarBackgroundService.wantsOffline(this)) OfflineTalarEngine.stop()
         if (::views.isInitialized) views.release()
         if (speakingMsg != null) com.example.persianfontkeyboard.SpeechQuick.stop()
@@ -675,8 +792,12 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     override fun onMessage(msg: OfflineMsg) {
+        ptt.onMessage(msg, myId)
+        TalarAlarm.onMessage(this, msg)
+        if (TalarAlarm.isEmergency(msg) && msg.senderId != myId) showEmergency(msg)
         val atBottom = items.isEmpty() || lm.findLastVisibleItemPosition() >= items.size - 2
         reload(scroll = atBottom || msg.senderId == myId)
+        if (!atBottom && msg.senderId != myId) jumpChip.visibility = android.view.View.VISIBLE
         if (OfflineTalarProtocol.isMentioned(msg, myId, myNick)) {
             toast(
                 AppLang.t(
@@ -706,6 +827,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     override fun onFileReady(fid: String) {
         views.onFileEnd(fid)
+        ptt.playNext()
         scheduleReload()
     }
 
@@ -793,7 +915,16 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     // ------------------------------------------------------------------ پیام‌ها
 
     private fun reload(scroll: Boolean) {
-        items = OfflineTalarStore.all().filter { !OfflineTalarStore.isBlocked(it.senderId) }
+        secretIds.clear()
+        items = OfflineTalarStore.all().map { raw ->
+            if (TalarSecret.isSecret(raw.text)) secretIds.add(raw.id)
+            TalarSecret.view(raw)
+        }.filter { m ->
+            !OfflineTalarStore.isBlocked(m.senderId) && (searchQuery.isEmpty() ||
+                m.text.contains(searchQuery, true) || m.nick.contains(searchQuery, true) ||
+                m.att?.name?.contains(searchQuery, true) == true)
+        }
+        refreshPinBar()
         adapter.notifyDataSetChanged()
         emptyLabel.visibility = if (items.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         if (scroll && items.isNotEmpty()) rv.scrollToPosition(items.size - 1)
@@ -802,7 +933,8 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     private fun onSend() {
         val text = box.text.toString()
         val ids = pendingMentions.filter { text.contains(it.key) }.values.toList()
-        when (OfflineTalarEngine.send(text, replyTo, ids, pendingWord)) {
+        val out = protect(text) ?: return
+        when (OfflineTalarEngine.send(out, replyTo, ids, pendingWord)) {
             OfflineTalarEngine.SendResult.OK -> {
                 box.setText("")
                 pendingMentions.clear()
@@ -836,6 +968,10 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     /** فرستادن یک پیوست (و شرح اختیاری) از منوی 📎؛ پاسخ و @منشن به پیام اول می‌چسبد. */
     private fun sendAttachment(att: OfflineAttach, caption: String, clearBox: Boolean = true): OfflineTalarEngine.SendResult {
+        if (TalarSecret.isOn) {
+            toast(AppLang.t("در اتاق خصوصی فقط متن فرستاده می‌شود؛ برای پیوست از اتاق خارج شوید.", "The private room is text only; leave it to send attachments."))
+            return OfflineTalarEngine.SendResult.EMPTY
+        }
         val ids = pendingMentions.filter { caption.contains(it.key) }.values.toList()
         val r = OfflineTalarEngine.send(caption, replyTo, ids, null, att)
         if (r == OfflineTalarEngine.SendResult.OK) {
@@ -849,7 +985,8 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     /** پیام متنیِ ساده (مثلاً متنِ ساخته‌شده از گفتار) بدون دست‌زدن به کادر نوشتن. */
     private fun sendPlainText(text: String): OfflineTalarEngine.SendResult {
         val ids = pendingMentions.filter { text.contains(it.key) }.values.toList()
-        val r = OfflineTalarEngine.send(text, replyTo, ids, null)
+        val out = protect(text) ?: return OfflineTalarEngine.SendResult.EMPTY
+        val r = OfflineTalarEngine.send(out, replyTo, ids, null)
         if (r == OfflineTalarEngine.SendResult.OK) {
             pendingMentions.clear()
             clearReply()
@@ -859,6 +996,10 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     /** پیام متنیِ خودم ← وویس (ویرایش پیام برای همه)؛ متن اصلی اختیاری همراهش می‌ماند. */
     private fun confirmTextToVoice(m: OfflineMsg) {
+        if (m.id in secretIds) {
+            toast(AppLang.t("پیام خصوصی به وویس تبدیل نمی‌شود، چون صدا رمز نمی‌شود.", "A private message can't become a voice message: audio isn't encrypted."))
+            return
+        }
         val keep = CheckBox(this).apply {
             text = AppLang.t("متن اصلی هم همراه وویس بماند و نشان داده شود", "Keep the original text with the voice message")
             isChecked = OfflineTalarStore.sendOriginalWithVoice()
@@ -959,7 +1100,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         }
 
     private fun setReply(m: OfflineMsg) {
-        replyTo = m
+        replyTo = OfflineTalarStore.find(m.id) ?: m // نقل‌قول از نسخهٔ رمزشده ساخته شود
         replyLabel.text = "↩️ " + displayNick(m.nick, m.senderId) + ": " + OfflineTalarProtocol.quotePreview(m)
         replyBar.visibility = View.VISIBLE
         box.requestFocus()
@@ -1115,6 +1256,9 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         val acts = ArrayList<Act>()
         acts += Act(AppLang.t("↩️ پاسخ", "↩️ Reply")) { setReply(m) }
         acts += Act(AppLang.t("😊 واکنش", "😊 React")) { showReactionPicker(m) }
+        if (mine && m.text.isNotEmpty()) acts += Act(AppLang.t("✏️ ویرایش", "✏️ Edit")) { editMessage(m) }
+        acts += Act(if (m.id in pins()) AppLang.t("📍 برداشتن پین", "📍 Unpin") else AppLang.t("📌 پین (روی این گوشی)", "📌 Pin (on this phone)")) { togglePin(m.id) }
+        acts += Act(AppLang.t("☑ انتخاب (چند پیام)", "☑ Select (multiple)")) { toggleSelect(m.id) }
         if (m.text.isNotEmpty()) {
             acts += Act(AppLang.t("📋 کپی متن", "📋 Copy text")) {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1161,7 +1305,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             }
         } else {
             acts += Act(AppLang.t("🔖 ذخیره", "🔖 Save")) {
-                OfflineTalarStore.save(m)
+                OfflineTalarStore.save(OfflineTalarStore.find(m.id) ?: m)
                 adapter.notifyDataSetChanged()
                 toast(AppLang.t("در «ذخیره‌شده‌ها» نگه داشته شد.", "Kept in “Saved”."))
             }
@@ -1252,11 +1396,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
 
     private fun previewOf(m: OfflineMsg): String =
         displayNick(m.nick, m.senderId) + ": " + OfflineTalarProtocol.cleanLine(
-            m.text.ifEmpty { m.att?.let { OfflineTalarProtocol.attachLabel(it, !AppLang.isEnglish) } ?: m.word?.let { "📚 " + it.term }.orEmpty() }, 90
+            TalarSecret.reveal(m.text).ifEmpty { m.att?.let { OfflineTalarProtocol.attachLabel(it, !AppLang.isEnglish) } ?: m.word?.let { "📚 " + it.term }.orEmpty() }, 90
         )
 
     private fun showSaved() {
-        val list = OfflineTalarStore.saved()
+        val list = OfflineTalarStore.saved().map { TalarSecret.view(it) }
         pickDialog(
             AppLang.t("🔖 پیام‌های ذخیره‌شده (${num(list.size)})", "🔖 Saved messages (${num(list.size)})"),
             list.map { m -> Act(previewOf(m)) { showSavedActions(m) } },
@@ -1602,7 +1746,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 com.example.persianfontkeyboard.translate.LiveTranslateSettings.highlightMode(this), true
             )
         com.example.persianfontkeyboard.SpeechQuick.speakHighlighted(
-            this, m.text,
+            this, com.example.persianfontkeyboard.SpeechQuick.chatSafe(m.text),
             onWord = { idx ->
                 if (speakingMsg?.id == m.id) {
                     speakingWord = idx
@@ -1618,7 +1762,7 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         val m = speakingMsg ?: return
         speakingMsg = null
         speakingWord = -1
-        msgTextViews[m.id]?.get()?.text = withMentions(m.text, speakingMine)
+        msgTextViews[m.id]?.get()?.let { com.example.persianfontkeyboard.EmojiText.setText(it, withMentions(m.text, speakingMine)) }
     }
 
     private fun paintSpeaking() {
@@ -1657,6 +1801,333 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
         } else {
             toast(AppLang.t("پیام اصلی روی این گوشی نیست.", "The original message isn't on this phone."))
         }
+    }
+
+    // ------------------------------------------------------------------ امکانات مشترک با تالار آنلاین
+
+    private fun sendGif(f: File) {
+        if (!OfflineTalarEngine.isRunning()) {
+            toast(AppLang.t("اول به تالار بپیوندید (کلید بالای صفحه).", "Join the hall first (switch at the top)."))
+            return
+        }
+        OfflineTalarMedia.io.execute {
+            val att = com.example.persianfontkeyboard.dictionary.GifStore.toAttach(this, f)
+            runOnUiThread {
+                if (att == null) toast(AppLang.t("گیف خوانده نشد.", "Couldn't read the GIF."))
+                else if (sendAttachment(att, "", clearBox = false) != OfflineTalarEngine.SendResult.OK) {
+                    toast(AppLang.t("ارسال نشد؛ دوباره امتحان کنید.", "Couldn't send; try again."))
+                } else reload(scroll = true)
+            }
+        }
+    }
+
+    private fun toggleSearch() {
+        if (searchBox.visibility == View.VISIBLE) {
+            searchBox.visibility = View.GONE
+            searchBox.setText("")
+        } else {
+            searchBox.visibility = View.VISIBLE
+            searchBox.requestFocus()
+        }
+    }
+
+    private fun pinPrefs() = getSharedPreferences("talar_offline_pins", Context.MODE_PRIVATE)
+    private fun pins(): List<String> = pinPrefs().getString("ids", "").orEmpty().split(' ').filter { it.isNotEmpty() }
+
+    private fun togglePin(id: String) {
+        val list = pins()
+        val next = if (id in list) list - id else (list + id).takeLast(10)
+        pinPrefs().edit().putString("ids", next.joinToString(" ")).apply()
+        refreshPinBar()
+    }
+
+    private fun refreshPinBar() {
+        val m = pins().lastOrNull()?.let { OfflineTalarStore.find(it) }
+        pinLabel.visibility = if (m == null) View.GONE else View.VISIBLE
+        if (m != null) pinLabel.text = "📌 " + previewOf(m)
+    }
+
+    private fun editMessage(m: OfflineMsg) {
+        val et = input(AppLang.t("متن تازه", "New text"), 2).apply {
+            filters = arrayOf(InputFilter.LengthFilter(OfflineTalarProtocol.MAX_TEXT))
+            setText(m.text)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ویرایش پیام", "Edit message"))
+            .setView(et)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
+                val t = et.text.toString()
+                if (t.isBlank() || t == m.text) return@setPositiveButton
+                val out = if (m.id in secretIds) {
+                    if (t.length > TalarSecret.MAX_PLAIN) null else TalarSecret.seal(t)
+                } else t
+                if (out == null) {
+                    toast(AppLang.t("ویرایش خصوصی ممکن نشد (رمز یا طول متن).", "Couldn't edit the private message (passcode or length)."))
+                    return@setPositiveButton
+                }
+                when (OfflineTalarEngine.edit(m.id, out, m.att)) {
+                    OfflineTalarEngine.SendResult.OK -> reload(scroll = false)
+                    OfflineTalarEngine.SendResult.NOT_RUNNING -> toast(AppLang.t("اول به تالار بپیوندید.", "Join the hall first."))
+                    else -> toast(AppLang.t("ویرایش ممکن نشد.", "Couldn't edit the message."))
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun selectedMessages(): List<OfflineMsg> = OfflineTalarStore.all().filter { it.id in selected }
+
+    private fun toggleSelect(id: String) {
+        if (!selected.remove(id)) selected.add(id)
+        selBar.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        selCount.text = num(selected.size)
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun clearSelection() {
+        selected.clear()
+        selBar.visibility = View.GONE
+        reload(scroll = false)
+    }
+
+    private fun copySelected() {
+        val text = selectedMessages().map { TalarSecret.view(it) }.filter { it.text.isNotEmpty() }
+            .joinToString("\n\n") { displayNick(it.nick, it.senderId) + ": " + it.text }
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("messages", text))
+        toast(AppLang.t("کپی شد.", "Copied."))
+        clearSelection()
+    }
+
+    private fun setupSwipeToReply() {
+        val cb = object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            0, androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT
+        ) {
+            override fun onMove(r: RecyclerView, v: RecyclerView.ViewHolder, t: RecyclerView.ViewHolder) = false
+            override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder) = 0.22f
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                val pos = viewHolder.adapterPosition
+                items.getOrNull(pos)?.let { setReply(it) }
+                if (pos >= 0) adapter.notifyItemChanged(pos)
+            }
+        }
+        androidx.recyclerview.widget.ItemTouchHelper(cb).attachToRecyclerView(rv)
+    }
+
+    private fun applyBackground() {
+        userBg?.stop()
+        userBg = TalarUserBackground.drawable(this, null)
+        chatFrame.background = userBg
+        userBg?.start()
+    }
+
+    private fun backgroundMenu() {
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پس‌زمینهٔ شخصی", "Personal background"))
+            .setItems(arrayOf(AppLang.t("🖼 انتخاب عکس یا گیف", "🖼 Choose a photo or GIF"), AppLang.t("✖ حذف پس‌زمینه", "✖ Remove"))) { _, i ->
+                if (i == 0) pickBg.launch("image/*") else {
+                    TalarUserBackground.remove(this)
+                    applyBackground()
+                }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    // ------------------------------------------------------------------ زمان‌بندی، بی‌سیم، اضطراری، اتاق خصوصی
+
+    private fun extrasRow(): View {
+        val row = WrapLayout(this).apply { hSpacing = dp(6); vSpacing = dp(4) }
+        fun chip(t: String): TextView = label(t, 12f, bold = true).apply {
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 12)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            row.addView(this, LinearLayout.LayoutParams(-2, -2))
+        }
+        chip("⏰ " + AppLang.t("زمان‌بندی", "Schedule")).setOnClickListener {
+            TalarScheduler.show(this, TalarHall.OFFLINE, box.text.toString())
+        }
+        val talk = chip("🎙 " + AppLang.t("بی‌سیم (نگه‌دارید)", "Walkie-talkie (hold)"))
+        @Suppress("ClickableViewAccessibility")
+        talk.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                    startTalk()
+                    v.alpha = 0.5f
+                }
+                android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; endTalk(send = true) }
+                android.view.MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; endTalk(send = false) }
+            }
+            true
+        }
+        chip("🆘 " + AppLang.t("اضطراری", "Emergency")).setOnClickListener { confirmEmergency() }
+        privateChip = chip("")
+        privateChip.setOnClickListener { privateRoom() }
+        updatePrivateChip()
+        chip("⚙").setOnClickListener { extraSettings() }
+        return row
+    }
+
+    /** متن خروجی: در اتاق خصوصی رمز می‌شود؛ null یعنی نفرست. */
+    private fun protect(text: String): String? {
+        if (!TalarSecret.isOn || text.isBlank()) return text
+        if (pendingWord != null) {
+            toast(AppLang.t("کارت واژه رمز نمی‌شود؛ آن را بردارید.", "The word card isn't encrypted; remove it first."))
+            return null
+        }
+        if (text.length > TalarSecret.MAX_PLAIN) {
+            toast(AppLang.t("پیام خصوصی حداکثر ۶۰۰ نویسه است.", "A private message is at most 600 characters."))
+            return null
+        }
+        return TalarSecret.seal(text).also { if (it == null) toast(AppLang.t("رمزگذاری ناموفق بود.", "Encryption failed.")) }
+    }
+
+    private fun updatePrivateChip() {
+        privateChip.text = if (TalarSecret.isOn) AppLang.t("🔒 اتاق خصوصی: روشن", "🔒 Private room: on")
+        else AppLang.t("🔓 اتاق خصوصی", "🔓 Private room")
+    }
+
+    private fun privateRoom() {
+        if (TalarSecret.isOn) {
+            TalarSecret.leave()
+            updatePrivateChip()
+            reload(scroll = false)
+            return
+        }
+        val et = input(AppLang.t("رمز مشترک (دست‌کم ۶ نویسه)", "Shared passcode (6+ characters)"), 1)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ورود به اتاق خصوصی", "Join a private room"))
+            .setMessage(AppLang.t("هر کس همین رمز را وارد کند پیام‌ها را می‌خواند. فقط متن رمز می‌شود.", "Anyone with the same passcode can read the messages. Only text is encrypted."))
+            .setView(et)
+            .setPositiveButton(AppLang.t("ورود", "Join")) { _, _ ->
+                val pass = et.text.toString().trim()
+                if (pass.length < 6) {
+                    toast(AppLang.t("رمز کوتاه است.", "The passcode is too short."))
+                    return@setPositiveButton
+                }
+                OfflineTalarMedia.io.execute {
+                    val ok = runCatching { TalarSecret.join(pass) }.isSuccess
+                    runOnUiThread {
+                        if (!ok) toast(AppLang.t("ورود ناموفق بود.", "Couldn't join."))
+                        updatePrivateChip()
+                        reload(scroll = false)
+                    }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun startTalk() {
+        if (pttRecorder != null) return
+        if (!OfflineTalarEngine.isRunning()) {
+            toast(AppLang.t("اول به تالار بپیوندید.", "Join the hall first."))
+            return
+        }
+        if (TalarSecret.isOn) {
+            toast(AppLang.t("در اتاق خصوصی بی‌سیم خاموش است (صدا رمز نمی‌شود).", "Walkie-talkie is off in the private room (audio isn't encrypted)."))
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micCallback = { }
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        TalarAudio.stop()
+        try {
+            val r = OfflineTalarPcmRecorder(this)
+            r.start()
+            r.onAutoStop = { endTalk(send = true) }
+            pttRecorder = r
+        } catch (_: Throwable) {
+            toast(AppLang.t("میکروفون در دسترس نیست.", "The microphone isn't available."))
+        }
+    }
+
+    private fun endTalk(send: Boolean) {
+        val r = pttRecorder ?: return
+        pttRecorder = null
+        val pcm = r.stop()
+        if (!send) return
+        if (pcm == null) {
+            toast(AppLang.t("خیلی کوتاه بود؛ دکمه را نگه دارید و حرف بزنید.", "Too short; hold the button while talking."))
+            return
+        }
+        val app = applicationContext
+        OfflineTalarMedia.io.execute {
+            val att = try {
+                OfflineTalarPcmRecorder.encodeToM4a(app, pcm)?.let { OfflineTalarMedia.prepareVoice(app, it).att }
+            } catch (_: Throwable) {
+                null
+            }
+            runOnUiThread {
+                if (att == null) toast(AppLang.t("آماده‌سازی صدا ناموفق بود.", "Preparing the audio failed."))
+                else if (sendAttachment(att.copy(name = TalarPtt.PREFIX + "voice.m4a"), "", clearBox = false) != OfflineTalarEngine.SendResult.OK) {
+                    toast(AppLang.t("فرستاده نشد.", "Not sent."))
+                }
+            }
+        }
+    }
+
+    private fun confirmEmergency() {
+        if (!OfflineTalarEngine.isRunning()) {
+            toast(AppLang.t("اول به تالار بپیوندید.", "Join the hall first."))
+            return
+        }
+        val et = input(AppLang.t("چه کمکی لازم دارید؟ (اختیاری)", "What help do you need? (optional)"), 2)
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("🆘 پیام اضطراری", "🆘 Emergency message"))
+            .setMessage(AppLang.t("گوشی‌های اطراف زنگ می‌زنند و مکان شما (اگر پیدا شود) برای همه فرستاده می‌شود. این جای تماس با اورژانس را نمی‌گیرد.", "Nearby phones ring and your location (if found) is sent to everyone. This doesn't replace calling emergency services."))
+            .setView(et)
+            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
+                val note = et.text.toString().trim().take(500)
+                if (OfflineTalarMedia.hasLocationPermission(this)) {
+                    // پیام فوراً می‌رود؛ مکان جداگانه می‌رسد تا ۱۵ ثانیه معطل نشود
+                    sendEmergency(note, null)
+                    OfflineTalarMedia.currentLocation(applicationContext) { loc ->
+                        if (loc != null) pinLabel.postDelayed({ sendEmergencyLocation(loc.latitude, loc.longitude) }, 3_000L)
+                    }
+                } else {
+                    sendEmergency(note, null)
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun sendEmergency(note: String, att: OfflineAttach?) {
+        val text = TalarAlarm.PREFIX + " " + AppLang.t("درخواست کمک اضطراری", "Emergency: I need help") +
+            if (note.isEmpty()) "" else "\n" + note
+        if (OfflineTalarEngine.send(text, null, emptyList(), null, att) != OfflineTalarEngine.SendResult.OK) {
+            toast(AppLang.t("پیام اضطراری فرستاده نشد؛ دوباره بزنید.", "The emergency message wasn't sent; try again."))
+        }
+    }
+
+    private fun sendEmergencyLocation(lat: Double, lon: Double) {
+        OfflineTalarEngine.send("", null, emptyList(), null, OfflineAttach(kind = AttachKind.LOCATION, lat = lat, lon = lon, name = "🆘"))
+    }
+
+    private fun showEmergency(m: OfflineMsg) {
+        if (isFinishing || !TalarAlarm.enabled(this) || System.currentTimeMillis() - m.ts > 10 * 60_000L) return
+        AlertDialog.Builder(this)
+            .setTitle("🆘 " + displayNick(m.nick, m.senderId))
+            .setMessage(TalarSecret.reveal(m.text))
+            .setPositiveButton(AppLang.t("قطع زنگ", "Stop the alarm")) { _, _ -> TalarAlarm.stop() }
+            .setOnDismissListener { TalarAlarm.stop() }
+            .showStyled()
+    }
+
+    private fun extraSettings() {
+        val names = arrayOf(
+            AppLang.t("پخش خودکار بی‌سیم", "Auto-play walkie-talkie"),
+            AppLang.t("زنگ پیام اضطراری", "Emergency alarm")
+        )
+        val on = booleanArrayOf(TalarPtt.autoPlay(this), TalarAlarm.enabled(this))
+        AlertDialog.Builder(this)
+            .setMultiChoiceItems(names, on) { _, i, checked ->
+                if (i == 0) TalarPtt.setAutoPlay(this, checked) else TalarAlarm.setEnabled(this, checked)
+            }
+            .setPositiveButton(AppLang.t("باشه", "OK"), null)
+            .showStyled()
     }
 
     private inner class MsgAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -1775,8 +2246,12 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
             if (m.att != null) views.bind(bubble, m, fg, maxW) { showMessageMenu(m) }
 
             // ─── متن پیام (فونت برنامه یا گوشی) ───
+            if (m.id in secretIds) {
+                bubble.addView(label("🔒 " + AppLang.t("خصوصی", "Private"), 10.5f, secondary = true))
+            }
             if (m.text.isNotEmpty() && views.captionVisible(m)) {
-                val msgTv = label(withMentions(m.text, mine), 14f).apply {
+                val msgTv = label("", 14f).apply {
+                    com.example.persianfontkeyboard.EmojiText.setText(this, withMentions(m.text, mine))
                     setTextColor(fg)
                     maxWidth = maxW
                     DictFontPrefs.apply(this, 14f, 16f)
@@ -1859,6 +2334,11 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     .apply { gravity = if (mine) Gravity.END else Gravity.START }
             )
+            frame.setBackgroundColor(if (m.id in selected) Color.argb(60, 128, 128, 128) else Color.TRANSPARENT)
+            // در حالت انتخاب، لمس هر جای ردیف فقط همان پیام را انتخاب یا لغو می‌کند
+            if (selected.isNotEmpty()) {
+                frame.addView(View(this@OfflineTalarActivity).apply { setOnClickListener { toggleSelect(m.id) } }, FrameLayout.LayoutParams(-1, -1))
+            }
         }
     }
 }

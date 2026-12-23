@@ -299,6 +299,16 @@ object TalarNotifier {
     /** بعد از عوض شدن بی‌صدا/صدادار، متن دکمه‌ی اعلان باز هم درست باشد. */
     fun refresh(c: Context, hall: TalarHall) = show(c.applicationContext, hall, quiet = true)
 
+    /** ارسال متن بدون باز بودن صفحه (پیام زمان‌بندی‌شده)؛ false یعنی تالار آماده نبود. */
+    suspend fun trySend(c: Context, hall: TalarHall, text: String): Boolean = when (hall) {
+        TalarHall.ONLINE -> withTimeoutOrNull(8_000L) {
+            runCatching { ChatRepository.send(text, null, false) }.isSuccess
+        } ?: false
+        TalarHall.OFFLINE -> kotlinx.coroutines.withContext(Dispatchers.Main) {
+            OfflineTalarEngine.send(text) == OfflineTalarEngine.SendResult.OK
+        }
+    }
+
     /** پاسخ مستقیم از داخل اعلان. */
     suspend fun sendReply(c: Context, hall: TalarHall, text: String) {
         val app = c.applicationContext

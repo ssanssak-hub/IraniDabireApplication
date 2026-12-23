@@ -2499,7 +2499,14 @@ R.id.nav_backup ->
             editText.setShowSoftInputOnFocus(false)
             hideSystemKeyboard()
         }
-        val e = EmojiPicker.embed(this, { editText }) { closeEmojiPanel() }
+        val e = EmojiPicker.embed(
+            this, { editText },
+            onGif = { f ->
+                if (!EmojiText.insertAtCursor(editText, GifInline.token(f.nameWithoutExtension))) {
+                    Toast.makeText(this, AppLang.t("متن پر است.", "The text is full."), Toast.LENGTH_SHORT).show()
+                }
+            }
+        ) { closeEmojiPanel() }
         // همهٔ فرزندان فعلیِ پنل (کیبورد، نوار میانبر، برچسب خط…) پنهان می‌شوند تا جایی از پنل ایموجی نگیرند
         val hidden = ArrayList<Pair<View, Int>>()
         for (i in 0 until panel.childCount) {

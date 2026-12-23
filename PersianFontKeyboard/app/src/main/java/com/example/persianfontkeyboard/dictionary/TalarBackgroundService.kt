@@ -278,6 +278,7 @@ class TalarBackgroundService : Service() {
 
     private fun onOfflineMessage(msg: OfflineMsg) {
         val now = System.currentTimeMillis()
+        TalarAlarm.onMessage(this, msg)
         if (!TalarNotifyPolicy.isFresh(msg.ts, now)) return
         val myId = OfflineTalarStore.deviceId()
         val repliesToMe = msg.replyId.isNotEmpty() &&
@@ -285,7 +286,7 @@ class TalarBackgroundService : Service() {
         val muted = TalarNotifyPrefs.isMuted(this, TalarHall.OFFLINE)
         if (!TalarNotifyPolicy.shouldNotify(muted, msg.senderId == myId, TalarScreen.offlineVisible, repliesToMe)) return
         val name = msg.nick.ifBlank { AppLang.t("ناشناس", "Anonymous") + "-" + msg.senderId.takeLast(4) }
-        val text = msg.text.ifEmpty { msg.att?.let { OfflineTalarProtocol.attachLabel(it, !com.example.persianfontkeyboard.AppLang.isEnglish) } ?: msg.word?.let { "📚 " + it.term }.orEmpty() }
+        val text = (if (TalarSecret.isSecret(msg.text)) TalarSecret.locked() else msg.text).ifEmpty { msg.att?.let { OfflineTalarProtocol.attachLabel(it, !com.example.persianfontkeyboard.AppLang.isEnglish) } ?: msg.word?.let { "📚 " + it.term }.orEmpty() }
         TalarNotifier.postIncoming(
             this, TalarHall.OFFLINE, msg.senderId, name, "",
             AvatarFactory.colorIndexFor(msg.senderId), text, msg.ts

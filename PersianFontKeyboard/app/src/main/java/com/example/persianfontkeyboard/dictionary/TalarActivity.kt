@@ -56,10 +56,22 @@ class TalarActivity : BaseDictActivity() {
     // موتور تبدیل صدا به متن؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
     private val speechInput = SttDialog(this)
 
+    // ─── امکانات تالار آفلاین (محلی؛ فقط متن به سرور می‌رود) ───
+    private val attachHost = TalarOnlineAttachHost(
+        this,
+        composerText = { box.text.toString() },
+        sendLocal = { att, caption -> sendLocalOnly(att, caption) },
+        sendText = { t -> box.setText(t); submit(); OfflineTalarEngine.SendResult.OK }
+    )
+    private var localViews: OfflineTalarAttachViews? = null
+    private var scheduleJob: kotlinx.coroutines.Job? = null
+
     private sealed class Row {
         data class Header(val label: String, val unread: Boolean = false) : Row()
         data class Msg(val m: ChatMessage, val first: Boolean) : Row()
         object LoadMore : Row()
+        /** پیوستی که فقط روی همین گوشی است (برای دیگران فرستاده نشده). */
+        data class Local(val m: OfflineMsg) : Row()
     }
 
     override fun screenTitle(): String = AppLang.t("تالار گفتگو", "Public forum")
@@ -161,6 +173,8 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OfflineTalarStore.init(this)
+        localViews = OfflineTalarAttachViews(this, { rebuildRows() }) { _ -> AppLang.t("من", "Me") }.also { it.localOnly = true }
         addBarAction(AppLang.t("راهنما", "Help")) { showHelp() }
         addBarAction("🔍") { toggleSearch() }
         addBarAction("🔔") { TalarNotifier.showMuteDialog(this, TalarHall.ONLINE) }
@@ -439,6 +453,21 @@ class TalarActivity : BaseDictActivity() {
         row.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "talar", 36))
         row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         composer.addView(row, lp(6))
+        val extras = WrapLayout(this).apply { hSpacing = dp(6); vSpacing = dp(4) }
+        fun extra(t: String, f: () -> Unit) = extras.addView(label(t, 12f, bold = true).apply {
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 12)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(-2, -2))
+        extra("📎 " + AppLang.t("پیوست", "Attach")) { attachHost.showMenu() }
+        extra("🎙 " + AppLang.t("وویس", "Voice")) { attachHost.showVoice() }
+        extra("📚 " + AppLang.t("واژه از فرهنگ", "Dictionary word")) {
+            TalarWordPicker.show(this) { VoiceInputButtons.insertAtCursor(box, it) }
+        }
+        extra("⏰ " + AppLang.t("زمان‌بندی", "Schedule")) {
+            TalarScheduler.show(this, TalarHall.ONLINE, box.text.toString())
+        }
+        composer.addView(extras, lp(6))
         refreshAiBtn()
         box.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -462,8 +491,10 @@ class TalarActivity : BaseDictActivity() {
         // کیبورد اپلیکیشن (اطلاعات خط بالای آن) یا کیبورد گوشی + گزینهٔ فونت پیش‌فرض گوشی
         kb = AppKeyboardAttach(this, root, listOf(box))
         kb.stickerSender = { submit() }       // لمس استیکر در پنل ایموجی = ارسال فوری به تالار
+        kb.gifSender = { f -> sendGifLocal(f) }
         composer.addView(kb.selector(), lp(4))
         composer.addView(DictFontPrefs.checkBox(this) { applyChatFont() }, lp(0))
+        rebuildRows() // پیوست‌های محلی حتی پیش از رسیدن پیام‌های سرور دیده شوند
 
         // «برگشت» ابتدا انتخاب چندتایی را می‌بندد
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -527,6 +558,14 @@ class TalarActivity : BaseDictActivity() {
         super.onStart()
         // صفحهٔ تالار جلوی چشم است: اعلان‌های این تالار برداشته می‌شوند و تا بسته شدن صفحه اعلان تازه نمی‌آید
         TalarScreen.onlineVisible = true
+        // پیام‌های زمان‌بندی‌شده تا وقتی صفحه باز است سر وقت فرستاده می‌شوند
+        scheduleJob?.cancel()
+        scheduleJob = lifecycleScope.launch {
+            while (true) {
+                TalarScheduler.fireDue(this@TalarActivity)
+                kotlinx.coroutines.delay(20_000L)
+            }
+        }
         userBg?.start()
         TalarNotifier.clear(this, TalarHall.ONLINE)
         // اگر کاربر در «فونت‌های ایموجی» فونت را عوض کرده، پیام‌ها و کادر نوشتن دوباره رسم می‌شوند
@@ -544,6 +583,7 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onStop() {
         TalarScreen.onlineVisible = false
+        scheduleJob?.cancel()
         userBg?.stop()
         markRead()
         listener?.remove()
@@ -557,10 +597,12 @@ class TalarActivity : BaseDictActivity() {
         handler.removeCallbacks(beatTask)
         // فقط با خروج واقعی «آفلاین» ثبت می‌شود؛ رفتن به صفحهٔ اعضا/نمایه خودبه‌خود پس از ~۲.۵ دقیقه منقضی می‌شود
         if (isFinishing) TalarPresence.leave()
+        TalarAudio.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
+        localViews?.release()
         gen++
         handler.removeCallbacksAndMessages(null)
         listener?.remove()
@@ -878,7 +920,8 @@ class TalarActivity : BaseDictActivity() {
     }
 
     private fun rebuildRows() {
-        val all = (older + live).distinctBy { it.id }.sortedBy { it.at }
+        val hiddenUsers = TalarLocalOutbox.hidden(this)
+        val all = (older + live).distinctBy { it.id }.filter { it.senderId !in hiddenUsers }.sortedBy { it.at }
         val out = ArrayList<Row>()
         if (hasMore && all.isNotEmpty()) out.add(Row.LoadMore)
         var prev: ChatMessage? = null
@@ -902,9 +945,89 @@ class TalarActivity : BaseDictActivity() {
             out.add(Row.Msg(m, first = !grouped))
             prev = m
         }
-        rows = out
+        rows = withLocalRows(out, all)
         adapter.notifyDataSetChanged()
         if (searchBar.visibility == View.VISIBLE && searchQuery.isNotBlank()) computeHits(keepId = searchHits.getOrNull(searchIdx))
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // پیوست‌های محلی
+    // ─────────────────────────────────────────────────────────────
+
+    private fun withLocalRows(out: ArrayList<Row>, all: List<ChatMessage>): List<Row> {
+        val oldest = all.firstOrNull { it.at > 0L }?.at ?: 0L
+        for (l in TalarLocalOutbox.all(this).sortedBy { it.ts }) {
+            if (hasMore && l.ts < oldest) continue
+            val i = out.indexOfFirst { it is Row.Msg && it.m.at > l.ts }
+            if (i >= 0) out.add(i, Row.Local(l)) else out.add(Row.Local(l))
+        }
+        return out
+    }
+
+    private fun sendLocalOnly(att: OfflineAttach, caption: String): OfflineTalarEngine.SendResult {
+        if (!TalarLocalOutbox.add(this, OfflineTalarStore.deviceId(), "", caption, att)) return OfflineTalarEngine.SendResult.EMPTY
+        if (caption.isNotBlank() && box.text.toString() == caption) box.setText("")
+        toast(TalarLocalOutbox.notice())
+        rebuildRows()
+        scrollToBottom(false)
+        return OfflineTalarEngine.SendResult.OK
+    }
+
+    private fun sendGifLocal(f: java.io.File) {
+        OfflineTalarMedia.io.execute {
+            val att = GifStore.toAttach(this, f)
+            runOnUiThread {
+                if (att == null) toast(AppLang.t("گیف خوانده نشد.", "Couldn't read the GIF."))
+                else sendLocalOnly(att, "")
+            }
+        }
+    }
+
+    private fun bindLocal(row: LinearLayout, m: OfflineMsg) {
+        row.removeAllViews()
+        row.setOnClickListener(null)
+        row.setOnLongClickListener(null)
+        row.isClickable = false
+        row.gravity = Gravity.END
+        val fg = textColor()
+        val maxW = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+        val menu = { localMenu(m) }
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(6))
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 14)
+            setOnClickListener { menu() }
+        }
+        localViews?.bind(bubble, m, fg, maxW, menu)
+        if (m.text.isNotEmpty() && localViews?.captionVisible(m) != false) {
+            bubble.addView(label(m.text, 14f).apply { maxWidth = maxW }, LinearLayout.LayoutParams(-2, -2))
+        }
+        bubble.addView(
+            label(TalarLocalOutbox.notice(), 10.5f, secondary = true).apply { maxWidth = maxW },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) }
+        )
+        bubble.addView(label(TehranTime.time(m.ts), 10f, secondary = true), LinearLayout.LayoutParams(-2, -2))
+        row.addView(bubble, LinearLayout.LayoutParams(-2, -2))
+    }
+
+    private fun localMenu(m: OfflineMsg) {
+        AlertDialog.Builder(this)
+            .setItems(arrayOf(AppLang.t("🗑 حذف", "🗑 Delete"))) { _, _ ->
+                TalarLocalOutbox.remove(this, m.id)
+                rebuildRows()
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    /** متن ← وویس در تالار آنلاین: وویس فقط برای خود کاربر ساخته می‌شود. */
+    private fun textToLocalVoice(text: String) {
+        toast(AppLang.t("در حال ساخت وویس…", "Creating the voice message…"))
+        OfflineTalarMedia.textToVoice(this, text) { prepared, error ->
+            if (isFinishing || isDestroyed) return@textToVoice
+            if (prepared == null) toast(error ?: AppLang.t("ساخت وویس ناموفق بود.", "Creating the voice message failed."))
+            else sendLocalOnly(prepared.att, text)
+        }
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -1359,6 +1482,20 @@ class TalarActivity : BaseDictActivity() {
         }
         add(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(m) }
         add(AppLang.t("👥 لیست واکنش‌دهنده‌ها", "👥 Reactors list")) { showReactors(m) }
+        add(AppLang.t("🔊 خواندن با صدا", "🔊 Read aloud")) { com.example.persianfontkeyboard.SpeechQuick.speak(this, com.example.persianfontkeyboard.SpeechQuick.chatSafe(m.text)) }
+        add(AppLang.t("🎙 تبدیل به وویس (فقط برای من)", "🎙 Convert to voice (only for me)")) { textToLocalVoice(m.text) }
+        if (!owner && !m.isAi && m.senderId.isNotBlank()) {
+            add(AppLang.t("🚫 مسدود کردن (فقط برای من)", "🚫 Block (only for me)")) {
+                TalarLocalOutbox.hide(this, m.senderId)
+                rebuildRows()
+            }
+        }
+        if (TalarLocalOutbox.hidden(this).isNotEmpty()) {
+            add(AppLang.t("♻ رفع همهٔ مسدودی‌های شخصی", "♻ Lift all my blocks")) {
+                TalarLocalOutbox.unhideAll(this)
+                rebuildRows()
+            }
+        }
         add(AppLang.t("🔗 کپی لینک پیام", "🔗 Copy message link")) { copyLink(m) }
         add(AppLang.t("📋 کپی متن", "📋 Copy text")) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chat", m.text))
@@ -2125,6 +2262,7 @@ class TalarActivity : BaseDictActivity() {
         private val T_MSG = 0
         private val T_HEAD = 1
         private val T_MORE = 2
+        private val T_LOCAL = 3
 
         private inner class Holder(val box: LinearLayout) : RecyclerView.ViewHolder(box)
 
@@ -2134,6 +2272,7 @@ class TalarActivity : BaseDictActivity() {
             is Row.Msg -> T_MSG
             is Row.Header -> T_HEAD
             Row.LoadMore -> T_MORE
+            is Row.Local -> T_LOCAL
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -2147,6 +2286,10 @@ class TalarActivity : BaseDictActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val box = (holder as Holder).box
             when (val r = rows[position]) {
+                is Row.Local -> {
+                    box.layoutParams = RecyclerView.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    bindLocal(box, r.m)
+                }
                 is Row.Msg -> {
                     box.layoutParams = RecyclerView.LayoutParams(-1, -2).apply { topMargin = if (r.first) dp(8) else dp(2) }
                     bindMessage(box, r)

@@ -272,6 +272,7 @@ object AnimEmojiRender {
 
     /** Spanهای ایموجی متحرکِ این TextView را به آن وصل می‌کند تا بازرسم شود و با دیده‌شدن/ناپدیدشدن شروع/توقف کند. */
     fun bind(tv: TextView) {
+        GifInline.bind(tv) // گیف‌های داخل همان متن
         val spans = spansOf(tv)
         if (spans.isEmpty()) return
         val cb = HostCallback(tv)

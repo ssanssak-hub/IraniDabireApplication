@@ -30,6 +30,7 @@ import androidx.viewpager.widget.PagerAdapter
 import androidx.viewpager.widget.ViewPager
 import java.util.Collections
 import java.util.WeakHashMap
+import com.example.persianfontkeyboard.dictionary.GifStore
 
 /**
  * انتخاب‌گر ایموجی با سه صفحهٔ کنار هم (مثل تلگرام؛ با کشیدن به چپ و راست جابه‌جا می‌شوند):
@@ -49,10 +50,12 @@ object EmojiPicker {
         target: EditText?,
         closeOnPick: Boolean = false,
         allowCustom: Boolean = false,
+        onSticker: (() -> Unit)? = null,
+        onGif: ((java.io.File) -> Unit)? = null,
         onPicked: ((String) -> Unit)? = null
     ) {
         if (activity.isFinishing) return
-        Session(activity, target, closeOnPick, allowCustom, onPicked).show()
+        Session(activity, target, closeOnPick, allowCustom, onPicked, onSticker = onSticker, onGif = onGif).show()
     }
 
     /** پنل ایموجیِ جاسازی‌شده (به‌جای پنجره): [view] را جای کیبورد بگذارید و پس از بستن [stop] را صدا بزنید. */
@@ -66,8 +69,14 @@ object EmojiPicker {
      * [targetProvider] کادری را می‌دهد که ایموجی در آن درج شود (کادر فعالِ صفحه).
      * ارتفاع را والد تعیین می‌کند.
      */
-    fun embed(activity: Activity, targetProvider: () -> EditText?, onSticker: (() -> Unit)? = null, onBack: () -> Unit): Embedded {
-        val s = Session(activity, null, false, true, null, targetProvider, true, onBack, onSticker)
+    fun embed(
+        activity: Activity,
+        targetProvider: () -> EditText?,
+        onSticker: (() -> Unit)? = null,
+        onGif: ((java.io.File) -> Unit)? = null,
+        onBack: () -> Unit
+    ): Embedded {
+        val s = Session(activity, null, false, true, null, targetProvider, true, onBack, onSticker, onGif)
         val v = s.buildEmbedded()
         return Embedded(v) { s.stopAll() }
     }
@@ -82,7 +91,9 @@ object EmojiPicker {
         val embedded: Boolean = false,
         val onBack: (() -> Unit)? = null,
         /** بعد از درج یک استیکر در کادر صدا زده می‌شود (تالار و نظرها با آن فوراً می‌فرستند). */
-        val onSticker: (() -> Unit)? = null
+        val onSticker: (() -> Unit)? = null,
+        /** اگر داده شود صفحهٔ «گیف» هم ساخته می‌شود. */
+        val onGif: ((java.io.File) -> Unit)? = null
     ) {
         /** کادر مقصد: در حالت جاسازی‌شده همیشه کادرِ فعالِ لحظه. */
         private val tgt: EditText? get() = targetFn?.invoke() ?: target
@@ -141,6 +152,7 @@ object EmojiPicker {
                 val pages = ArrayList<View>()
                 pages.add(buildEmojiPage()); pages.add(buildCustomPage())
                 if (tgt != null) pages.add(buildStickerPage())
+                if (tgt != null && onGif != null) pages.add(GifStore.panel(act) { f -> dialog?.dismiss(); onGif.invoke(f) })
                 val pager = pagerWithHeads(header, pages)
                 val h = (act.resources.displayMetrics.heightPixels * 0.5f).toInt().coerceIn(dp(320), dp(470))
                 content = LinearLayout(act).apply {
@@ -177,7 +189,8 @@ object EmojiPicker {
             val titles = listOf(
                 AppLang.t("😀 ایموجی", "😀 Emoji"),
                 AppLang.t("✨ متحرک", "✨ Animated"),
-                AppLang.t("🖼 استیکر", "🖼 Stickers")
+                AppLang.t("🖼 استیکر", "🖼 Stickers"),
+                AppLang.t("🎞 گیف", "🎞 GIF")
             ).take(pages.size)
             val compact = pages.size > 2
             val heads = titles.map { t ->
@@ -290,7 +303,9 @@ object EmojiPicker {
                 setOnClickListener { onBack?.invoke() }
             }
             header.addView(abc, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
-            val pager = pagerWithHeads(header, listOf(emojiPage, customPage, stickerPage))
+            val pages = arrayListOf<View>(emojiPage, customPage, stickerPage)
+            onGif?.let { send -> pages.add(GifStore.panel(act) { f -> send(f) }) }
+            val pager = pagerWithHeads(header, pages)
             val search = chip("🔍", AppLang.t("جستجو", "Search")).apply { setOnClickListener { toggleSearch() } }
             val gear = chip("⚙️", AppLang.t("تنظیمات ایموجی", "Emoji settings")).apply { setOnClickListener { settingsMenu() } }
             val back = chip("⌫", AppLang.t("پاک‌کردن", "Backspace"))

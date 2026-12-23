@@ -170,7 +170,7 @@ object OfflineTalarProtocol {
     const val SERVICE_ID = "irani.script.keyboards.offline_talar.v1"
 
     const val VERSION = 1
-    const val MAX_TEXT = 500
+    const val MAX_TEXT = 3500
     const val MAX_NICK = 20
 
     /** بیشترین تعداد انتقال پیام از گوشی‌های میانی. */
@@ -508,7 +508,7 @@ object OfflineTalarProtocol {
         val clean = cleanText(text)
         val safeAtt = att?.let { cleanAttach(it) }
         if (clean.isEmpty() && word == null && safeAtt == null) return null
-        return OfflineMsg(
+        return fit(OfflineMsg(
             id = UUID.randomUUID().toString().replace("-", ""),
             senderId = senderId,
             nick = cleanNick(nick),
@@ -521,7 +521,16 @@ object OfflineTalarProtocol {
             mentions = mentions.filter { ID_REGEX.matches(it) && it != senderId }.distinct().take(MAX_MENTIONS),
             word = word,
             att = safeAtt
-        )
+        ))
+    }
+
+    /** اگر بسته از سقف Nearby بزرگ‌تر شد (مثلاً متن بلند همراه مقاله)، متن کوتاه می‌شود تا گیرنده آن را دور نریزد. */
+    private fun fit(m: OfflineMsg): OfflineMsg {
+        var out = m
+        while (out.text.isNotEmpty() && encode(out).size > MAX_PAYLOAD_BYTES) {
+            out = out.copy(text = takeCodePoints(out.text, out.text.codePointCount(0, out.text.length) * 3 / 4))
+        }
+        return out
     }
 
     /** ویرایش پیام خودم (مثلاً تبدیل متن به وویس): همان شناسه با شمارندهٔ ویرایش بیشتر. */
@@ -529,7 +538,7 @@ object OfflineTalarProtocol {
         val clean = cleanText(text)
         val safeAtt = att?.let { cleanAttach(it) }
         if (clean.isEmpty() && old.word == null && safeAtt == null) return null
-        return old.copy(text = clean, att = safeAtt, ev = minOf(old.ev + 1, MAX_EDITS), hop = 0)
+        return fit(old.copy(text = clean, att = safeAtt, ev = minOf(old.ev + 1, MAX_EDITS), hop = 0))
     }
 
     /** آیا [incoming] نسخهٔ ویرایش‌شدهٔ معتبرِ [stored] است؟ (فقط از همان فرستنده و با شمارندهٔ بزرگ‌تر) */

@@ -24,16 +24,25 @@ object RichTextExport {
     fun hasRich(t: CharSequence?): Boolean {
         if (t !is Spanned) return false
         return t.getSpans(0, t.length, BrushTextBlockSpan::class.java).isNotEmpty() ||
-            t.getSpans(0, t.length, DesignBlockSpan::class.java).isNotEmpty()
+            t.getSpans(0, t.length, DesignBlockSpan::class.java).isNotEmpty() ||
+            t.getSpans(0, t.length, GifSpan::class.java).isNotEmpty()
     }
 
-    class Doc(val layout: StaticLayout, val brush: List<BrushTextBlockSpan>, val design: List<DesignBlockSpan>) {
+    class Doc(
+        val layout: StaticLayout, val brush: List<BrushTextBlockSpan>, val design: List<DesignBlockSpan>,
+        val gifs: List<GifSpan> = emptyList()
+    ) {
         /** بیشترین مدت انیمیشن بین بلوک‌ها (۰ = همه ثابت). */
-        fun durationMs(): Long = max(brush.maxOfOrNull { it.exportDurationMs() } ?: 0L, design.maxOfOrNull { it.exportDurationMs() } ?: 0L)
+        fun durationMs(): Long = maxOf(
+            brush.maxOfOrNull { it.exportDurationMs() } ?: 0L,
+            design.maxOfOrNull { it.exportDurationMs() } ?: 0L,
+            gifs.maxOfOrNull { it.durationMs() } ?: 0L
+        )
 
         fun setClock(ms: Long) {
             for (b in brush) b.exportClock = ms
             for (d in design) d.exportClock = ms
+            for (g in gifs) g.exportClock = ms
         }
     }
 
@@ -41,7 +50,15 @@ object RichTextExport {
         val sb = SpannableStringBuilder(source.toString())
         val brush = ArrayList<BrushTextBlockSpan>()
         val design = ArrayList<DesignBlockSpan>()
+        val gifs = ArrayList<GifSpan>()
         if (source is Spanned) {
+            for (s in source.getSpans(0, source.length, GifSpan::class.java)) {
+                val st = source.getSpanStart(s); val en = source.getSpanEnd(s)
+                if (st < 0 || en <= st) continue
+                val c = s.exportCopy(width)
+                gifs.add(c)
+                sb.setSpan(c, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
             for (s in source.getSpans(0, source.length, BrushTextBlockSpan::class.java)) {
                 val st = source.getSpanStart(s); val en = source.getSpanEnd(s)
                 if (st < 0 || en <= st) continue
@@ -64,7 +81,7 @@ object RichTextExport {
             .setLineSpacing(1.15f, 1.15f)
             .setIncludePad(false)
             .build()
-        return Doc(layout, brush, design)
+        return Doc(layout, brush, design, gifs)
     }
 
     /** چیدمان فشرده: ابتدا با پهنای کامل، بعد به اندازهٔ پهن‌ترین خط (مثل خروجی‌های ساده). */

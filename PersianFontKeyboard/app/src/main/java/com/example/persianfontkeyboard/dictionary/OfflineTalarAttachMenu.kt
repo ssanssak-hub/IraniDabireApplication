@@ -57,7 +57,8 @@ class OfflineTalarAttachMenu(
     private val askPerms: (Array<String>, () -> Unit) -> Unit = { _, cb -> cb() },
     private val takeMedia: (Boolean, (Uri?) -> Unit) -> Unit = { _, cb -> cb(null) },
     private val openVoice: (() -> Unit)? = null,
-    private val recordShaped: ((File?, Int) -> Unit) -> Unit = { cb -> cb(null, 0) }
+    private val recordShaped: ((File?, Int) -> Unit) -> Unit = { cb -> cb(null, 0) },
+    private val canSend: () -> Boolean = { OfflineTalarEngine.isRunning() }
 ) {
     private val main = Handler(Looper.getMainLooper())
 
@@ -128,7 +129,7 @@ class OfflineTalarAttachMenu(
     }
 
     private fun requireJoined(): Boolean {
-        if (OfflineTalarEngine.isRunning()) return true
+        if (canSend()) return true
         toast(AppLang.t("اول به تالار بپیوندید (کلید بالای صفحه).", "Join the hall first (switch at the top)."))
         return false
     }

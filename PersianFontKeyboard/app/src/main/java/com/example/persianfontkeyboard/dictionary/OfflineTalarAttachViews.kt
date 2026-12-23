@@ -137,6 +137,14 @@ class OfflineTalarAttachViews(
     private val nickOf: (String) -> String
 ) {
     private val place = "talar_offline"
+
+    /** پیوست‌های محلیِ تالار آنلاین: رأی و چک‌لیست برای دیگران فرستاده نمی‌شود. */
+    var localOnly = false
+
+    private fun blockedLocal(): Boolean {
+        if (localOnly) toast(TalarLocalOutbox.notice())
+        return localOnly
+    }
     private val progress = HashMap<String, Pair<Long, Long>>()
     private val busy = HashMap<String, String>()
     private val cancels = HashMap<String, OfflineTalarMedia.SttCancel>()
@@ -349,7 +357,9 @@ class OfflineTalarAttachViews(
         }
         OfflineTalarMedia.thumbOf(a)?.let { iv.setImageBitmap(it) }
         frame.addView(iv, FrameLayout.LayoutParams(w, (w * ratio).toInt()))
-        if (file != null && !video) {
+        val gif = a.mime == "image/gif"
+        if (file != null && gif) GifStore.show(iv, file)
+        if (file != null && !video && !gif) {
             OfflineTalarMedia.io.execute {
                 val b = OfflineTalarMedia.loadBitmap(file, 720)
                 if (b != null) act.runOnUiThread { if (iv.tag == tag) iv.setImageBitmap(b) }
@@ -383,6 +393,13 @@ class OfflineTalarAttachViews(
         }
         frame.setOnLongClickListener { menu(); true }
         bubble.addView(frame, topGap(2))
+        if (gif && file != null) {
+            bubble.addView(
+                chip("💾 " + AppLang.t("ذخیره در گیف‌ها", "Save to my GIFs"), color(com.example.persianfontkeyboard.R.attr.appAccent)) {
+                    toast(if (GifStore.save(act, file)) AppLang.t("ذخیره شد.", "Saved.") else AppLang.t("ذخیره ناموفق بود.", "Saving failed."))
+                }, topGap(4)
+            )
+        }
         if (video && file != null) {
             bubble.addView(
                 chip("🎬 " + AppLang.t("استودیو فیلم (زیرنویس و دوبله)", "Video studio (subtitles and dubbing)"), color(com.example.persianfontkeyboard.R.attr.appAccent)) {
@@ -871,7 +888,7 @@ class OfflineTalarAttachViews(
                 if (checked) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                 DictFontPrefs.apply(this, 13.5f, 15f)
                 setOnClickListener {
-                    when (OfflineTalarEngine.setCheck(m.id, i, !checked)) {
+                    if (!blockedLocal()) when (OfflineTalarEngine.setCheck(m.id, i, !checked)) {
                         OfflineTalarEngine.SendResult.NOT_RUNNING -> toast(AppLang.t("اول به تالار بپیوندید.", "Join the hall first."))
                         OfflineTalarEngine.SendResult.TOO_FAST -> toast(AppLang.t("کمی آهسته‌تر.", "A bit slower."))
                         else -> refresh()
@@ -985,7 +1002,7 @@ class OfflineTalarAttachViews(
                 else if (!changed) toast(AppLang.t("رأی شما همین است.", "That's already your vote."))
                 else {
                     pollDraft.remove(m.id)
-                    castResult(OfflineTalarEngine.vote(m.id, pick))
+                    if (!blockedLocal()) castResult(OfflineTalarEngine.vote(m.id, pick))
                 }
             }.apply { alpha = if (draft.isEmpty() || !changed) 0.55f else 1f }, topGap(6))
         }
@@ -1024,7 +1041,7 @@ class OfflineTalarAttachViews(
         if (voted && canChange && !closed) {
             actions.add(chip("↩ " + AppLang.t("پس‌گرفتن رأی", "Retract vote"), fg) {
                 pollDraft.remove(m.id)
-                castResult(OfflineTalarEngine.vote(m.id, emptyList()))
+                if (!blockedLocal()) castResult(OfflineTalarEngine.vote(m.id, emptyList()))
             })
         }
         if (isAuthor && !closed) {
@@ -1032,12 +1049,12 @@ class OfflineTalarAttachViews(
                 AlertDialog.Builder(act)
                     .setTitle(AppLang.t("نظرسنجی بسته شود؟", "Stop this poll?"))
                     .setMessage(AppLang.t("پس از آن کسی نمی‌تواند رأی بدهد یا رأی خود را عوض کند.", "Nobody will be able to vote or change a vote afterwards."))
-                    .setPositiveButton(AppLang.t("بستن", "Stop")) { _, _ -> castResult(OfflineTalarEngine.setPollClosed(m.id, true)) }
+                    .setPositiveButton(AppLang.t("بستن", "Stop")) { _, _ -> if (!blockedLocal()) castResult(OfflineTalarEngine.setPollClosed(m.id, true)) }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .showStyled()
             })
         } else if (isAuthor && closedAt != null && (a.deadline == 0L || now < a.deadline)) {
-            actions.add(chip("🔓 " + AppLang.t("بازکردن دوباره", "Reopen"), fg) { castResult(OfflineTalarEngine.setPollClosed(m.id, false)) })
+            actions.add(chip("🔓 " + AppLang.t("بازکردن دوباره", "Reopen"), fg) { if (!blockedLocal()) castResult(OfflineTalarEngine.setPollClosed(m.id, false)) })
         }
         if (actions.isNotEmpty()) card.addView(row(*actions.toTypedArray()), topGap(6))
         bubble.addView(card, topGap(2))
@@ -1056,7 +1073,7 @@ class OfflineTalarAttachViews(
         } else {
             pollDraft.remove(m.id)
             val next = if (mine == listOf(index)) emptyList() else listOf(index)
-            castResult(OfflineTalarEngine.vote(m.id, next))
+            if (!blockedLocal()) castResult(OfflineTalarEngine.vote(m.id, next))
         }
     }
 

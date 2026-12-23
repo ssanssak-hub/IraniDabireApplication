@@ -190,6 +190,12 @@ object EmojiText {
         val scale = AnimEmojiStore.sizePercent(context) / 100f
         val wantAnim = animate && AnimEmojiRender.allowAnimation(context)
         for (r in runs) {
+            val gif = if (r.end - r.start > 2) GifInline.decode(sp.subSequence(r.start, r.end)) else null
+            val gifSpan = gif?.let { GifInline.spanFor(context, it) }
+            if (gifSpan != null) {
+                sp.setSpan(gifSpan, r.start, r.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                continue
+            }
             val ref = if (r.end - r.start > 2) AnimEmojiToken.decode(sp.subSequence(r.start, r.end)) else null
             if (ref != null) {
                 if (AnimEmojiStore.find(context, ref.packId, ref.index) != null) {
@@ -226,6 +232,7 @@ object EmojiText {
     /** Spanهای ایموجی را (دوباره) روی یک Editable می‌گذارد. */
     fun applySpans(context: Context, ed: Editable) {
         for (old in ed.getSpans(0, ed.length, EmojiTypefaceSpan::class.java)) ed.removeSpan(old)
+        for (old in ed.getSpans(0, ed.length, GifSpan::class.java)) ed.removeSpan(old)
         // Drawableهای قبلی را برای استفادهٔ دوباره نگه می‌داریم (کلید = «پک:شماره»)
         val pool = HashMap<String, MutableList<AnimEmojiDrawable>>()
         for (old in ed.getSpans(0, ed.length, AnimEmojiSpan::class.java)) {
@@ -307,7 +314,8 @@ object EmojiText {
             val re = r.end + from
             if (re <= start || rs >= end) continue            // دست‌نخورده
             if (rs >= start && re <= end) continue            // کامل پاک شده
-            if (AnimEmojiToken.decode(win.subSequence(r.start, r.end)) == null) continue
+            val whole = win.subSequence(r.start, r.end)
+            if (AnimEmojiToken.decode(whole) == null && GifInline.decode(whole) == null) continue
             val overlap = minOf(re, end) - maxOf(rs, start)
             val newStart = if (rs <= start) rs else start
             out.add(intArrayOf(newStart, newStart + (re - rs) - overlap))

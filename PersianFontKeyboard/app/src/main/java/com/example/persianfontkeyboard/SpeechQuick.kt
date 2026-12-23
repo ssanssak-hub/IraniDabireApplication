@@ -55,6 +55,12 @@ object SpeechQuick {
     }
 
     /** برنامهٔ خواندن متن؛ null یعنی چیز قابل‌خواندنی نیست. */
+    /**
+     * برای پیام‌های گفتگو: پرانتز و کروشه برداشته می‌شوند ولی متنِ داخلشان خوانده می‌شود
+     * (آماده‌سازی واژه‌نامه‌ای، محتوای پرانتز را حذف می‌کند). طول متن تغییر نمی‌کند تا هایلایت درست بماند.
+     */
+    fun chatSafe(text: String): String = text.replace(Regex("[()\\[\\]\\{\\}<>]"), " ")
+
     fun planFor(ctx: Context, raw: String): SpeechSettings.Plan? {
         var t = raw.trim().take(MAX_CHARS)
         if (t.isEmpty()) return null

@@ -52,6 +52,9 @@ class OfflineTalarVoiceSheet(
     private val sendVoice: (OfflineAttach, String) -> OfflineTalarEngine.SendResult,
     private val sendText: (String) -> OfflineTalarEngine.SendResult
 ) {
+    /** آیا الان می‌شود فرستاد؟ (تالار آنلاین همیشه true می‌گذارد) */
+    var canSend: () -> Boolean = { OfflineTalarEngine.isRunning() }
+
     private enum class State { RECORDING, TRANSCRIBING, READY }
     private enum class Mode { TEXT, VOICE, BOTH }
 
@@ -100,7 +103,7 @@ class OfflineTalarVoiceSheet(
     // ------------------------------------------------------------------ شروع
 
     fun show() {
-        if (!OfflineTalarEngine.isRunning()) {
+        if (!canSend()) {
             toast(AppLang.t("اول به تالار بپیوندید (کلید بالای صفحه).", "Join the hall first (switch at the top)."))
             return
         }

@@ -399,7 +399,7 @@ object OfflineTalarMedia {
      */
     fun textToVoice(ctx: Context, text: String, onDone: (Prepared?, String?) -> Unit) {
         val app = ctx.applicationContext
-        val plan = SpeechQuick.planFor(app, text)
+        val plan = SpeechQuick.planFor(app, SpeechQuick.chatSafe(text))
         if (plan == null) {
             onDone(null, AppLang.t("متنی برای تبدیل به صدا نیست.", "There's no text to convert to speech."))
             return

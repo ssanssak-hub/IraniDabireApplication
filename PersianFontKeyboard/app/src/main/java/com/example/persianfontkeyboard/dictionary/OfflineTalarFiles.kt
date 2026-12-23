@@ -127,6 +127,9 @@ object OfflineTalarFiles {
     fun cleanOrphans(c: Context, referenced: Set<String>) {
         val files = dir(c).listFiles() ?: return
         val now = System.currentTimeMillis()
+        // پیوست‌های محلیِ تالار آنلاین هم صاحب دارند
+        @Suppress("NAME_SHADOWING")
+        val referenced = referenced + TalarLocalOutbox.referencedFileIds(c)
         for (f in files) {
             if (f.name.endsWith(TMP_SUFFIX)) {
                 if (now - f.lastModified() > 10 * 60 * 1000L) f.delete()
@@ -147,6 +150,7 @@ object OfflineTalarFiles {
     }
 
     fun clearAll(c: Context) {
-        dir(c).listFiles()?.forEach { it.delete() }
+        val keep = TalarLocalOutbox.referencedFileIds(c)
+        dir(c).listFiles()?.forEach { if (it.name !in keep) it.delete() }
     }
 }
