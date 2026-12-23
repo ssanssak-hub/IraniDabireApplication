@@ -76,6 +76,14 @@ object AssistantUi {
             isChecked = AssistantPrefs.flag(act, key, default)
             setOnCheckedChangeListener { _, on -> AssistantPrefs.set(act, key, on) }
         })
+        box.addView(Button(act).apply {
+            text = AppLang.t("🧠 مدل‌های هوش مصنوعی", "🧠 AI models")
+            setOnClickListener { (act as? androidx.activity.ComponentActivity)?.let(AiModelUi::show) }
+        })
+        box.addView(Button(act).apply {
+            text = AppLang.t("💬 گفت‌وگو با هوش مصنوعی", "💬 AI chat")
+            setOnClickListener { act.startActivity(Intent(act, AssistantChatActivity::class.java)) }
+        })
         check("enabled", false, "دستیار روشن باشد", "Assistant on")
         check("continuous", false, "گوش‌دادن مداوم (با کلمهٔ بیدارباش)", "Continuous listening (with wake word)")
         check("speak", false, "پاسخ صوتی (نیاز به صدای فارسی گوشی)", "Spoken replies (needs a Persian voice)")
@@ -101,16 +109,8 @@ object AssistantUi {
             text = AppLang.t("افزودن دستی مدل / انتخاب موتور", "Add model file / choose engine")
             setOnClickListener { act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.dictionary.SttEngineActivity")) }
         })
-        box.addView(Button(act).apply {
-            text = AppLang.t("مدل هوش مصنوعی", "AI model")
-            setOnClickListener { (act as? androidx.activity.ComponentActivity)?.let(AiModelUi::show) }
-        })
-        box.addView(Button(act).apply {
-            text = AppLang.t("گفت‌وگو با دستیار", "Chat with the assistant")
-            setOnClickListener { act.startActivity(Intent(act, AssistantChatActivity::class.java)) }
-        })
         var practise = false
-        val d = AlertDialog.Builder(act).setTitle(AppLang.t("دستیار صوتی", "Voice assistant"))
+        val d = AlertDialog.Builder(act).setTitle(AppLang.t("هوش مصنوعی و دستیار صوتی", "AI & voice assistant"))
             .setView(ScrollView(act).apply { addView(box) })
             .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
             .setNeutralButton(AppLang.t("آموزش", "Practice")) { _, _ -> practise = true }

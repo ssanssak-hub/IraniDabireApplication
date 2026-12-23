@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.widget.Toast
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -14,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.security.AppLock
 import java.util.WeakHashMap
 
 /** صفحه‌ای که دستور یا متنِ مخصوص خودش دارد. */
@@ -25,6 +28,31 @@ interface VoiceScreen {
 /** دستیار را روی همهٔ صفحه‌های غیرمدیریتی سوار می‌کند. */
 object AssistantHost : Application.ActivityLifecycleCallbacks {
     private val active = WeakHashMap<Activity, VoiceAssistant>()
+    private val cores = WeakHashMap<Activity, AssistantCore>()
+
+    /** کاری که از صفحهٔ گفت‌وگو خواسته شده و باید در صفحهٔ اصلی انجام شود. */
+    private class MainTask(val command: String?, val text: String?, val at: Long = SystemClock.elapsedRealtime())
+    private var mainTask: MainTask? = null
+
+    fun runOnMain(from: Activity, command: String?, text: String? = null) {
+        mainTask = MainTask(command, text)
+        from.startActivity(Intent().setClassName(from, "com.example.persianfontkeyboard.MainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }
+
+    private fun runMainTask(act: Activity) {
+        val task = mainTask ?: return
+        if (AppLock.isLocked(act)) return
+        mainTask = null
+        if (SystemClock.elapsedRealtime() - task.at > 60_000) return
+        act.window.decorView.post {
+            val message = runCatching {
+                if (task.text != null) { (act as VoiceScreen).voiceTarget.insert(task.text, true); "نوشتم" }
+                else cores[act]?.runById(task.command.orEmpty()) ?: "انجام نشد"
+            }.getOrElse { "انجام نشد: ${it.message}" }
+            if (message.isNotEmpty()) Toast.makeText(act, message, Toast.LENGTH_LONG).show()
+        }
+    }
     // صفحه‌هایی که خودشان میکروفون دارند: اینجا گوش‌دادن مداوم خودکار شروع نمی‌شود
     private val OWN_MIC = setOf("TranslateEngineActivity", "TranslateDubSettingsActivity", "IraniLearnActivity", "SttEngineActivity",
         "StudyActivity", "WordSearchActivity", "TalarActivity", "WordCommentsActivity", "SavedMessagesActivity", "OfflineTalarActivity",
@@ -49,10 +77,11 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         val assistant = active[activity] ?: attach(activity) ?: return
         showFloatingMic(activity)
         if (activity.javaClass.simpleName !in OWN_MIC) assistant.resume()
+        if (activity.javaClass.simpleName == "MainActivity") runMainTask(activity)
     }
 
     override fun onActivityPaused(activity: Activity) { active[activity]?.cancel() }
-    override fun onActivityDestroyed(activity: Activity) { active.remove(activity)?.release() }
+    override fun onActivityDestroyed(activity: Activity) { cores.remove(activity); active.remove(activity)?.release() }
     override fun onActivityCreated(a: Activity, b: Bundle?) {}
     override fun onActivityStarted(a: Activity) {}
     override fun onActivityStopped(a: Activity) {}
@@ -152,6 +181,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
             else if (focused && act.javaClass.simpleName !in OWN_MIC) assistant.resume()
         }
         active[act] = assistant
+        cores[act] = core
         return assistant
     }
 }

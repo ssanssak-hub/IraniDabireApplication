@@ -15,7 +15,9 @@ interface DictationTarget {
     fun undo(): Boolean
 }
 
-class Reply(val message: String, val listenAgain: Boolean = false, val showHelp: Boolean = false, val stop: Boolean = false, val dialog: String? = null, val unknown: Boolean = false)
+class Reply(val message: String, val listenAgain: Boolean = false, val showHelp: Boolean = false, val stop: Boolean = false, val dialog: String? = null, val unknown: Boolean = false,
+    /** کاری که منتظر تأیید است؛ با دکمه هم می‌شود تأییدش کرد. */
+    val confirm: (() -> Reply)? = null)
 
 /** میانبرهای شخصی: نام ← دستورهای پشت‌سرهم. */
 interface ShortcutStore {
@@ -128,13 +130,12 @@ class AssistantCore(
         val cmd = find(n) ?: dynamic(n)
         if (cmd == null) {
             onUnknown(raw)
-            nearest(n)?.let { guessed = true; pending = it; return Reply("منظورتان «${it.example}» بود؟ بله یا نه", true) }
+            nearest(n)?.let { guessed = true; return askFirst(it, "منظورتان «${it.example}» بود؟ بله یا نه") }
             return Reply("این دستور را نفهمیدم؛ بگویید «اینجا چی بگم»", unknown = true)
         }
         if (cmd.sensitive && confirmSensitive) {
             guessed = false
-            pending = cmd
-            return Reply("«${cmd.example}» انجام شود؟ بله یا نه", true)
+            return askFirst(cmd, "«${cmd.example}» انجام شود؟ بله یا نه")
         }
         return execute(cmd)
     }
@@ -149,9 +150,19 @@ class AssistantCore(
     fun suggest(id: String): Reply? {
         val cmd = visibleCommands().firstOrNull { it.id == id } ?: return null
         guessed = true
-        pending = cmd
-        return Reply("منظورتان «${cmd.example}» بود؟ بله یا نه", true)
+        return askFirst(cmd, "منظورتان «${cmd.example}» بود؟ بله یا نه")
     }
+
+    private fun askFirst(cmd: VoiceCommand, question: String): Reply {
+        pending = cmd
+        return Reply(question, true, confirm = { pending = null; execute(cmd) })
+    }
+
+    /** دستورِ منطبق با جمله، بدون اجرا (برای صفحهٔ گفت‌وگو). */
+    fun resolve(raw: String): VoiceCommand? = find(normalize(raw))
+
+    /** اجرای مستقیم دستوری که قبلاً تأیید شده؛ null یعنی در این صفحه نیست. */
+    fun runById(id: String): String? = visibleCommands().firstOrNull { it.id == id }?.let { execute(it).message }
 
     private fun split(raw: String) = unify(raw).split(separator).map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -202,6 +213,10 @@ class AssistantCore(
 
     private fun find(said: String): VoiceCommand? {
         val n = canonical(said)
+        return match1(n) ?: canonical(colloquial(n)).takeIf { it != n }?.let(::match1)
+    }
+
+    private fun match1(n: String): VoiceCommand? {
         val words = n.split(' ').toSet()
         // جملهٔ منفی اجرا نمی‌شود
         return if (words.any { it in NEGATIVE }) null else visibleCommands().firstOrNull { it.matches(words, n) }
@@ -230,8 +245,16 @@ class AssistantCore(
         private val CANCEL = setOf("لغو", "لغو کن", "ولش کن", "بی خیال", "بیخیال")
         private val UNDO = setOf("برگردون", "اخری را پاک کن", "اخری رو پاک کن", "اخریو پاک کن")
         private val HELP = setOf("کمک", "اینجا چی بگم", "چی بگم", "چی می تونم بگم", "راهنما")
-        private val NEGATIVE = setOf("نکن", "نکنید", "نگیر", "نده", "نرو")
+        private val NEGATIVE = setOf("نکن", "نکنید", "نکنی", "نکنین", "نگیر", "نده", "نرو")
         private val write = Regex("^\\s*(?:لطفا[ً]?\\s+)?(?:(?:برام|برای?م|برا\\s+من|برای\\s+من)\\s+)?(?:بنویس|بنویسید)(?:\\s+که)?(?=\\s|$|[:،])[\\s:،]*(.*)$", RegexOption.DOT_MATCHES_ALL)
+
+        private val POLITE = Regex("(^| )(لطفا|می شه|میشه|می تونی|میتونی|بی زحمت|برام|برایم|برای من)(?= |$)")
+        private val SPOKEN = mapOf("کنی" to "کن", "بکنی" to "کن", "کنین" to "کنید", "بگیری" to "بگیر", "بدی" to "بده",
+            "متنو" to "متن", "متنمو" to "متن", "کیبوردو" to "کیبورد", "نوشتمو" to "نوشته", "خطو" to "خط")
+
+        /** گفتار محاوره‌ای و مؤدبانه به شکل دستور: «میشه متنو پاک کنی» ← «متن پاک کن». */
+        fun colloquial(n: String): String = POLITE.replace(n, " ").split(' ').filter { it.isNotEmpty() }
+            .joinToString(" ") { SPOKEN[it] ?: it }
 
         private fun unify(s: String) = s.replace('ي', 'ی').replace('ك', 'ک')
 

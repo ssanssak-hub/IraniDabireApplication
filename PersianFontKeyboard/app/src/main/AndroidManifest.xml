@@ -1007,6 +1007,9 @@
         <activity android:name=".assistant.AssistantChatActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
+        <!-- برای گزینهٔ آزمایشی GPU در مدل هوش مصنوعی؛ نبودنشان مشکلی ندارد -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
     </application>
 
 </manifest>

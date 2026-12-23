@@ -188,3 +188,7 @@ Changes in App Version 2.6.5
 - 🗂 Added “Save frames (ZIP of PNGs)” and “Narrate the whole text + MP4”; when a separate sound file is created, the main file and the sound are shared together
 - 🎷 developed & improved speach engine 
 - ⌨️ The app keyboard's default height in portrait is now about 40% of the screen, giving the text box more room
+- ✨ منوی «هوش مصنوعی و دستیار صوتی» و گفت‌وگوی پیشرفته با چند گفت‌وگو و حافظهٔ بیشتر
+- ✨ پیشنهاد مدل سبک، متوسط و سنگین بر اساس مشخصات گوشی، با درصد دانلود، توقف، ادامه و لغو
+- ✨ تاریخچهٔ آزمون ۵۰ جمله و عیب‌یابی مدل
+- 🐛 دستورهای فهمیده‌شده حالا اجرا می‌شوند (دکمهٔ تأیید، اجرا از گفت‌وگو، جمله‌های محاوره‌ای)

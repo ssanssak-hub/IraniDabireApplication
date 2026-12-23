@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.example.persianfontkeyboard.AppLang
@@ -38,6 +39,7 @@ class VoiceAssistant(
     private var openMic: AudioRecord? = null
     private var after: (() -> Unit)? = null
     private var tts: TextToSpeech? = null
+    private var confirmDialog: AlertDialog? = null
 
     private fun ensureVoice() {
         if (tts != null || !AssistantPrefs.flag(act, "speak", false)) return
@@ -184,6 +186,7 @@ class VoiceAssistant(
             return
         }
         emptyCount = 0
+        dismissConfirm()
         val command = if (!continuous) text else gate.accept(text, SystemClock.elapsedRealtime(), core.inConversation)
         if (command == null) { listen(id); return }
         lastUsed = SystemClock.elapsedRealtime()
@@ -219,6 +222,9 @@ class VoiceAssistant(
             }
         }
         if (reply.showHelp || reply.dialog != null) showDialog(reply.dialog)
+        // تأیید با دکمه: اگر «بله» شنیده نشود هم کار گم نمی‌شود
+        dismissConfirm()
+        reply.confirm?.let { showConfirm(reply.message, it) }
         onState(true)
         val speak = ttsReady && AssistantPrefs.flag(act, "speak", false) && reply.message != "…" && reply.message.isNotEmpty()
         if (speak) {
@@ -226,6 +232,27 @@ class VoiceAssistant(
             after = next
             if (tts?.speak(reply.message, TextToSpeech.QUEUE_FLUSH, null, id.toString()) != TextToSpeech.SUCCESS) next()
         } else next()
+    }
+
+    private fun showConfirm(question: String, run: () -> Reply) {
+        if (act.isFinishing) return
+        // صفحه‌ای که پوستهٔ سازگار ندارد فقط با صدا تأیید می‌گیرد
+        confirmDialog = runCatching { AlertDialog.Builder(act).setMessage(question.removeSuffix(" بله یا نه"))
+            .setPositiveButton("بله") { _, _ ->
+                confirmDialog = null
+                cancel()
+                if (!AppLock.isLocked(act)) {
+                    val result = run().message
+                    if (result.isNotEmpty()) Toast.makeText(act, result, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("نه") { _, _ -> confirmDialog = null; cancel() }
+            .show() }.getOrNull()
+    }
+
+    private fun dismissConfirm() {
+        confirmDialog?.let { runCatching { it.dismiss() } }
+        confirmDialog = null
     }
 
     fun cancel() {
@@ -243,7 +270,7 @@ class VoiceAssistant(
         openMic = null
     }
 
-    fun release() { cancel(); audioThread.shutdown(); tts?.shutdown() }
+    fun release() { dismissConfirm(); cancel(); audioThread.shutdown(); tts?.shutdown() }
 
     private companion object {
         /** کاربر (یا سکوت) خاموشش کرده؛ تا لمس دوبارهٔ 🎙 خودبه‌خود روشن نمی‌شود. */
