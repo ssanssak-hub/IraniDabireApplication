@@ -399,6 +399,86 @@ jobs:
             echo "- مدل: \`$PIPER_MODEL\` — حجم: $SIZE (داخل APK/AAB)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # ═══════════════════════════════════════════════════════
+      # ۱-پ) دانلود مدل Silero VAD به assets/speech_packs (داخل APK/AAB می‌رود)
+      #    • منبع اول: silero_vad.onnx.gz از مخزن tinyasr (باز می‌شود و با نام silero_vad.onnx ذخیره می‌شود)
+      #    • منبع پشتیبان: silero_vad.onnx از مخزن رسمی Silero
+      #    • تغییر محتوا با SHA256 نسخهٔ شناخته‌شده بررسی و در خلاصهٔ اجرا گزارش می‌شود
+      #    • بعد از بیلد (موفق یا ناموفق) از ران‌نر پاک می‌شود
+      # ═══════════════════════════════════════════════════════
+      - name: Download Silero VAD model (bundled in app assets)
+        id: silero
+        working-directory: ${{ github.workspace }}
+        env:
+          ASSET_DIR: PersianFontKeyboard/app/src/main/assets/speech_packs
+          # هش فایل بازشده (نه gz)؛ اگر منبع عوض شود هشدار داده می‌شود. پس از آزمودن نسخهٔ تازه، این مقدار را به‌روز کنید
+          KNOWN_SHA256: f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31
+        run: |
+          set -uo pipefail
+          mkdir -p "$ASSET_DIR"
+          DEST="$ASSET_DIR/silero_vad.onnx"
+          TMP=$(mktemp -d)
+
+          # مدل حدود ۲ مگابایت است؛ خارج از بازهٔ ۵۰۰ کیلوبایت تا ۲۰ مگابایت یعنی صفحهٔ خطا یا فایل دیگری است
+          valid_size() {
+            local n
+            n=$(stat -c%s "$1" 2>/dev/null || echo 0)
+            [ "$n" -ge 500000 ] && [ "$n" -le 20000000 ]
+          }
+
+          SOURCE=""
+          for url in \
+            "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/silero_vad.onnx.gz" \
+            "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx"; do
+            echo "📥 دانلود از $url"
+            rm -f "$TMP/dl" "$TMP/model"
+            if ! curl -fsSL --retry 3 --retry-delay 3 --retry-all-errors --connect-timeout 15 --max-time 180 -o "$TMP/dl" "$url"; then
+              echo "⚠️ دانلود ناموفق بود"
+              continue
+            fi
+            # نوع فایل از روی محتوا تشخیص داده می‌شود (1f8b = gzip)، نه از روی نام
+            if [ "$(head -c2 "$TMP/dl" | od -An -tx1 | tr -d ' \n')" = "1f8b" ]; then
+              if ! gunzip -c "$TMP/dl" > "$TMP/model"; then
+                echo "⚠️ فایل gz خراب است"
+                continue
+              fi
+            else
+              mv "$TMP/dl" "$TMP/model"
+            fi
+            if valid_size "$TMP/model"; then SOURCE="$url"; break; fi
+            echo "⚠️ اندازهٔ فایل نامعتبر است"
+          done
+
+          if [ -n "$SOURCE" ]; then
+            mv -f "$TMP/model" "$DEST"
+          elif [ -f "$DEST" ] && valid_size "$DEST"; then
+            SOURCE="فایل موجود در مخزن"
+            echo "::warning::دانلود silero_vad ناموفق بود؛ از فایل موجود در مخزن استفاده می‌شود."
+          else
+            rm -rf "$TMP"
+            echo "::error::دانلود silero_vad.onnx ناموفق بود و فایلی هم در ${ASSET_DIR} نیست."
+            exit 1
+          fi
+          rm -rf "$TMP"
+          # نسخهٔ فشردهٔ جامانده نباید کنار فایل اصلی همراه برنامه شود
+          rm -f "$ASSET_DIR/silero_vad.onnx.gz"
+
+          SHA=$(sha256sum "$DEST" | awk '{print $1}')
+          if [ "$SHA" = "$KNOWN_SHA256" ]; then
+            STATE="✅ بدون تغییر"
+          else
+            STATE="⚠️ تغییر کرده"
+            echo "::warning::محتوای silero_vad.onnx تغییر کرده است (SHA256 جدید: $SHA). تشخیص گفتار را روی گوشی بیازمایید."
+          fi
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "✅ silero_vad.onnx آماده است — $STATE — $SHA"
+          {
+            echo "### 🔇 مدل Silero VAD"
+            echo "- منبع: $SOURCE"
+            echo "- وضعیت: $STATE"
+            echo "- حجم: $(du -h "$DEST" | cut -f1) — SHA256: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -620,6 +700,27 @@ jobs:
           fi
           echo "✅ فایل APK موجود است: $FILE"
 
+      # مدل VAD باید دقیقاً همان فایلِ آماده‌شده، داخل APK و AAB باشد؛ وگرنه Release ساخته نمی‌شود
+      - name: Verify Silero VAD inside APK & AAB
+        env:
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+          BUILD_NUM: ${{ github.run_number }}
+          EXPECTED: ${{ steps.silero.outputs.sha256 }}
+        run: |
+          set -uo pipefail
+          BASE="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}"
+          check() {
+            local got
+            got=$(unzip -p "$1" "$2" 2>/dev/null | sha256sum | awk '{print $1}')
+            if [ "$got" != "$EXPECTED" ]; then
+              echo "::error::فایل $2 در $1 نیست یا با فایل دانلودشده یکی نیست."
+              exit 1
+            fi
+            echo "✅ $2 در $1 موجود است"
+          }
+          check "$BASE.apk" assets/speech_packs/silero_vad.onnx
+          check "$BASE.aab" base/assets/speech_packs/silero_vad.onnx
+
       # ═══════════════════════════════════════════════════════
       # ۱-ج) گزارش حجم APK و AAB (پیش از حذف Releaseهای قبلی، تا با نسخهٔ قبلی مقایسه شود)
       #    • توزیع حجم بر اساس بخش (lib به تفکیک ABI، assets، dex، res)، ۲۰ فایل بزرگ‌تر و فایل‌های مدل داخل APK
@@ -815,29 +916,14 @@ jobs:
           rm -f /tmp/sherpa-classes.jar /tmp/all-classes.dex
           echo "🧹 فایل‌های موتور گفتار (sherpa-onnx) و مدل صدای Piper پس از بیلد حذف شدند"
 
-      # ═══════════════════════════════════════════════════════
-      # حذف Release های قبلی از مخزن اصلی
-      # ═══════════════════════════════════════════════════════
-      - name: Delete all previous releases (main repo)
+      # فقط از دیسک ران‌نر پاک می‌شود؛ مخزن تغییری نمی‌کند
+      - name: Delete Silero VAD model (after build, success or failure)
+        if: always()
         working-directory: ${{ github.workspace }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "🗑️  در حال حذف Release های قبلی از مخزن اصلی..."
-          RELEASES=$(curl -s -X GET \
-            -H "Authorization: token $GITHUB_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/releases?per_page=100")
-          echo "$RELEASES" | jq -r '.[] | "\(.id) \(.tag_name)"' | while read -r id tag; do
-            if [ -n "$id" ] && [ "$id" != "null" ] && [ "$id" != "" ]; then
-              echo "  ➜ حذف Release: $tag (id=$id)"
-              curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${{ github.repository }}/releases/$id"
-              curl -s -X DELETE -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${{ github.repository }}/git/refs/tags/$tag"
-            fi
-          done
-          echo "✅ تمام Release های قبلی مخزن اصلی حذف شدند"
+          rm -f PersianFontKeyboard/app/src/main/assets/speech_packs/silero_vad.onnx \
+                PersianFontKeyboard/app/src/main/assets/speech_packs/silero_vad.onnx.gz
+          echo "🧹 مدل Silero VAD پس از بیلد حذف شد"
 
       # ═══════════════════════════════════════════════════════
       # ساخت Release جدید در مخزن اصلی
@@ -870,6 +956,34 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ═══════════════════════════════════════════════════════
+      # حذف Release های قبلی از مخزن اصلی — فقط بعد از ساخت موفق Release جدید
+      #    اگر ساخت Release شکست بخورد این مرحله اجرا نمی‌شود و نسخهٔ قبلی سر جایش می‌ماند
+      # ═══════════════════════════════════════════════════════
+      - name: Delete all previous releases (main repo)
+        working-directory: ${{ github.workspace }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_TAG: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+        run: |
+          API="https://api.github.com/repos/${{ github.repository }}"
+          AUTH=(-H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json")
+
+          RELEASES=$(curl -fsS --retry 3 "${AUTH[@]}" "$API/releases?per_page=100") || RELEASES="[]"
+          # تا Release جدید در فهرست دیده نشود، چیزی حذف نمی‌شود
+          if ! echo "$RELEASES" | jq -e --arg tag "$NEW_TAG" 'any(.[]; .tag_name == $tag)' >/dev/null; then
+            echo "::warning::Release جدید ($NEW_TAG) در فهرست پیدا نشد؛ Releaseهای قبلی حذف نشدند."
+            exit 0
+          fi
+
+          echo "🗑️  در حال حذف Release های قبلی (به‌جز $NEW_TAG)..."
+          echo "$RELEASES" | jq -r --arg tag "$NEW_TAG" '.[] | select(.tag_name != $tag) | "\(.id) \(.tag_name)"' | while read -r id tag; do
+            echo "  ➜ حذف Release: $tag (id=$id)"
+            curl -s -X DELETE "${AUTH[@]}" "$API/releases/$id"
+            curl -s -X DELETE "${AUTH[@]}" "$API/git/refs/tags/$tag"
+          done
+          echo "✅ Release های قبلی حذف شدند؛ $NEW_TAG باقی ماند"
 
       # ═══════════════════════════════════════════════════════
       # ℹ️ همگام‌سازی فونت‌ها (WebIraniDabire و Ancient-Iranian-script-download-)
