@@ -123,6 +123,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         }
         val dp = act.resources.displayMetrics.density
         val core = AssistantCore(screen?.voiceTarget ?: focusedField(act), PrefShortcuts(act)) { AssistantPrefs.addUnknown(act, it) }
+        core.learned = PrefShortcuts(act, "voice_learned")
         core.register(AssistantCore.GLOBAL, globalCommands(
             open = { name ->
                 act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.$name")

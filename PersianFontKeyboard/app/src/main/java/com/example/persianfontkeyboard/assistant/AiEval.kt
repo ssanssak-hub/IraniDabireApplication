@@ -19,9 +19,19 @@ object AiEval {
     val system = "تو دسته‌بند دستور هستی. فقط و فقط یکی از این برچسب‌ها را بنویس: " + data.keys.joinToString(", ") +
         ". معنی: keyboard=فارسی کردن کیبورد، export=خروجی عکس، pdf=خروجی PDF، clear=پاک کردن متن، satellite=تلویزیون، quiz=آزمون، font=دانلود فونت، design=طراحی، files=فایل‌های ذخیره‌شده، none=هیچ‌کدام. /no_think"
 
+    /** فقط نزدیک‌ترین دستورها به مدل می‌رسند تا سریع‌تر و دقیق‌تر جواب دهد. */
+    fun shortlist(said: String, choices: Map<String, String>, size: Int = 12): Map<String, String> {
+        fun pairs(s: String) = s.windowed(2).toSet()
+        val a = pairs(said)
+        return choices.entries.sortedByDescending { e ->
+            val b = pairs(e.value)
+            (a intersect b).size.toFloat() / maxOf(1, (a union b).size)
+        }.take(size).associate { it.key to it.value }
+    }
+
     fun commandPrompt(choices: Map<String, String>) =
         "تو دستور کاربر را به یکی از این دستورها وصل می‌کنی: " + choices.entries.joinToString("؛ ") { "${it.key} = ${it.value}" } +
-            ". فقط همین JSON را بنویس: {\"command\":\"شناسه\"} و اگر هیچ‌کدام نیست یا مطمئن نیستی: {\"command\":\"none\"} /no_think"
+            ". فقط همین JSON را بنویس: {\"command\":\"شناسه\"} و اگر هیچ‌کدام نیست یا مطمئن نیستی: {\"command\":\"none\"}. مثال: «امروز هوا خوبه» یعنی {\"command\":\"none\"} /no_think"
 
     /** هر خروجی غیر از دقیقاً همین JSON با شناسهٔ ثبت‌شده رد می‌شود. */
     fun commandId(output: String, allowed: Set<String>): String? {

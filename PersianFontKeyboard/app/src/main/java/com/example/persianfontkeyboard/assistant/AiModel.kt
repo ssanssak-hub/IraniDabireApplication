@@ -109,6 +109,7 @@ object AiModel {
                 "دانلود قطع شد؛ «ادامه» را بزنید"
             }
         }.also { it.start() }
+        ModelDownloadService.start(c.applicationContext, model.id)
         return "دانلود ${model.title} شروع شد"
     }
 

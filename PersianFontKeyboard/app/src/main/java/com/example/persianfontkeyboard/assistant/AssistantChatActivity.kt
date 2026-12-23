@@ -1,5 +1,15 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.FreeDesignActivity
+import com.example.persianfontkeyboard.dictionary.InscriptionSearchActivity
+import com.example.persianfontkeyboard.dictionary.StudyActivity
+import com.example.persianfontkeyboard.AncientScript
+import com.example.persianfontkeyboard.ScriptConverter
+import com.example.persianfontkeyboard.ScriptConverterActivity
+import com.example.persianfontkeyboard.wordgame.learn.IraniLearnActivity
+import androidx.lifecycle.lifecycleScope
+import com.example.persianfontkeyboard.dictionary.DictionaryRepository
+import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -62,8 +72,13 @@ class AssistantChatActivity : ComponentActivity() {
                 back = none, showNumbers = none, hideNumbers = none
             ) + deviceCommands(this@AssistantChatActivity))
             screen = "main"
+            learned = PrefShortcuts(this@AssistantChatActivity, "voice_learned")
         }
     }
+
+    private val voice by lazy { VoiceChat(this) { submit(it) } }
+
+    override fun onStop() { voice.stop(); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
@@ -84,6 +99,7 @@ class AssistantChatActivity : ComponentActivity() {
         button(top, AppLang.t("تازه", "New"), 1f) { ChatStore.new(); show() }
         button(top, "⚙️", 1f) { options() }
 
+        button(row(), "🗣 گفت‌وگوی صوتی") { voice.toggle() }
         fun check(r: LinearLayout, text: String, on: Boolean) =
             CheckBox(this).also { it.text = text; it.isChecked = on; r.addView(it) }
         val toggles = LinearLayout(this)
@@ -123,6 +139,7 @@ class AssistantChatActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        voice.release()
         working?.set(true)
         super.onDestroy()
     }
@@ -166,6 +183,12 @@ class AssistantChatActivity : ComponentActivity() {
             contentDescription = description
             setOnClickListener { action() }
         })
+        small("✍️", "بگذار در متن") {
+            AssistantHost.runOnMain(this, null, reply.text.toString().substringBefore("\n\nمنابع:"))
+        }
+        fun answerText() = reply.text.toString().substringBefore("\n\nمنابع:")
+        small("PDF", "PDF کن") { AnswerExport.pdf(this, answerText()) }
+        small("🖼", "عکس‌نوشته بساز") { AnswerExport.card(this, answerText()) }
         small("📋", "کپی پاسخ") {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("answer", reply.text))
             Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
@@ -190,6 +213,7 @@ class AssistantChatActivity : ComponentActivity() {
     private fun finishTurn(chat: ChatStore.Chat, question: String, answer: String) {
         chat.turns.add(question to answer)
         ChatStore.save(applicationContext)
+        if (!isDestroyed) voice.answered(answer)
     }
 
     private fun local(question: String, answer: String) {
@@ -201,12 +225,18 @@ class AssistantChatActivity : ComponentActivity() {
     private fun submit(question: String) {
         if (question.isEmpty() || working != null) return
         input.setText("")
+        ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second)?.let {
+            local(question, it)
+            return
+        }
         Regex("^(?:یادت باشه|یادت باشد|به خاطر بسپار)(?: که)?[\\s:،]+(.+)$", RegexOption.DOT_MATCHES_ALL).find(question)?.let {
             ChatStore.remember(applicationContext, it.groupValues[1].trim())
             local(question, "یادم می‌ماند. از ⚙️ می‌توانید ببینید یا پاک کنید.")
             return
         }
         if (actions.isChecked && runCommand(question)) return
+        if (features(question)) return
+        Regex("^معنی(?:ِ)?\\s+(?:واژه |کلمه )?(.+?)(?:\\s+(?:چیست|چیه|یعنی چه))?[؟?]?$").find(question)?.let { lookUp(question, it.groupValues[1]); return }
         ask(question)
     }
 
@@ -232,6 +262,64 @@ class AssistantChatActivity : ComponentActivity() {
         if (command.sensitive) AlertDialog.Builder(this).setMessage("«${command.example}» انجام شود؟")
             .setPositiveButton("بله") { _, _ -> run() }.setNegativeButton("نه", null).show()
         else run()
+        return true
+    }
+
+    /** اول فرهنگ واژگان خود برنامه؛ اگر واژه نبود، مدل. */
+    private fun lookUp(question: String, word: String) {
+        lifecycleScope.launch {
+            val found = runCatching { DictionaryRepository.get(applicationContext).search(word, "", "", "", 5, 0) }.getOrDefault(emptyList())
+            if (found.isEmpty()) ask(question)
+            else local(question, "از فرهنگ واژگان برنامه:\n" + found.joinToString("\n") {
+                listOf(it.term, it.phonetic, it.farsi).filter { s -> s.isNotBlank() }.joinToString(" — ")
+            })
+        }
+    }
+
+    /** وصل کردن گفت‌وگو به بخش‌های موجود برنامه. */
+    private fun features(question: String): Boolean {
+        val q = question.trim().trimEnd('؟', '?', '.', '!')
+        val name = Regex("^(?:اسم|نام) من (.+?) (?:را |رو )?به خط باستانی(?: بنویس)?$").find(q)?.groupValues?.get(1)
+        val root = Regex("^ریشه(?:ٔ|‌ی| ی)?\\s+(?:واژه |کلمه )?(.+?)(?:\\s+(?:چیست|چیه))?$").find(q)?.groupValues?.get(1)
+        val repo = DictionaryRepository.get(applicationContext)
+        val seal = Regex("^(?:اسم|نام) من (.+?) (?:را |رو )?(?:مهر|سنگ.?نبشته|کتیبه) کن$").find(q)?.groupValues?.get(1)
+        when {
+            seal != null -> {
+                local(question, "طراحی آزاد را با نام شما به خط پهلوی باز کردم.")
+                startActivity(Intent(this, FreeDesignActivity::class.java)
+                    .putExtra(FreeDesignActivity.EXTRA_TEXT, ScriptConverter.convert(seal, AncientScript.INSCR_PAHLAVI)))
+            }
+            q.contains("خواندن کتیبه") || q.contains("کتیبه را بخوان") || q.contains("عکس کتیبه") -> {
+                local(question, "جستجو با عکس کتیبه را باز کردم.")
+                startActivity(Intent(this, InscriptionSearchActivity::class.java))
+            }
+            q.contains("مرور اشتباه") || q.contains("درس خط") -> {
+                local(question, "بخش تمرین را باز کردم.")
+                startActivity(Intent(this, StudyActivity::class.java))
+            }
+            name != null -> {
+                local(question, "مبدل خط را با نام شما باز کردم.")
+                startActivity(Intent(this, ScriptConverterActivity::class.java).putExtra(ScriptConverterActivity.EXTRA_INITIAL_TEXT, name))
+            }
+            q.contains("امتحان بگیر") || q.contains("آزمون خط") -> {
+                local(question, "بخش آموزش دبیره را باز کردم.")
+                startActivity(Intent(this, IraniLearnActivity::class.java))
+            }
+            root != null -> lifecycleScope.launch {
+                val words = runCatching { repo.search(root, "", "", "", 5, 0) }.getOrDefault(emptyList()).filter { it.etymology.isNotBlank() }
+                if (words.isEmpty()) local(question, "در فرهنگ واژگان برنامه ریشه‌ای برای «$root» ثبت نشده.")
+                else local(question, words.joinToString("\n\n") { "${it.term}: ${it.etymology}" })
+            }
+            q.startsWith("واژه امروز") || q.startsWith("واژهٔ امروز") -> lifecycleScope.launch {
+                val pool = runCatching { repo.search("", "", "", "", 2000, 0) }.getOrDefault(emptyList())
+                if (pool.isEmpty()) local(question, "فرهنگ واژگان هنوز واژه‌ای ندارد.")
+                else {
+                    val w = pool[(System.currentTimeMillis() / 86_400_000 % pool.size).toInt()]
+                    local(question, "واژهٔ امروز: ${w.term}\n${w.farsi}\n${ScriptConverter.convert(w.term, AncientScript.INSCR_PAHLAVI)}")
+                }
+            }
+            else -> return false
+        }
         return true
     }
 

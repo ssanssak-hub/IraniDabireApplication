@@ -40,6 +40,9 @@ class AssistantCore(
 ) {
     private val commands = LinkedHashMap<String, List<VoiceCommand>>()
     private var pending: VoiceCommand? = null
+    /** جمله‌هایی که کاربر با «بله» تأیید کرده: جمله ← شناسهٔ دستور. */
+    var learned: ShortcutStore = MemoryShortcuts()
+    private var heard: String? = null
     private var guessed = false
     private var last: VoiceCommand? = null
     var dictating = false
@@ -90,7 +93,7 @@ class AssistantCore(
         if (n == "اموزش") return startTutorial()
         pending?.let { cmd ->
             pending = null
-            if (n in YES) return execute(cmd)
+            if (n in YES) return accept(cmd)
             // اگر فقط حدس بوده و کاربر جملهٔ تازه‌ای گفته، همان جمله بررسی می‌شود
             if (!guessed || n == "نه" || n in CANCEL) return Reply("انجام نشد؛ لغو کردم", dictating)
         }
@@ -147,15 +150,24 @@ class AssistantCore(
     fun modelChoices(): Map<String, String> = visibleCommands().associate { it.id to it.example }
 
     /** پیشنهاد مدل هرگز مستقیم اجرا نمی‌شود؛ فقط شناسهٔ ثبت‌شده و همیشه با تأیید. */
-    fun suggest(id: String): Reply? {
+    fun suggest(id: String, said: String? = null): Reply? {
         val cmd = visibleCommands().firstOrNull { it.id == id } ?: return null
         guessed = true
-        return askFirst(cmd, "منظورتان «${cmd.example}» بود؟ بله یا نه")
+        val reply = askFirst(cmd, "منظورتان «${cmd.example}» بود؟ بله یا نه")
+        heard = said?.let(::normalize)
+        return reply
     }
 
     private fun askFirst(cmd: VoiceCommand, question: String): Reply {
         pending = cmd
-        return Reply(question, true, confirm = { pending = null; execute(cmd) })
+        heard = null
+        return Reply(question, true, confirm = { pending = null; accept(cmd) })
+    }
+
+    private fun accept(cmd: VoiceCommand): Reply {
+        heard?.let { learned.put(it, cmd.id) }
+        heard = null
+        return execute(cmd)
     }
 
     /** دستورِ منطبق با جمله، بدون اجرا (برای صفحهٔ گفت‌وگو). */
@@ -212,6 +224,7 @@ class AssistantCore(
     }
 
     private fun find(said: String): VoiceCommand? {
+        learned.all()[said]?.let { id -> visibleCommands().firstOrNull { it.id == id }?.let { return it } }
         val n = canonical(said)
         return match1(n) ?: canonical(colloquial(n)).takeIf { it != n }?.let(::match1)
     }

@@ -137,6 +137,13 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             val added = Practice.accompany(engine.notes(), engine.barFrames(), engine.stepFrames(), scales[scale].second.size < 12)
             if (added.isEmpty()) toast("اول یک ملودی ضبط کنید") else { engine.addNotes(added); engine.play() }
         }
+        button(row(), "🪶 شعر به آهنگ") {
+            PoemMelody.dialog(this) { text ->
+                val added = PoemMelody.notes(text, Practice.melody(scales[scale].second, lessonBase()), inst, engine.stepFrames())
+                if (added.isNotEmpty()) { engine.addNotes(added); engine.play() }
+                added
+            }
+        }
         button(row(), "🎞 تایم‌لاین، اتوماسیون و Bus") {
             showTimeline()
         }

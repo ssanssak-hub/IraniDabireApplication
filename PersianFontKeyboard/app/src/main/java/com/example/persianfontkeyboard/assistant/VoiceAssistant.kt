@@ -199,14 +199,14 @@ class VoiceAssistant(
     /** مدل در پس‌زمینه؛ اگر خطا یا خروجی نامعتبر داد همان «نفهمیدم» می‌ماند. */
     private fun askModel(command: String, fallback: Reply, heard: String, id: Int) {
         val context = act.applicationContext
-        val choices = core.modelChoices()
+        val choices = AiEval.shortlist(command, core.modelChoices())
         say("دارم فکر می‌کنم…", "Thinking…")
         AiRuntime.executor.execute {
             val picked = runCatching {
                 AiEval.commandId(AiRuntime.ask(context, AiEval.commandPrompt(choices), command), choices.keys)
             }.getOrNull()
             act.runOnUiThread {
-                if (id == session && !AppLock.isLocked(act)) answer(picked?.let { core.suggest(it) } ?: fallback, heard, id)
+                if (id == session && !AppLock.isLocked(act)) answer(picked?.let { core.suggest(it, command) } ?: fallback, heard, id)
             }
         }
     }

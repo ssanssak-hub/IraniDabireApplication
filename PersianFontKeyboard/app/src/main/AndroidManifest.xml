@@ -973,6 +973,30 @@
             android:name=".dictionary.TalarNotificationReceiver"
             android:exported="false" />
 
+        <service
+            android:name=".assistant.ModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <activity android:name=".PoemVideoActivity" android:exported="false" />
+
+        <activity
+            android:name=".ShareToScriptActivity"
+            android:exported="true"
+            android:label="تبدیل به خط باستانی"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

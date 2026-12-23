@@ -15,8 +15,8 @@ import androidx.appcompat.app.AlertDialog
 import com.example.persianfontkeyboard.AppLang
 
 /** تنظیمات، راهنمای دستورها و دفترچهٔ نفهمیده‌ها (فقط روی گوشی). */
-class PrefShortcuts(context: Context) : ShortcutStore {
-    private val p = context.getSharedPreferences("voice_shortcuts", Context.MODE_PRIVATE)
+class PrefShortcuts(context: Context, name: String = "voice_shortcuts") : ShortcutStore {
+    private val p = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     override fun all(): Map<String, String> = p.all.mapValues { it.value.toString() }
     override fun put(name: String, steps: String) = p.edit().putString(name, steps).apply()
     override fun remove(name: String) = p.edit().remove(name).apply()
@@ -99,6 +99,7 @@ object AssistantUi {
             AssistantPrefs.offMinutes(act).toString(), InputType.TYPE_CLASS_NUMBER)
         box.addView(Button(act).apply { text = AppLang.t("آزمایش میکروفون", "Test microphone"); setOnClickListener { testMic() } })
         box.addView(Button(act).apply { text = AppLang.t("فهرست دستورها", "Commands"); setOnClickListener { help(act, examples) } })
+        box.addView(Button(act).apply { text = AppLang.t("یادگرفته‌ها", "Learned"); setOnClickListener { learned(act) } })
         box.addView(Button(act).apply { text = AppLang.t("نفهمیده‌ها", "Unrecognised"); setOnClickListener { unknown(act) } })
         box.addView(TextView(act).apply { text = AppLang.t("مدل گفتار فارسی (en-fa، حدود ۳۰ مگابایت):", "Persian speech model (en-fa, about 30 MB):") })
         box.addView(Button(act).apply {
@@ -121,6 +122,15 @@ object AssistantUi {
             val on = AssistantPrefs.flag(act, "enabled", false)
             if (on && (practise || !AssistantPrefs.flag(act, "tutorialDone", false))) tutorial()
         }
+        d.show()
+    }
+
+    private fun learned(act: Activity) {
+        val store = PrefShortcuts(act, "voice_learned")
+        val items = store.all().entries.toList()
+        val d = AlertDialog.Builder(act).setTitle("برای حذف، روی جمله بزنید").setNegativeButton("بستن", null)
+        if (items.isEmpty()) d.setMessage("هنوز جمله‌ای یاد نگرفته‌ام")
+        else d.setItems(items.map { "${it.key} ← ${it.value}" }.toTypedArray()) { _, i -> store.remove(items[i].key); learned(act) }
         d.show()
     }
 
