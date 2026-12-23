@@ -105,6 +105,10 @@ object AssistantUi {
             text = AppLang.t("مدل هوش مصنوعی", "AI model")
             setOnClickListener { (act as? androidx.activity.ComponentActivity)?.let(AiModelUi::show) }
         })
+        box.addView(Button(act).apply {
+            text = AppLang.t("گفت‌وگو با دستیار", "Chat with the assistant")
+            setOnClickListener { act.startActivity(Intent(act, AssistantChatActivity::class.java)) }
+        })
         var practise = false
         val d = AlertDialog.Builder(act).setTitle(AppLang.t("دستیار صوتی", "Voice assistant"))
             .setView(ScrollView(act).apply { addView(box) })

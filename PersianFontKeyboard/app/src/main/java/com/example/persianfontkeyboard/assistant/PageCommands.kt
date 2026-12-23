@@ -34,6 +34,9 @@ fun pageCommands(act: Activity): List<VoiceCommand> {
             val play = AppLang.t("پخش", "Play")
             val pause = AppLang.t("مکث", "Pause")
             listOf(
+                command("compose", "ساخت آهنگ", "ساخت آهنگ و نما", "ساخت آهنگ با ابزارها") {
+                    press(button(AppLang.t("ساخت آهنگ و نما با ابزارها", "Compose with instruments")), "باز کردم")
+                },
                 command("play", "پخش کن", "آهنگ رو پخش کن", "پخش", "ادامه بده") {
                     if (button(pause) != null) "در حال پخش است" else press(button(play), "پخش شد")
                 },

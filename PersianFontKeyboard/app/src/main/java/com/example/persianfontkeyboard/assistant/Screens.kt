@@ -5,6 +5,8 @@ class Screen(val cls: String, val name: String, val about: String)
 
 val SCREENS = listOf(
     Screen("AppIconActivity", "آیکون برنامه", "جستجو در آیکون‌ها، افزودن از حافظه، بررسی بروزرسانی"),
+    Screen("ComposerStudioActivity", "ساخت آهنگ", "ساخت آهنگ و نما با ابزارها، ضبط، پیانو‌رول، میکسر و تایم‌لاین"),
+    Screen("assistant.AssistantChatActivity", "گفتگو با دستیار", "پرسش از مدل روی گوشی، پیوست فایل و جستجوی وب"),
     Screen("dictionary.ArTranslateActivity", "ترجمه با دوربین", "ترجمه با واقعیت افزوده، چراغ، ثابت کردن تصویر"),
     Screen("dictionary.AuthActivity", "حساب کاربری", "پروفایل و آیدی، صندوق ورودی، پیام به ادمین"),
     Screen("AutoSubtitleActivity", "زیرنویس خودکار", "استخراج زیرنویس و انتخاب موتور تشخیص گفتار"),

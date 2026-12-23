@@ -13,5 +13,6 @@ class GuideTest {
         }
         assertEquals("", true, ask("این صفحه چیه", "QuizActivity")?.contains("کوییز") == true)
         assertEquals("", true, ask("چطور پیتزا بپزم") == null)
+        assertEquals("", true, ask("ساخت آهنگ کجاست")?.contains("پیانو‌رول") == true)
     }
 }

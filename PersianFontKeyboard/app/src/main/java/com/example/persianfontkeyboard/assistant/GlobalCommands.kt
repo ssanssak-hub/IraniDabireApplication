@@ -20,7 +20,8 @@ private val ALIASES = mapOf(
     "کتاب ها" to "library.presentation.LibraryActivity", "دیکشنری" to "dictionary.DictionaryHubActivity",
     "لغت نامه" to "dictionary.DictionaryHubActivity", "دوربین ترجمه" to "translate.TranslateCameraActivity",
     "پیام ها" to "dictionary.InboxActivity", "اسکنر" to "print.ScanEditorActivity",
-    "بازی" to "wordgame.ui.WordGameActivity"
+    "بازی" to "wordgame.ui.WordGameActivity", "ساخت موسیقی" to "ComposerStudioActivity",
+    "گفت و گو با دستیار" to "assistant.AssistantChatActivity", "چت با دستیار" to "assistant.AssistantChatActivity"
 )
 
 private val GO_START = listOf("برو ", "برم ", "ببر ", "منو ببر ", "من را ببر ", "برگرد به ", "می خوام برم ", "میخوام برم ")

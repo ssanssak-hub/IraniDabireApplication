@@ -584,6 +584,10 @@ class AudioStudioActivity : AppCompatActivity() {
 
     private fun buildToolsCard() {
         val c = card(AppLang.t("ابزارهای ساخت و ویرایش", "Create and edit tools"))
+        button(c, AppLang.t("ساخت آهنگ و نما با ابزارها", "Compose with instruments")) {
+            stopPlayback()
+            startActivity(android.content.Intent(this, ComposerStudioActivity::class.java).putExtra("import_dir", importDir.path))
+        }
         label(c, AppLang.t("قالب خروجی", "Output format"))
         c.addView(Spinner(this).apply {
             adapter = ArrayAdapter(
@@ -658,6 +662,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 currentIndex = if (playingPath == null) -1 else tracks.indexOfFirst { it.file.absolutePath == playingPath }
                 refreshLibrary()
                 startGeneratingMissingDefaults()
+                importComposerOutputs()
             }
         }.start()
     }
@@ -791,6 +796,15 @@ class AudioStudioActivity : AppCompatActivity() {
                 }
             }
             row.addView(cb)
+            row.addView(android.widget.Button(this).apply {
+                text = "🎼"
+                contentDescription = AppLang.t("بساز روی این آهنگ", "Compose over this song")
+                setOnClickListener {
+                    stopPlayback()
+                    startActivity(android.content.Intent(this@AudioStudioActivity, ComposerStudioActivity::class.java)
+                        .putExtra("import_dir", importDir.path).putExtra("backing", t.file.path))
+                }
+            }, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT))
             val isCurrent = index == currentIndex
             val name = TextView(this).apply {
                 text = (if (isCurrent) "▶ " else "") + t.title + (if (t.durationMs > 0) "  (${fmt(t.durationMs)})" else "")
@@ -1089,6 +1103,8 @@ class AudioStudioActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // خروجی‌های «ساخت آهنگ»؛ پیش از پایان بارگذاری نه، وگرنه ترتیب ذخیره‌شدهٔ کتابخانه پاک می‌شود
+        if (libraryReady) importComposerOutputs()
         // اگر افکت فعلی از «موتور گفتار» حذف شده باشد، بدون افکت می‌شود
         if (::effectLabel.isInitialized) {
             if (fx.id != "none" && AudioFxLibrary.byId(fx.id).id != fx.id) {
@@ -1576,6 +1592,34 @@ class AudioStudioActivity : AppCompatActivity() {
                     2 -> saveToMusicFolder(file)
                 }
             }.show()
+    }
+
+    /** خروجی‌های «ساخت آهنگ» به «آهنگ‌های من» و کتابخانه می‌روند. */
+    private fun importComposerOutputs() {
+        File(filesDir, "composer_outbox").listFiles()?.forEach { file ->
+            // اول جابه‌جا می‌شود تا دوبار پردازش نشود
+            val source = File(cacheDir, file.name)
+            if (!file.renameTo(source)) return@forEach
+            val named = newOutput("composition_" + source.nameWithoutExtension.takeLast(6))
+            fun keepOriginal() {
+                val copy = File(named.parentFile, named.nameWithoutExtension + "." + source.extension)
+                try {
+                    source.copyTo(copy, overwrite = true)
+                    source.delete()
+                    addOutputToLibrary(copy, false)
+                } catch (_: Exception) {   // مثلاً حافظه پر است؛ برای بار بعد نگه داشته می‌شود
+                    copy.delete(); source.renameTo(file)
+                }
+            }
+            if (!source.name.startsWith("studio_")) keepOriginal()
+            else FFmpegKit.executeAsync("-y -i " + q(source.path) + " " + codecArgs() + " " + q(named.path)) { session ->
+                runOnUiThread {
+                    if (ReturnCode.isSuccess(session.returnCode) && named.length() > 0) {
+                        source.delete(); addOutputToLibrary(named, false)
+                    } else keepOriginal()
+                }
+            }
+        }
     }
 
     private fun addOutputToLibrary(file: File, play: Boolean) {

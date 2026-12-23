@@ -1002,6 +1002,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:label="@string/label_font_studio_host" />
+        <activity android:name=".ComposerStudioActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
+        <activity android:name=".assistant.AssistantChatActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
     </application>
 
 </manifest>

@@ -28,7 +28,8 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
     // صفحه‌هایی که خودشان میکروفون دارند: اینجا گوش‌دادن مداوم خودکار شروع نمی‌شود
     private val OWN_MIC = setOf("TranslateEngineActivity", "TranslateDubSettingsActivity", "IraniLearnActivity", "SttEngineActivity",
         "StudyActivity", "WordSearchActivity", "TalarActivity", "WordCommentsActivity", "SavedMessagesActivity", "OfflineTalarActivity",
-        "WordDetailActivity", "BatchRecordActivity", "AddEditWordActivity", "ScriptConverterActivity", "AudioStudioActivity")
+        "WordDetailActivity", "BatchRecordActivity", "AddEditWordActivity", "ScriptConverterActivity", "AudioStudioActivity",
+        "ComposerStudioActivity")
 
     // قفل، امنیت و صفحه‌های مدیریتی‌ای که نامشان «Admin» ندارد؛ ExternalPdfActivity فقط یک واسط شفاف است
     private val EXCLUDED = setOf("LockActivity", "SecurityActivity", "PendingWordsActivity", "PendingDictionariesActivity",
@@ -110,8 +111,10 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         // صفحهٔ اصلی: نوار بالا؛ بقیه: دکمهٔ شناور
         val menuId = act.resources.getIdentifier("btnMenu", "id", act.packageName)
         val menu = act.findViewById<android.view.View>(menuId)
+        // صفحه‌ای که دکمهٔ شناور مزاحمش است (ساز)، ردیفی با این برچسب می‌دهد
         val row = menu?.parent as? LinearLayout
-        if (row != null) row.addView(mic, row.indexOfChild(menu) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
+            ?: act.window.decorView.findViewWithTag<LinearLayout>("voice_mic_row")
+        if (row != null) row.addView(mic, if (menu == null) row.childCount else row.indexOfChild(menu) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
         else {
             val content = act.findViewById<ViewGroup>(android.R.id.content) as? FrameLayout ?: return null
             mic.setBackgroundColor(0x66000000)

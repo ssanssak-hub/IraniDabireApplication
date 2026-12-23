@@ -192,6 +192,7 @@ kotlin {
 }
 
 dependencies {
+    implementation project(':music-engine')
     // موتور مدل روی گوشی (دستیار صوتی)؛ فقط arm64 و x86_64
     implementation "com.google.ai.edge.litertlm:litertlm-android:0.20.0"
     // «S Pen Remote SDK» سامسونگ (فایل spenremote-*.aar) را در app/libs بگذارید تا حرکات هوایی سامسونگ در
