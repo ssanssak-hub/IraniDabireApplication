@@ -68,7 +68,7 @@ private class Voice(val inst: Inst, val pitch: Float, private val vel: Float, pr
         }
         val length = if (hold > 0) hold.toDouble() / SR else 1.6
         if (t > length + 0.15) done = true
-        val decay = if (inst.kind == Kind.PLUCK || inst.kind == Kind.STRUCK) exp(-t) else 1.0
+        val decay = if (inst.kind == Kind.PLUCK || inst.kind == Kind.STRUCK) exp(-t * if (hold > 3L * SR) 0.45 else 1.0) else 1.0
         return sum * 0.9 * decay * ((length + 0.15 - t) / 0.15).coerceIn(0.0, 1.0)
     }
     private var phase = 0.0
@@ -389,7 +389,7 @@ class ComposerEngine {
     private fun sound(n: Note, hold: Long) { mixer.on(n.inst, n.pitch, n.vel, hold, n.fx, n.curve); onSound?.invoke(n) }
     fun hit(inst: Inst, pitch: Float, vel: Float = 1f, channel: Int = -1) {
         val curve = if (channel >= 0) arrayListOf(bends[channel]) else null
-        live.add(Note(0, inst, pitch, vel, if (sustain) 16 else 0, fx, curve) to channel)
+        live.add(Note(0, inst, pitch, vel, if (sustain) 32 else 0, fx, curve) to channel)
     }
 
     @Synchronized fun notes(): List<Note> = takes.flatten().sortedBy { it.frame }
@@ -430,6 +430,10 @@ class ComposerEngine {
                 end = max(end, n.frame)
             }
             pos += frames
+            if (recording && loop && takes.isNotEmpty() && pos >= songLength(takes.flatten())) {
+                if (current.isNotEmpty()) { remember(); takes.add(current); current = ArrayList() }
+                pos = 0
+            }
             if (!recording) {
                 if (loop && takes.isNotEmpty()) { if (pos >= songLength(takes.flatten())) pos = 0 }
                 else if (pos > end) playing = false

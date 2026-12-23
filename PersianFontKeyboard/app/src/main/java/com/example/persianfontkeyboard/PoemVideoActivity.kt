@@ -55,10 +55,13 @@ class PoemVideoActivity : ComponentActivity() {
         }
         button("ساخت ویدیو") {
             stopRecording()
+            val wide = story.isChecked
+            Thread { // عکس بزرگ صفحه را قفل نکند
             val background = photo?.let { uri ->
                 runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 }) } }.getOrNull()
             }
-            PoemVideo.make(this@PoemVideoActivity, work.poem, work.notes, work.script, if (story.isChecked) 1280 else 720, background, voice)
+            runOnUiThread { if (!isDestroyed) PoemVideo.make(this@PoemVideoActivity, work.poem, work.notes, work.script, if (wide) 1280 else 720, background, voice) }
+            }.start()
         }
     }
 

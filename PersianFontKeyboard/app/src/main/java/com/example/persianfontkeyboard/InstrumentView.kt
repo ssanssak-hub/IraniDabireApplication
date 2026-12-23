@@ -15,7 +15,7 @@ class InstrumentView(
     private val inst: () -> Inst,
     private val steps: () -> List<Int>,   // گام بر حسب ربع‌پرده
     private val octave: () -> Int,
-    private val play: (Inst, List<Float>) -> Unit
+    private val play: (Inst, List<Float>, Float) -> Unit
 ) : View(context) {
     private class Key(val r: RectF, val pitches: List<Float>)
     private val keys = ArrayList<Key>()
@@ -25,6 +25,53 @@ class InstrumentView(
     private val touching = HashMap<Int, Key>()
     private val repeats = HashMap<Int, Runnable>()
     var riz = false
+    /** تعداد کلید سفید در هر ردیف و اولین کلید (جابه‌جایی) */
+    var whiteCount = 8
+        set(v) { field = v; releaseAll() }
+    var scroll = 0
+        set(v) { field = v; releaseAll() }
+    // بازی ریتم: (زمان به میلی‌ثانیه، نت)
+    private var game = emptyList<Pair<Long, Float>>()
+    private val done = HashSet<Int>()
+    private var gameStart = 0L
+    private var score = 0
+    fun startGame(notes: List<Pair<Long, Float>>) {
+        game = notes; done.clear(); score = 0; gameStart = System.currentTimeMillis() + 2000; invalidate()
+    }
+    private fun judge(pitches: List<Float>) {
+        val t = System.currentTimeMillis() - gameStart
+        val i = game.indices.firstOrNull { it !in done && game[it].second in pitches && kotlin.math.abs(game[it].first - t) < 350 } ?: return
+        done.add(i); score += if (kotlin.math.abs(game[i].first - t) < 150) 100 else 50
+    }
+    /** حلقه‌ای که روی کلید جمع می‌شود؛ وقتی به مرکز رسید بزنید. */
+    private fun drawGame(c: Canvas) {
+        if (game.isEmpty()) return
+        val t = System.currentTimeMillis() - gameStart
+        game.forEachIndexed { i, (at, p) ->
+            val left = at - t
+            if (i in done || left !in -250L..1500L) return@forEachIndexed
+            val key = keys.firstOrNull { it.pitches.size == 1 && it.pitches[0] == p } ?: return@forEachIndexed
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 4 * d; paint.color = Color.CYAN
+            c.drawCircle(key.r.centerX(), key.r.centerY(), 12 * d + left.coerceAtLeast(0) * 0.04f * d, paint)
+            paint.style = Paint.Style.FILL
+        }
+        val over = t > game.last().first + 1000
+        text(c, (if (over) "پایان! امتیاز: " else "امتیاز: ") + score + " از " + game.size * 100, width / 2f, 24 * d, Color.YELLOW, 18f)
+        if (t > game.last().first + 5000) game = emptyList()
+        postInvalidateOnAnimation()
+    }
+    /** کلیدهای رهاشده و زمان رهاشدن، برای محو شدن نرم */
+    private val released = HashMap<RectF, Long>()
+    /** ۱ = زیر انگشت، بین ۰ و ۱ = در حال برگشت */
+    private fun press(r: RectF): Float {
+        if (touching.values.any { it.r == r }) return 1f
+        val t = released[r] ?: return 0f
+        return (1f - (System.currentTimeMillis() - t) / 260f).coerceIn(0f, 1f)
+    }
+    private fun shade(c: Int, f: Float): Int {
+        fun m(v: Int) = if (f > 0) (v + (255 - v) * f).toInt() else (v * (1 + f)).toInt()
+        return Color.rgb(m(Color.red(c)), m(Color.green(c)), m(Color.blue(c)))
+    }
     /** حالت آموزش: کلید این نت با حلقهٔ سبز روشن می‌شود. */
     var target: Float? = null
         set(value) { field = value; invalidate() }
@@ -39,8 +86,14 @@ class InstrumentView(
 
     private fun box(c: Canvas, r: RectF, color: Int, radius: Float = 6 * d) {
         paint.style = Paint.Style.FILL; paint.color = color
+        paint.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(shade(color, 0.22f), color, shade(color, -0.28f)), null, Shader.TileMode.CLAMP)
         c.drawRoundRect(r, radius, radius, paint)
+        paint.shader = null
     }
+    private fun blend(a: Int, b: Int, t: Float) = Color.rgb(
+        (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+        (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
+        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
     private fun text(c: Canvas, s: String, x: Float, y: Float, color: Int, size: Float = 11f) {
         paint.color = color; paint.textSize = size * d
         c.drawText(s, x, y, paint)
@@ -67,6 +120,13 @@ class InstrumentView(
             Inst.NEY, Inst.FLUTE, Inst.CLARINET, Inst.SAX, Inst.TRUMPET -> wind(c, w, h)
             Inst.DRUMS -> kit(c, w, h)
         }
+        val isKeys = inst() in listOf(Inst.PIANO, Inst.ELECTRIC, Inst.ORGAN, Inst.SYNTH, Inst.ACCORDION)
+        if (!isKeys) keys.forEach { pressEffect(c, it.r) }
+        val now = System.currentTimeMillis()
+        released.values.removeAll { now - it > 260 }
+        if (released.isNotEmpty()) postInvalidateOnAnimation()
+        if (touching.isNotEmpty()) postInvalidateDelayed(32) // لرزش سیم
+        drawGame(c)
         target?.let { p ->
             keys.firstOrNull { it.pitches.size == 1 && it.pitches[0] == p }?.let { k ->
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 5 * d; paint.color = Color.GREEN
@@ -76,30 +136,60 @@ class InstrumentView(
         }
     }
 
+    /** سیم می‌لرزد، پد و سوراخ ساز موج می‌زند. */
+    private fun pressEffect(c: Canvas, r: RectF) {
+        val a = press(r)
+        if (a == 0f) return
+        val round = minOf(r.width(), r.height()) / 2
+        paint.style = Paint.Style.FILL; paint.color = Color.argb((110 * a).toInt(), 255, 210, 90)
+        c.drawRoundRect(r, round, round, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 3 * d; paint.color = Color.argb((230 * a).toInt(), 255, 245, 200)
+        val vertical = inst().let { it == Inst.GUITAR || it == Inst.BASS || it == Inst.BANJO || it == Inst.TAR ||
+            it == Inst.SETAR || it == Inst.OUD || it == Inst.VIOLIN || it == Inst.KAMANCHEH || it == Inst.CELLO }
+        val zither = inst() == Inst.SANTUR || inst() == Inst.QANUN || inst() == Inst.HARP
+        if (vertical || zither) {
+            val phase = (System.currentTimeMillis() % 1000) / 18.0
+            val path = Path()
+            for (i in 0..24) {
+                val t = i / 24f
+                val wave = (kotlin.math.sin(phase + t * 18) * kotlin.math.sin(t * Math.PI) * 5 * d * a).toFloat()
+                val x = if (vertical) r.centerX() + wave else r.left + r.width() * t
+                val y = if (vertical) r.top + r.height() * t else r.centerY() + wave
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            c.drawPath(path, paint)
+        } else c.drawCircle(r.centerX(), r.centerY(), round * (1.15f - 0.4f * a), paint)
+        paint.style = Paint.Style.FILL
+    }
+
     /** دو ردیف کلاویه؛ در دستگاه‌های ربع‌پرده، کلیدهای سبز «کرن» هم دارد. */
     private fun keyboard(c: Canvas, w: Float, h: Float) {
         box(c, RectF(0f, 0f, w, h), if (inst() == Inst.ORGAN) Color.rgb(90, 40, 20) else Color.rgb(25, 25, 28), 0f)
-        val kw = w / 8; val rh = h / 2
-        val whites = listOf(0, 2, 4, 5, 7, 9, 11, 12)
+        val n = whiteCount; val kw = w / n; val rh = h / 2
+        val degrees = listOf(0, 2, 4, 5, 7, 9, 11)
+        fun white(i: Int) = degrees[(i + scroll).mod(7)] + 12 * Math.floorDiv(i + scroll, 7)
         for (row in 0..1) {
             val low = base() + if (row == 0) 12 else 0
             val top = row * rh + 10 * d; val bottom = (row + 1) * rh - 4 * d
             fun key(r: RectF, p: Float, color: Int, fg: Int) {
-                box(c, r, color)
+                val a = press(r)
+                val down = RectF(r.left + a * d, r.top + a * 6 * d, r.right - a * d, r.bottom + a * 2 * d)
+                if (a < 1f) box(c, RectF(r.left, r.top + 4 * d, r.right, r.bottom + 3 * d), Color.argb(255, 8, 8, 10))
+                box(c, down, if (a == 0f) color else blend(color, Color.rgb(255, 176, 40), a * 0.7f))
                 keys.add(Key(r, listOf(p)))
                 text(c, name(p), r.centerX(), r.bottom - 8 * d, fg, 10f)
                 if (quarterMode() && inScale(p)) { paint.color = Color.rgb(230, 120, 0); c.drawCircle(r.centerX(), r.bottom - 28 * d, 4 * d, paint) }
             }
-            whites.forEachIndexed { i, s -> key(RectF(i * kw + 1, top, (i + 1) * kw - 1, bottom), low + s, Color.WHITE, Color.BLACK) }
-            for ((i, s) in listOf(0 to 1, 1 to 3, 3 to 6, 4 to 8, 5 to 10)) {
-                val x = (i + 1) * kw
-                key(RectF(x - kw * 0.3f, top, x + kw * 0.3f, top + (bottom - top) * 0.58f), low + s, Color.BLACK, Color.WHITE)
+            for (k in 0 until n) key(RectF(k * kw + 1, top, (k + 1) * kw - 1, bottom), low + white(k), Color.WHITE, Color.BLACK)
+            for (k in 0 until n - 1) if (white(k + 1) - white(k) == 2) {
+                val x = (k + 1) * kw
+                key(RectF(x - kw * 0.3f, top, x + kw * 0.3f, top + (bottom - top) * 0.58f), low + white(k) + 1, Color.BLACK, Color.WHITE)
             }
-            if (quarterMode()) for (i in 0..6) {
-                val p = low + whites[i] + 0.5f
-                val q = if (inScale(p)) p else low + whites[i + 1] - 0.5f
+            if (quarterMode()) for (k in 0 until n - 1) {
+                val p = low + white(k) + 0.5f
+                val q = if (inScale(p)) p else low + white(k + 1) - 0.5f
                 if (inScale(q)) {
-                    val x = (i + 1) * kw
+                    val x = (k + 1) * kw
                     key(RectF(x - kw * 0.32f, top + (bottom - top) * 0.6f, x + kw * 0.32f, top + (bottom - top) * 0.78f), q, Color.rgb(20, 130, 90), Color.WHITE)
                 }
             }
@@ -205,9 +295,16 @@ class InstrumentView(
         pad(65, "دف دُم", 0.64f, 0.89f, 0.11f, wood); pad(66, "دف زنگ", 0.87f, 0.83f, 0.11f, wood)
     }
 
-    fun releaseAll() { handler.removeCallbacksAndMessages(null); repeats.clear(); touching.clear() }
+    /** هنگام پخش، کلید نتی که نواخته می‌شود لحظه‌ای فرو می‌رود. */
+    fun flash(pitch: Float) {
+        val key = keys.firstOrNull { it.pitches.size == 1 && it.pitches[0] == pitch } ?: return
+        released[key.r] = System.currentTimeMillis() + 150
+        invalidate()
+    }
 
-    private fun lift(id: Int) { touching.remove(id); repeats.remove(id)?.let { handler.removeCallbacks(it) } }
+    fun releaseAll() { handler.removeCallbacksAndMessages(null); repeats.clear(); touching.clear(); released.clear(); invalidate() }
+
+    private fun lift(id: Int) { touching.remove(id)?.let { released[it.r] = System.currentTimeMillis(); invalidate() }; repeats.remove(id)?.let { handler.removeCallbacks(it) } }
 
     private fun touch(id: Int, x: Float, y: Float) {
         val key = keys.lastOrNull { it.r.contains(x, y) }
@@ -217,10 +314,15 @@ class InstrumentView(
         if (key == null) return
         touching[id] = key
         val who = inst()
-        play(who, key.pitches)
+        // هرچه پایین‌تر روی کلید بزنید، محکم‌تر
+        val vel = 0.55f + 0.45f * ((y - key.r.top) / key.r.height()).coerceIn(0f, 1f)
+        performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        invalidate()
+        judge(key.pitches)
+        play(who, key.pitches, vel)
         if (riz) {
             val repeat = object : Runnable {
-                override fun run() { play(who, key.pitches); handler.postDelayed(this, 85) }
+                override fun run() { play(who, key.pitches, vel); handler.postDelayed(this, 85) }
             }
             repeats[id] = repeat
             handler.postDelayed(repeat, 85)

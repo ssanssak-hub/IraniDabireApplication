@@ -123,7 +123,7 @@ object Samples {
     fun get(id: String, wait: Boolean, load: () -> ShortArray): ShortArray? {
         cache[id]?.let { return it }
         if (wait) return load().also { cache[id] = it }
-        if (queued.add(id)) worker.execute { try { cache[id] = load() } catch (_: Exception) {} finally { queued.remove(id) } }
+        if (queued.add(id)) worker.execute { try { cache[id] = load() } catch (_: Throwable) {} finally { queued.remove(id) } }
         return null
     }
 
@@ -147,7 +147,7 @@ class SfzBank(private val file: File) {
             current = HashMap()
         }
         val defines = HashMap<String, String>()
-        fun expand(source: File, depth: Int): String = source.readLines().joinToString(" ") { raw ->
+        fun expand(source: File, depth: Int): String = source.also { require(it.length() < 4_000_000) { "sfz too big" } }.readLines().filter { it.isNotBlank() }.joinToString(" ") { raw ->
             var line = raw.substringBefore("//").trim()
             val define = Regex("#define\\s+(\\$\\w+)\\s+(\\S+)").find(line)
             if (define != null) { defines[define.groupValues[1]] = define.groupValues[2]; "" }
@@ -169,10 +169,12 @@ class SfzBank(private val file: File) {
         require(zones.isNotEmpty()) { "empty sfz" }
     }
 
+    private val noteName = Regex("([a-gA-G])([#b]?)(-?\\d)")
+
     private fun key(s: String?): Int? {
         if (s == null) return null
         s.toIntOrNull()?.let { return it }
-        val m = Regex("([a-gA-G])([#b]?)(-?\\d)").matchEntire(s) ?: return null
+        val m = noteName.matchEntire(s) ?: return null
         val (n, a, o) = m.destructured
         val base = intArrayOf(9, 11, 0, 2, 4, 5, 7)[n.lowercase()[0] - 'a']
         return (o.toInt() + 1) * 12 + base + if (a == "#") 1 else if (a == "b") -1 else 0

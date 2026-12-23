@@ -17,6 +17,7 @@ import java.io.File
 
 /** «ساخت آهنگ و نما با ابزارها» */
 class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
+    private companion object { var crashWatched = false }
     private val DEFAULT_FONT = "https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/" +
         "97049183643d5fc5a9322a69c5b09efb667c6c3a/GeneralUser-GS.sf2"
     private val engine = ComposerEngine()
@@ -26,6 +27,8 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
     private var backing: MediaPlayer? = null
     private var backingFile: File? = null
     private lateinit var pad: InstrumentView
+    private var chords = false
+    private lateinit var lights: LightShowView
     private var instrumentSpinner: Spinner? = null
     private lateinit var tempoBar: SeekBar
     private lateinit var toolsScroll: ScrollView
@@ -105,8 +108,12 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
         loadTempo()
         loadMixer()
         button(row(), "📁 پروژه‌ها") { showProjects() }
-        pad = InstrumentView(this, { inst }, { scales[scale].second }, { octave }) { i, p ->
-            p.forEach { engine.hit(i, it) }
+        pad = InstrumentView(this, { inst }, { scales[scale].second }, { octave }) { i, p, v ->
+            // آکورد تک‌انگشتی: سوم و پنجم از روی گام
+            val notes = if (chords && p.size == 1 && i != Inst.DRUMS)
+                listOf(p[0], p[0] + if (((p[0] - 56).toInt() * 2).mod(24) in scales[scale].second) 4 else 3, p[0] + 7) else p
+            lastPitch = p[0]
+            notes.forEach { engine.hit(i, it, v) }
             if (pad.target != null && pad.target in p) nextLesson()
         }
         val pro = row()
@@ -158,7 +165,8 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
         spinner(arrange, listOf("۴ ضرب", "۳ ضرب", "۲ ضرب", "۶ ضرب")) { engine.beatsPerBar = listOf(4, 3, 2, 6)[it] }
         button(arrange, "دوبرابر کردن") { engine.duplicate() }
         button(arrange, "طبیعی‌سازی") { engine.humanize() }
-        for (i in Inst.values()) loadSfz(i, fontPrefs().getString("sfz_${i.name}", null))
+        val saved = Inst.values().map { it to fontPrefs().getString("sfz_${it.name}", null) }
+        Thread { saved.forEach { (i, path) -> if (path != null) loadSfz(i, path) } }.start()
         button(row(), "🎹 صدای واقعی سازها (SoundFont)") { showFonts() }
         selectFont(fontPrefs().getString("file", null))
         val tech = row()
@@ -171,9 +179,346 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
         toolsScroll = ScrollView(this).apply { addView(tools); visibility = View.GONE }
         val bar = row().apply { tag = "voice_mic_row" }   // دکمهٔ دستیار اینجا می‌نشیند، نه روی ساز
         button(bar, "⚙ ابزارها (نمایش / پنهان)") { toggleTools() }
+        button(bar, "💡 نور") { lights.showSettings() }
+        button(bar, "✨ امکانات") { showExtras() }
+        button(bar, "🌟 بیشتر") { showMore() }
         root.addView(toolsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(pad, LinearLayout.LayoutParams(-1, 0, 1f))
+        addSizedPad(root)
         setContentView(root)
+        watchCrashes()
+        lights = LightShowView(this, { projectName() }, { engine.playFrame() }, { engine.bpm }, { engine.notes().maxOfOrNull { it.frame } ?: 0L })
+        addContentView(lights, android.view.ViewGroup.LayoutParams(-1, -1))
+    }
+
+    /** اندازهٔ ساز (درصد عرض و ارتفاع) و قفل آن؛ ذخیره می‌شود. */
+    private fun addSizedPad(root: LinearLayout) {
+        val prefs = getSharedPreferences("composer_ui", Context.MODE_PRIVATE)
+        var wide = prefs.getInt("w", 100); var high = prefs.getInt("h", 100); var locked = prefs.getBoolean("lock", false)
+        val bar = LinearLayout(this); root.addView(bar)
+        val box = android.widget.FrameLayout(this)
+        fun apply() {
+            if (box.width == 0 || box.height == 0) return
+            wide = prefs.getInt("w", 100); high = prefs.getInt("h", 100)
+            val players = if (second == null) 1 else 2
+            fun params(side: Int) = android.widget.FrameLayout.LayoutParams(box.width * wide / 100, box.height * high / 100 / players,
+                side or android.view.Gravity.CENTER_HORIZONTAL)
+            pad.layoutParams = params(android.view.Gravity.BOTTOM)
+            second?.layoutParams = params(android.view.Gravity.TOP)
+        }
+        padBox = box; relayout = { apply() }
+        val sizing = ArrayList<Button>()
+        fun add(label: String, onClick: (Button) -> Unit) = Button(this).also { b ->
+            b.text = label; b.minWidth = 0; b.minimumWidth = 0
+            b.setOnClickListener { onClick(b) }
+            bar.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        fun resize(dw: Int, dh: Int) {
+            wide = (wide + dw).coerceIn(50, 100); high = (high + dh).coerceIn(40, 100)
+            prefs.edit().putInt("w", wide).putInt("h", high).apply(); apply()
+        }
+        sizing += add("↔ −") { resize(-10, 0) }
+        sizing += add("↔ +") { resize(10, 0) }
+        sizing += add("↕ −") { resize(0, -10) }
+        sizing += add("↕ +") { resize(0, 10) }
+        fun showLock(b: Button) { b.text = if (locked) "🔒 قفل" else "🔓 آزاد"; sizing.forEach { it.isEnabled = !locked } }
+        showLock(add("") { locked = !locked; prefs.edit().putBoolean("lock", locked).apply(); showLock(it) })
+        // پدال ساستین؛ قفل ابعاد روی آن اثری ندارد
+        add("🦶 پدال") { b ->
+            engine.sustain = !engine.sustain
+            b.text = if (engine.sustain) "🦶 پدال ✓" else "🦶 پدال"
+        }
+        box.addView(pad)
+        root.addView(SeekBar(this).apply { // نوار جابه‌جایی کلاویه
+            max = 14; progress = 7
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
+                    if (u && !prefs.getBoolean("lock", false)) pad.scroll = p - 7
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        })
+        box.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) box.post { apply() }
+        }
+        root.addView(box, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun showExtras() {
+        val items = arrayOf("🎹 آکورد تک‌انگشتی: " + if (chords) "روشن" else "خاموش", "🎮 بازی ریتم با آهنگ همین پروژه",
+            "🔁 لوپ زنده (بزن / لایه بعد)", "⏹ پایان لوپ", "🎬 ساخت ویدیوی نما", "🔍 تعداد کلیدهای پیانو")
+        android.app.AlertDialog.Builder(this).setItems(items) { _, i ->
+            when (i) {
+                0 -> chords = !chords
+                1 -> {
+                    val mine = engine.notes().filter { it.inst == inst }
+                    if (mine.isEmpty()) toast("اول با همین ساز چیزی ضبط کنید")
+                    else { halt(); pad.startGame(mine.map { it.frame * 1000 / 44100 to it.pitch }) }
+                }
+                2 -> {
+                    // بار اول ضبط پایه؛ بار دوم همان تکرار می‌شود و روی آن لایه می‌گذارید
+                    if (engine.recording && !engine.loop) {
+                        engine.stop(); engine.loop = true
+                        val count = engine.countIn; engine.countIn = false; engine.record(); engine.countIn = count
+                        toast("لوپ شد؛ ساز را عوض کنید و لایه اضافه کنید")
+                    } else if (!engine.recording) { engine.loop = false; engine.record(); toast("پایه را بزنید و دوباره «لوپ زنده» را انتخاب کنید") }
+                }
+                3 -> { engine.stop(); engine.loop = false }
+                4 -> makeVideo()
+                else -> {
+                    val counts = arrayOf("5", "8", "11", "14")
+                    if (getSharedPreferences("composer_ui", Context.MODE_PRIVATE).getBoolean("lock", false)) { toast("اول قفل ابعاد را باز کنید"); return@setItems }
+                    android.app.AlertDialog.Builder(this).setItems(counts) { _, c -> pad.whiteCount = counts[c].toInt() }.show()
+                }
+            }
+        }.show()
+    }
+
+    /** آهنگ پخش می‌شود، از ساز و نور عکس گرفته می‌شود و با صدا ویدیو می‌شود. */
+    private fun makeVideo() {
+        if (filming) return
+        val notes = engine.notes()
+        if (notes.isEmpty()) { toast("اول چیزی ضبط کنید"); return }
+        halt()
+        filming = true; window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val dir = File(cacheDir, "nama").apply { deleteRecursively(); mkdirs() }
+        val length = notes.maxOf { it.frame } * 1000 / 44100 + 2000
+        val w = pad.width / 2 * 2; val h = pad.height / 2 * 2
+        val stage = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(stage)
+        val bitmap = android.graphics.Bitmap.createBitmap(720, if (story) 1280 else 720, android.graphics.Bitmap.Config.ARGB_8888)
+        val out = android.graphics.Canvas(bitmap)
+        val art = backdrop?.let { name -> assets.open("export_bg/$name").use { android.graphics.BitmapFactory.decodeStream(it) } }
+        val lines = poem.lines().filter { it.isNotBlank() }
+        val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER; color = android.graphics.Color.WHITE
+            setShadowLayer(6f, 0f, 2f, android.graphics.Color.BLACK)
+            if (nastaliq) typeface = android.graphics.Typeface.createFromAsset(assets, "fonts/irani_dAbirI.ttf")
+        }
+        fun write(text: String, y: Float, size: Float) {
+            pen.textSize = size
+            pen.textSize = size * minOf(1f, 660f / pen.measureText(text))
+            out.drawText(text, 360f, y, pen)
+        }
+        fun compose(t: Long) {
+            val tall = bitmap.height.toFloat()
+            out.drawColor(android.graphics.Color.rgb(20, 16, 32))
+            art?.let { out.drawBitmap(it, null, android.graphics.RectF(0f, 0f, 720f, 720f * it.height / it.width), null) }
+            val scaleBy = minOf(720f / w, tall * 0.62f / h)
+            val top = (tall - h * scaleBy) / 2
+            out.drawBitmap(stage, null, android.graphics.RectF(360 - w * scaleBy / 2, top, 360 + w * scaleBy / 2, top + h * scaleBy), null)
+            if (videoTitle.isNotBlank()) write(videoTitle, tall * 0.11f, 52f)
+            if (lines.isNotEmpty()) write(lines[(t * lines.size / length).toInt().coerceAtMost(lines.lastIndex)], tall * 0.91f, 46f)
+        }
+        toast("در حال ضبط نما؛ صفحه را باز نگه دارید")
+        val oldLoop = engine.loop; engine.loop = false
+        engine.play()
+        val start = System.currentTimeMillis()
+        var count = 0
+        fun finish() {
+            engine.stop(); engine.loop = oldLoop
+            filming = false; window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            Thread {
+                val ok = try {
+                    val wav = File(dir, "a.wav"); engine.exportWav(wav)
+                    val out = File(getExternalFilesDir(null) ?: filesDir, "nama_${System.currentTimeMillis()}.mp4")
+                    com.arthenica.ffmpegkit.FFmpegKit.execute("-y -framerate 10 -i \"${dir.path}/%05d.jpg\" -i \"${wav.path}\" -c:v mpeg4 -q:v 4 -pix_fmt yuv420p -c:a aac -shortest \"${out.path}\"")
+                    if (out.length() > 0 && android.os.Build.VERSION.SDK_INT >= 29) {
+                        val values = android.content.ContentValues().apply {
+                            put("_display_name", out.name); put("mime_type", "video/mp4"); put("relative_path", "Movies/Nama")
+                        }
+                        val uri = contentResolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
+                        contentResolver.openOutputStream(uri)!!.use { o -> out.inputStream().use { it.copyTo(o) } }
+                        "ویدیو در گالری (Movies/Nama) ذخیره شد"
+                    } else if (out.length() > 0) "ذخیره شد: ${out.path}" else "ساخت ویدیو ممکن نشد"
+                } catch (_: Throwable) { "ساخت ویدیو ممکن نشد" }
+                dir.deleteRecursively()
+                runOnUiThread { toast(ok) }
+            }.start()
+        }
+        fun frame() {
+            if (isDestroyed) return
+            val t = System.currentTimeMillis() - start
+            stage.eraseColor(0); pad.draw(canvas)
+            val at = IntArray(2); val from = IntArray(2); pad.getLocationInWindow(at); lights.getLocationInWindow(from)
+            canvas.save(); canvas.translate((from[0] - at[0]).toFloat(), (from[1] - at[1]).toFloat()); lights.draw(canvas); canvas.restore()
+            compose(t)
+            // اگر گوشی عقب بماند، همان تصویر تکرار می‌شود تا با صدا هم‌زمان بماند
+            while (count <= t / 100) File(dir, "%05d.jpg".format(java.util.Locale.US, count++)).outputStream()
+                .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+            if (t < length && hasWindowFocus()) pad.postDelayed({ frame() }, 100) else finish()
+        }
+        frame()
+    }
+
+    private var second: InstrumentView? = null
+    private var padBox: android.widget.FrameLayout? = null
+    private var relayout: () -> Unit = {}
+    private var lessonDone: (() -> Unit)? = null
+    private var lastPitch = 60f
+    private val band = android.os.Handler(android.os.Looper.getMainLooper())
+    private var bandOn = false
+    private var poem = ""
+    private var videoTitle = ""
+    private var story = true
+    private var nastaliq = true
+    private var backdrop: String? = "faravahar_top.webp"
+
+    private fun dialog(title: String, items: List<String>, pick: (Int) -> Unit) {
+        android.app.AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> pick(i) }.show()
+    }
+    private fun ask(title: String, old: String, done: (String) -> Unit) {
+        val input = EditText(this).apply { setText(old) }
+        android.app.AlertDialog.Builder(this).setTitle(title).setView(input)
+            .setPositiveButton("ثبت") { _, _ -> done(input.text.toString()) }.show()
+    }
+
+    private fun showMore() = dialog("بیشتر", listOf("📚 درس قدم‌به‌قدم دستگاه", "🥁 همراه‌نواز: " + if (bandOn) "خاموش کن" else "روشن کن",
+        "📝 شعر و عنوان ویدیو", "🖼 قالب ویدیو", "🔔 ساخت زنگ گوشی", "👥 دو نفره", "💾 چیدمان‌ها", "❓ راهنما")) { i ->
+        when (i) {
+            0 -> showLessons()
+            1 -> toggleBand()
+            2 -> ask("عنوان آهنگ", videoTitle) { videoTitle = it; ask("شعر (هر مصرع در یک خط)", poem) { p -> poem = p } }
+            3 -> dialog("قالب", listOf("استوری", "مربع", "پس‌زمینه: فروهر بالا", "پس‌زمینه: فروهر پایین", "پس‌زمینه ساده", "خط ایرانی / خط معمولی")) { c ->
+                when (c) {
+                    0 -> story = true; 1 -> story = false
+                    2 -> backdrop = "faravahar_top.webp"; 3 -> backdrop = "faravahar_bottom.webp"
+                    4 -> backdrop = null; else -> nastaliq = !nastaliq
+                }
+                toast("برای ساخت: ✨ امکانات ← ویدیوی نما")
+            }
+            4 -> ask("زنگ از ثانیهٔ چندم شروع شود؟ (طول ۳۰ ثانیه)", "0") { makeRingtone(it.toIntOrNull() ?: 0) }
+            5 -> if (second != null) { second?.releaseAll(); padBox?.removeView(second); second = null; relayout() }
+                else dialog("ساز نفر دوم", Inst.values().map { it.fa }) { n ->
+                    val other = Inst.values()[n]
+                    second = InstrumentView(this, { other }, { scales[scale].second }, { octave }) { ins, p, v -> p.forEach { engine.hit(ins, it, v) } }
+                        .apply { rotation = 180f }
+                    padBox?.addView(second); relayout()
+                }
+            6 -> showPresets()
+            else -> showHelp()
+        }
+    }
+
+    private fun showLessons() {
+        val prefs = getSharedPreferences("composer_lessons", Context.MODE_PRIVATE)
+        dialog("دستگاه", scales.indices.map { scales[it].first + "  " + "★".repeat(prefs.getInt("s$it", 0)) }) { n ->
+            scale = n; pad.invalidate() // گام همین درس
+            val up = scales[n].second.map { lessonBase() + it / 2f }
+            dialog("مرحله", listOf("۱) بالا رفتن در گام", "۲) بالا و پایین", "۳) ملودی")) { level ->
+                startLesson(when (level) { 0 -> up; 1 -> up + up.reversed(); else -> Practice.melody(scales[n].second, lessonBase()) })
+                lessonDone = { prefs.edit().putInt("s$n", maxOf(prefs.getInt("s$n", 0), level + 1)).apply() }
+            }
+        }
+    }
+
+    /** تنبک و دف با سرعت پروژه؛ بیس دنبال آخرین نتی که زده‌اید می‌رود. */
+    private fun toggleBand() {
+        bandOn = !bandOn
+        band.removeCallbacksAndMessages(null)
+        if (!bandOn) return
+        var step = 0
+        var next = android.os.SystemClock.uptimeMillis()
+        fun tick() {
+            val s = step++ % 8
+            if (s % 2 == 0) engine.hit(Inst.DRUMS, if (s % 4 == 0) 63f else 64f, 0.8f)
+            if (s == 4) engine.hit(Inst.DRUMS, 65f, 0.7f)
+            if (s == 3 || s == 7) engine.hit(Inst.DRUMS, 66f, 0.5f)
+            if (s % 4 == 0) engine.hit(Inst.BASS, 36f + lastPitch.toInt().mod(12), 0.7f)
+            next += 30_000L / engine.bpm
+            band.postAtTime({ tick() }, next)
+        }
+        tick()
+    }
+
+    private fun stopBand() { bandOn = false; band.removeCallbacksAndMessages(null) }
+
+    private var filming = false
+    /** خطایی که برنامه را می‌بندد ذخیره می‌شود و دفعهٔ بعد برای کپی نشان داده می‌شود. */
+    private fun watchCrashes() {
+        val file = File(filesDir, "composer_crash.txt")
+        if (file.exists()) {
+            val report = file.readText().take(4000)
+            file.delete()
+            android.app.AlertDialog.Builder(this).setTitle("برنامه دفعهٔ قبل با خطا بسته شد").setMessage(report)
+                .setPositiveButton("کپی متن خطا") { _, _ ->
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("crash", report))
+                }
+                .setNegativeButton("بستن", null).show()
+        }
+        if (crashWatched) return
+        crashWatched = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                file.writeText("Android ${android.os.Build.VERSION.SDK_INT}, ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(error))
+            } catch (_: Throwable) {}
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    private fun showHelp() {
+        android.app.AlertDialog.Builder(this).setTitle("راهنمای ساز").setMessage(
+            "• ↔ ↕ اندازهٔ ساز، 🔒 قفل، 🦶 پدال\n" +
+            "• نوار بالای ساز: جابه‌جایی کلاویه\n" +
+            "• 💡 نور: برای هر پروژه جدا\n" +
+            "• ✨ امکانات: آکورد، بازی ریتم، لوپ، ویدیو، تعداد کلید\n" +
+            "• 🌟 بیشتر: درس، همراه‌نواز، شعر، قالب، زنگ، دو نفره، چیدمان\n" +
+            "• دکمهٔ توقف، همراه‌نواز را هم متوقف می‌کند")
+            .setPositiveButton("باشه", null).show()
+    }
+
+    private fun makeRingtone(from: Int) {
+        if (engine.notes().isEmpty()) { toast("اول چیزی ضبط کنید"); return }
+        halt()
+        Thread {
+            val msg = try {
+                val wav = File(cacheDir, "ring.wav"); engine.exportWav(wav)
+                val file = File(getExternalFilesDir(null) ?: filesDir, "ring_${System.currentTimeMillis()}.m4a")
+                com.arthenica.ffmpegkit.FFmpegKit.execute("-y -ss ${from.coerceAtLeast(0)} -i \"${wav.path}\" -t 30 -c:a aac \"${file.path}\"")
+                wav.delete()
+                check(file.length() > 1000)
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val values = android.content.ContentValues().apply {
+                        put("_display_name", file.name); put("mime_type", "audio/mp4"); put("relative_path", "Ringtones"); put("is_ringtone", true)
+                    }
+                    val uri = contentResolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)!!
+                    contentResolver.openOutputStream(uri)!!.use { o -> file.inputStream().use { it.copyTo(o) } }
+                    "ذخیره شد؛ در تنظیمات صدای گوشی انتخابش کنید"
+                } else "ذخیره شد: ${file.path}"
+            } catch (_: Throwable) { "ساخت زنگ ممکن نشد (ثانیهٔ شروع را بررسی کنید)" }
+            runOnUiThread { toast(msg) }
+        }.start()
+    }
+
+    private fun showPresets() {
+        val store = getSharedPreferences("composer_presets", Context.MODE_PRIVATE)
+        val names = store.all.keys.sorted()
+        dialog("چیدمان‌ها", listOf("➕ ذخیرهٔ وضعیت فعلی") + names) { i ->
+            val ui = getSharedPreferences("composer_ui", Context.MODE_PRIVATE)
+            val light = getSharedPreferences("composer_lights", Context.MODE_PRIVATE)
+            val prefix = projectName() + "|"
+            if (i == 0) ask("نام چیدمان", "چیدمان ${names.size + 1}") { name ->
+                val json = org.json.JSONObject().put("w", ui.getInt("w", 100)).put("h", ui.getInt("h", 100))
+                    .put("keys", pad.whiteCount).put("scroll", pad.scroll).put("inst", inst.ordinal)
+                val l = org.json.JSONObject()
+                light.all.forEach { (k, v) -> if (k.startsWith(prefix)) l.put(k.removePrefix(prefix), v) }
+                store.edit().putString(name, json.put("light", l).toString()).apply()
+            } else {
+                val json = org.json.JSONObject(store.getString(names[i - 1], "{}")!!)
+                selectInstrument(Inst.values()[json.optInt("inst")])
+                if (!ui.getBoolean("lock", false)) {
+                    ui.edit().putInt("w", json.optInt("w", 100)).putInt("h", json.optInt("h", 100)).apply()
+                    pad.whiteCount = json.optInt("keys", 8); pad.scroll = json.optInt("scroll"); relayout()
+                }
+                json.optJSONObject("light")?.let { l ->
+                    val edit = light.edit()
+                    l.keys().forEach { edit.putInt(prefix + it, l.getInt(it)) }
+                    edit.apply()
+                }
+            }
+        }
     }
 
     private fun startRecord() {
@@ -182,7 +527,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
         pad.postDelayed({ if (engine.recording) startBacking() }, wait)
     }
     private fun playAll() { engine.play(); startBacking() }
-    private fun halt() { finishVocal(); engine.stop(); stopBacking() }
+    private fun halt() { stopBand(); finishVocal(); engine.stop(); stopBacking() }
     private fun toggleTools() {
         toolsScroll.visibility = if (toolsScroll.visibility == View.GONE) View.VISIBLE else View.GONE
     }
@@ -342,7 +687,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             .show()
     }
 
-    private fun releaseAll() { if (::pad.isInitialized) pad.releaseAll() }
+    private fun releaseAll() { if (::pad.isInitialized) pad.releaseAll(); second?.releaseAll() }
 
     /** چهار میزان از ریتم انتخابی به کار اضافه می‌شود. */
     private fun showPatterns() {
@@ -561,7 +906,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
     }
 
     private fun loadSfz(i: Inst, path: String?) {
-        engine.mixer.sfz[i.ordinal] = try { path?.let { SfzBank(File(it)) } } catch (_: Exception) { null }
+        engine.mixer.sfz[i.ordinal] = try { path?.let { SfzBank(File(it)) } } catch (_: Throwable) { null }
     }
 
     private fun showSfz() {
@@ -616,11 +961,15 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
         if (isFinishing || isDestroyed) return
         android.app.AlertDialog.Builder(this).setTitle("صدای " + who.fa)
             .setItems(files.map { it.nameWithoutExtension }.toTypedArray()) { _, i ->
-                try {
-                    SfzBank(files[i])
-                    fontPrefs().edit().putString("sfz_${who.name}", files[i].path).apply()
-                    loadSfz(who, files[i].path); toast("آماده شد")
-                } catch (_: Exception) { toast("این فایل SFZ پشتیبانی نشد") }
+                toast("در حال خواندن ساز…")
+                Thread {
+                    val bank = try { SfzBank(files[i]) } catch (_: Throwable) { null }
+                    if (bank != null) {
+                        engine.mixer.sfz[who.ordinal] = bank
+                        fontPrefs().edit().putString("sfz_${who.name}", files[i].path).apply()
+                    }
+                    runOnUiThread { toast(if (bank != null) "آماده شد" else "این فایل SFZ پشتیبانی نشد") }
+                }.start()
             }.show()
     }
 
@@ -726,14 +1075,14 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
 
     private fun startLesson(notes: List<Float>) {
         if (inst == Inst.DRUMS) { toast("برای آموزش، یک ساز ملودیک انتخاب کنید"); return }
-        lesson = notes; lessonAt = 0; pad.target = notes.firstOrNull()
+        lessonDone = null; lesson = notes; lessonAt = 0; pad.target = notes.firstOrNull()
         toast("کلید سبز را بزنید")
     }
 
     private fun nextLesson() {
         lessonAt++
         pad.target = lesson.getOrNull(lessonAt)
-        if (pad.target == null) toast("آفرین! تمرین تمام شد")
+        if (pad.target == null) { toast("آفرین! تمرین تمام شد"); lessonDone?.invoke(); lessonDone = null }
     }
 
     private fun showDastgah() {
@@ -873,13 +1222,19 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             .requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         engine.start()
         midi.start()
-        midiOut.start(); engine.onSound = { midiOut.play(it) }
+        midiOut.start(); engine.onSound = { n ->
+            midiOut.play(n)
+            pad.post {
+                if (n.inst == inst) pad.flash(n.pitch)
+                lights.hit(n.pitch)
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
     override fun onPause() {
         lessonHandler.removeCallbacksAndMessages(null); timeline?.pause(); saveTempo()
-        engine.onSound = null; midiOut.stop(); midi.stop(); finishVocal(); releaseAll(); stopBacking(); engine.release()
+        lights.torch(false); band.removeCallbacksAndMessages(null); bandOn = false; engine.onSound = null; midiOut.stop(); midi.stop(); finishVocal(); releaseAll(); stopBacking(); engine.release()
         try { engine.save(projectFile()) } catch (_: Exception) {}
         (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocus(focus)
         super.onPause()
