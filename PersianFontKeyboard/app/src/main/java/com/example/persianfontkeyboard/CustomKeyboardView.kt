@@ -494,7 +494,8 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     /** ردیف‌های میان‌بُر عوض شده‌اند (مثلاً بعد از درج کاراکتر یا ستاره‌دار کردن). */
     fun refreshQuickRows() {
-        requestLayout()
+        // چیدمان دوبارهٔ کل صفحه فقط وقتی لازم است که ارتفاع کیبورد واقعاً عوض شده باشد
+        if (desiredHeight() != measuredHeight) requestLayout()
         layoutKeys()
     }
 
@@ -653,10 +654,12 @@ class CustomKeyboardView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(redrawOnScroll)
         if (motionWanted && motionAnim == null) startMotion()
     }
 
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(redrawOnScroll)
         haltMotion()
         super.onDetachedFromWindow()
     }
@@ -830,6 +833,7 @@ class CustomKeyboardView @JvmOverloads constructor(
     ) {
 
         scripts = newScripts
+        scriptsVersion++
 
         currentScriptIndex =
             preferredScriptName
@@ -906,7 +910,26 @@ class CustomKeyboardView @JvmOverloads constructor(
         return controls.chunked(perRow)
     }
 
+    // ردیف‌های یونیکد (گاهی هزاران کلید) فقط وقتی دبیره یا تعداد ستون عوض شود دوباره ساخته می‌شوند
+    private var scriptsVersion = 0
+    private var rowsCache: List<List<KeyModel>> = emptyList()
+    private var rowsCacheVersion = -1
+    private var rowsCacheIndex = -1
+    private var rowsCacheColumns = -1
+
     private fun unicodeRows(): List<List<KeyModel>> {
+        if (rowsCacheVersion != scriptsVersion || rowsCacheIndex != currentScriptIndex ||
+            rowsCacheColumns != columns
+        ) {
+            rowsCache = buildUnicodeRows()
+            rowsCacheVersion = scriptsVersion
+            rowsCacheIndex = currentScriptIndex
+            rowsCacheColumns = columns
+        }
+        return rowsCache
+    }
+
+    private fun buildUnicodeRows(): List<List<KeyModel>> {
 
         if (scripts.isEmpty()) {
             return emptyList()
@@ -985,16 +1008,13 @@ class CustomKeyboardView @JvmOverloads constructor(
         return rows
     }
 
-    private fun currentRows(): List<List<KeyModel>> {
-
-        /*
-         * اول دکمه‌های پیش‌فرض
-         * بعد Unicodeهای فونت
-         * در آخر کاراکترهای محبوب و اخیر (اگر چیزی در آن‌ها باشد)
-         */
-        return defaultControlRows() +
-                unicodeRows() +
-                quickRows()
+    /** ارتفاع کیبورد بدون ساختن کلیدها (فقط شمارش ردیف‌ها). */
+    private fun desiredHeight(): Int {
+        val chars = scripts.getOrNull(currentScriptIndex)?.codePoints?.size ?: 0
+        val rowCount = defaultControlRows().size +
+            (chars + columns - 1) / columns +
+            quickRows().size
+        return (rowCount.coerceAtLeast(1) * keyHeightPx).toInt()
     }
 
     override fun onMeasure(
@@ -1008,20 +1028,14 @@ class CustomKeyboardView @JvmOverloads constructor(
         // چیدمان خودکار: ستون‌ها و ارتفاع کلید از روی عرض واقعی (پیش از ساخت ردیف‌ها)
         applyAutoFit(width)
 
-        val rowCount =
-            currentRows().size.coerceAtLeast(1)
-
         /*
          * دیگر ارتفاع را به 8 برابر ارتفاع صفحه محدود نمی‌کنیم.
          *
          * ScrollView بیرونی مسئول اسکرول است.
          */
-        val desiredHeight =
-            (rowCount * keyHeightPx).toInt()
-
         setMeasuredDimension(
             width,
-            desiredHeight
+            desiredHeight()
         )
     }
 
@@ -1042,68 +1056,50 @@ class CustomKeyboardView @JvmOverloads constructor(
         layoutKeys()
     }
 
+    // وضعیت آخرین چیدمان؛ تا وقتی عوض نشده کلیدهای اصلی دوباره ساخته نمی‌شوند
+    private var builtVersion = -1
+    private var builtIndex = -1
+    private var builtColumns = -1
+    private var builtWidth = -1
+    private var builtKeyHeight = 0f
+    private var baseKeyCount = 0
+    private var baseRowCount = 0
+    private var builtQuick: List<List<KeyModel>> = emptyList()
+
     private fun layoutKeys() {
 
-        keyRects.clear()
-
-        val rows =
-            currentRows()
-
-        if (width <= 0 || rows.isEmpty()) {
+        if (width <= 0) {
+            keyRects.clear()
+            builtWidth = -1
             invalidate()
             return
         }
 
-        val padding = 4f
+        val quick = quickRows()
 
-        for (
-            rowIndex in rows.indices
-        ) {
+        val sameBase = builtWidth == width && builtKeyHeight == keyHeightPx &&
+            builtColumns == columns && builtIndex == currentScriptIndex &&
+            builtVersion == scriptsVersion
 
-            val row =
-                rows[rowIndex]
-
-            val columnCount =
-                row.size
-
-            val keyWidth =
-                width.toFloat() /
-                        columnCount
-
-            val top =
-                rowIndex *
-                        keyHeightPx +
-                        padding
-
-            val bottom =
-                (rowIndex + 1) *
-                        keyHeightPx -
-                        padding
-
-            for (
-                columnIndex in row.indices
-            ) {
-
-                val left =
-                    columnIndex *
-                            keyWidth +
-                            padding
-
-                val right =
-                    (columnIndex + 1) *
-                            keyWidth -
-                            padding
-
-                keyRects += KeyRect(
-                    rect = RectF(
-                        left,
-                        top,
-                        right,
-                        bottom
-                    ),
-                    model = row[columnIndex]
-                )
+        if (!sameBase || quick != builtQuick) {
+            if (!sameBase) {
+                keyRects.clear()
+                val base = defaultControlRows() + unicodeRows()
+                addKeyRects(base, 0)
+                baseRowCount = base.size
+                baseKeyCount = keyRects.size
+                builtWidth = width
+                builtKeyHeight = keyHeightPx
+                builtColumns = columns
+                builtIndex = currentScriptIndex
+                builtVersion = scriptsVersion
+            } else {
+                // فقط ردیف‌های «محبوب‌ها / اخیر» (انتهای کیبورد) عوض شده‌اند
+                while (keyRects.size > baseKeyCount) keyRects.removeAt(keyRects.lastIndex)
             }
+            addKeyRects(quick, baseRowCount)
+            builtQuick = quick
+            a11y.invalidateRoot()
         }
 
         charPaint.textSize =
@@ -1112,8 +1108,62 @@ class CustomKeyboardView @JvmOverloads constructor(
         controlPaint.textSize =
             keyHeightPx * 0.24f
 
-        a11y.invalidateRoot()
         invalidate()
+    }
+
+    private fun addKeyRects(rows: List<List<KeyModel>>, firstRowIndex: Int) {
+        val padding = 4f
+        for (i in rows.indices) {
+            val row = rows[i]
+            val rowIndex = firstRowIndex + i
+            val keyWidth = width.toFloat() / row.size
+            val top = rowIndex * keyHeightPx + padding
+            val bottom = (rowIndex + 1) * keyHeightPx - padding
+            for (column in row.indices) {
+                keyRects += KeyRect(
+                    rect = RectF(
+                        column * keyWidth + padding,
+                        top,
+                        (column + 1) * keyWidth - padding,
+                        bottom
+                    ),
+                    model = row[column]
+                )
+            }
+        }
+    }
+
+    // ---- رسم فقط بخش دیده‌شده ----
+    // در رسم سخت‌افزاری clipBounds کل View است، پس بدون این کار با هر لمس همهٔ کلیدها دوباره کشیده می‌شدند.
+    private val visibleRect = Rect()
+    private val scrollCheckRect = Rect()
+    private var drawnTop = Int.MIN_VALUE
+    private var drawnBottom = Int.MAX_VALUE
+    private val charMetrics = Paint.FontMetrics()
+    private val controlMetrics = Paint.FontMetrics()
+
+    /** اگر اسکرول به ناحیه‌ای رسید که هنوز کشیده نشده، پیش از همان فریم دوباره رسم می‌شود. */
+    private val redrawOnScroll = android.view.ViewTreeObserver.OnPreDrawListener {
+        if ((drawnTop != Int.MIN_VALUE || drawnBottom != Int.MAX_VALUE) &&
+            getLocalVisibleRect(scrollCheckRect) &&
+            (scrollCheckRect.top < drawnTop || scrollCheckRect.bottom > drawnBottom)
+        ) {
+            drawnTop = Int.MIN_VALUE
+            drawnBottom = Int.MAX_VALUE
+            invalidate()
+        }
+        true
+    }
+
+    /** اندیس نخستین کلیدی که پایینش از [top] رد شده (کلیدها به ترتیب ردیف‌اند). */
+    private fun firstKeyFrom(top: Float): Int {
+        var low = 0
+        var high = keyRects.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (keyRects[mid].rect.bottom < top) low = mid + 1 else high = mid
+        }
+        return low
     }
 
     override fun onDraw(
@@ -1124,72 +1174,74 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         applyLookToPaints()
 
-        val clip = canvas.clipBounds
-
-        for ((index, key) in keyRects.withIndex()) {
-
-            if (key.model is KeyModel.Blank) continue
-
-            // کلیدهایی که بیرون از ناحیهٔ دیده‌شده‌اند کشیده نمی‌شوند (کیبورد دبیره‌ها هزاران کلید دارد)
-            if (key.rect.bottom < clip.top || key.rect.top > clip.bottom) continue
-
-            val bgPaint =
-                if (key === pressedKey) {
-                    keyPressedPaint
-                } else {
-                    keyPaint
-                }
-
-            if (key.model !is KeyModel.Marker) {
-
-                canvas.drawRoundRect(
-                    key.rect,
-                    12f,
-                    12f,
-                    bgPaint
-                )
-
-                canvas.drawRoundRect(
-                    key.rect,
-                    12f,
-                    12f,
-                    keyStrokePaint
-                )
-            }
-
-            val (
-                label,
-                paint
-            ) = labelAndPaintFor(
-                key.model
-            )
-
-            if (label.isNotEmpty()) {
-
-                val fm =
-                    paint.fontMetrics
-
-                val centerX =
-                    key.rect.centerX()
-
-                val centerY =
-                    key.rect.centerY() -
-                            (fm.ascent +
-                                    fm.descent) / 2f
-
-                drawKeyLabel(
-                    canvas,
-                    key,
-                    index,
-                    label,
-                    paint,
-                    centerX,
-                    centerY
-                )
+        val top: Int
+        val bottom: Int
+        if (canvas.isHardwareAccelerated && getLocalVisibleRect(visibleRect)) {
+            // یک صفحهٔ اضافه بالا و پایین، تا هنگام اسکرول کمتر دوباره‌کشی لازم شود
+            val margin = visibleRect.height()
+            top = visibleRect.top - margin
+            bottom = visibleRect.bottom + margin
+            drawnTop = top
+            drawnBottom = bottom
+        } else {
+            // رسم روی Bitmap (مثلاً عکس از صفحه): همهٔ ناحیهٔ خواسته‌شده کشیده می‌شود
+            if (!canvas.getClipBounds(visibleRect)) visibleRect.set(0, 0, width, height)
+            top = visibleRect.top
+            bottom = visibleRect.bottom
+            if (canvas.isHardwareAccelerated) {
+                drawnTop = Int.MIN_VALUE
+                drawnBottom = Int.MAX_VALUE
             }
         }
 
+        charPaint.getFontMetrics(charMetrics)
+        controlPaint.getFontMetrics(controlMetrics)
+
+        var index = firstKeyFrom(top.toFloat())
+        while (index < keyRects.size) {
+            val key = keyRects[index]
+            if (key.rect.top > bottom) break
+            if (key.model !is KeyModel.Blank) drawKey(canvas, key, index)
+            index++
+        }
+
         if (glideActive && glideCount > 1) canvas.drawPath(glidePath, glideTrailPaint)
+    }
+
+    private fun drawKey(canvas: Canvas, key: KeyRect, index: Int) {
+
+        if (key.model !is KeyModel.Marker) {
+
+            canvas.drawRoundRect(
+                key.rect,
+                12f,
+                12f,
+                if (key === pressedKey) keyPressedPaint else keyPaint
+            )
+
+            canvas.drawRoundRect(
+                key.rect,
+                12f,
+                12f,
+                keyStrokePaint
+            )
+        }
+
+        val label = labelFor(key.model)
+        if (label.isEmpty()) return
+
+        val isChar = key.model is KeyModel.Character
+        val fm = if (isChar) charMetrics else controlMetrics
+
+        drawKeyLabel(
+            canvas,
+            key,
+            index,
+            label,
+            if (isChar) charPaint else controlPaint,
+            key.rect.centerX(),
+            key.rect.centerY() - (fm.ascent + fm.descent) / 2f
+        )
     }
 
     private fun displayLabel(
@@ -1211,41 +1263,41 @@ class CustomKeyboardView @JvmOverloads constructor(
         )
     }
 
-    private fun labelAndPaintFor(
+    private fun labelFor(
         model: KeyModel
-    ): Pair<String, Paint> {
+    ): String {
 
         return when (model) {
 
             is KeyModel.Character ->
-                model.displayLabel to charPaint
+                model.displayLabel
 
             is KeyModel.Marker ->
-                model.label to controlPaint
+                model.label
 
             KeyModel.Blank ->
-                "" to controlPaint
+                ""
 
             KeyModel.Space ->
-                AppLang.t("فاصله", "Space") to controlPaint
+                AppLang.t("فاصله", "Space")
 
             KeyModel.Backspace ->
-                "⌫" to controlPaint
+                "⌫"
 
             KeyModel.Enter ->
-                "⏎" to controlPaint
+                "⏎"
 
             KeyModel.SwitchScriptNext ->
-                AppLang.t("خط ▶", "Script ▶") to controlPaint
+                AppLang.t("خط ▶", "Script ▶")
 
             KeyModel.SwitchScriptPrev ->
-                AppLang.t("◀ خط", "◀ Script") to controlPaint
+                AppLang.t("◀ خط", "◀ Script")
 
             KeyModel.Listen ->
-                "🎤" to controlPaint
+                "🎤"
 
             KeyModel.Speak ->
-                "🔊" to controlPaint
+                "🔊"
         }
     }
 
@@ -1298,7 +1350,8 @@ class CustomKeyboardView @JvmOverloads constructor(
                     x < width - 24f * resources.displayMetrics.density
                 ) {
                     glideCandidate = true
-                    SwipeLexicon.ensureLoaded(context)
+                    // فقط بار نخست؛ تازه‌سازی واژه‌ها وقتی انجام می‌شود که کشیدن واقعاً شروع شود
+                    if (!SwipeLexicon.isReady()) SwipeLexicon.ensureLoaded(context)
                     addGlidePoint(x, y)
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
@@ -1325,6 +1378,7 @@ class CustomKeyboardView @JvmOverloads constructor(
                         (Math.abs(x - downX) > touchSlop || Math.abs(y - downY) > touchSlop)
                     ) {
                         glideActive = true
+                        SwipeLexicon.ensureLoaded(context)
                         removeCallbacks(longPressRunnable)
                         pressedKey = null
                     }

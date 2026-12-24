@@ -47,12 +47,15 @@ class StudioApp : Application() {
         ConverterHook.install(this)
         // تور آموزشی اولیه (فایلش همراه برنامه است و بدون دانلود کار می‌کند)
         com.example.persianfontkeyboard.onboarding.OnboardingTour.install(this)
-        // بروزرسانی خودکار فایل تور (فقط اگر کاربر «فقط اطلاع بده» یا «نصب خودکار» را روشن کرده باشد)
-        com.example.persianfontkeyboard.onboarding.OnboardingUpdateScheduler.ensureScheduled(this)
-        // بررسی دوره‌ایِ نسخهٔ جدید فونت‌ها (فقط اگر کاربر اعلان/دانلود خودکار را روشن کرده باشد)
-        FontUpdateScheduler.ensureScheduled(this)
-        // به‌روزرسانی روزانهٔ لینک‌های «تماشای آنلاین شبکه‌های ماهواره‌ای» (فقط اگر کاربر آن بخش را پذیرفته و خاموشش نکرده)
-        SatUpdateScheduler.ensureScheduled(this)
+        // زمان‌بندی کارهای پس‌زمینه (WorkManager) برای نمایش اولین صفحه لازم نیست؛ خارج از نخ اصلی انجام می‌شود
+        Thread({
+            // بروزرسانی خودکار فایل تور (فقط اگر کاربر «فقط اطلاع بده» یا «نصب خودکار» را روشن کرده باشد)
+            com.example.persianfontkeyboard.onboarding.OnboardingUpdateScheduler.ensureScheduled(this)
+            // بررسی دوره‌ایِ نسخهٔ جدید فونت‌ها (فقط اگر کاربر اعلان/دانلود خودکار را روشن کرده باشد)
+            FontUpdateScheduler.ensureScheduled(this)
+            // به‌روزرسانی روزانهٔ لینک‌های «تماشای آنلاین شبکه‌های ماهواره‌ای» (فقط اگر کاربر آن بخش را پذیرفته و خاموشش نکرده)
+            SatUpdateScheduler.ensureScheduled(this)
+        }, "startup-scheduling").start()
         // همگام‌سازی خودکار «پی‌دی‌اف‌های ذخیره‌شده» با «فایل‌های من» (فرهنگ واژگان)
         com.example.persianfontkeyboard.library.sync.PdfSync.start(this)
     }

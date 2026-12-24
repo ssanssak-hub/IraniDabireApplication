@@ -29,6 +29,14 @@ object SwipeLexicon {
         else -> byFirst[first].orEmpty() + quickFirst[first].orEmpty()
     }
 
+    /** مثل [words] ولی بدون ساختن فهرست تازه (دو فهرست به‌ترتیب پیموده می‌شوند). */
+    fun wordLists(first: Int, source: String): List<List<String>> = when (source) {
+        GlideSettings.SRC_DICT -> listOf(byFirst[first].orEmpty())
+        GlideSettings.SRC_QUICK -> listOf(quickFirst[first].orEmpty())
+        GlideSettings.SRC_FREE -> emptyList()
+        else -> listOf(byFirst[first].orEmpty(), quickFirst[first].orEmpty())
+    }
+
     /** واژهٔ سریع تازه را بی‌درنگ به حافظه اضافه می‌کند (بدون بارگذاری دوباره). */
     @Synchronized
     fun addQuick(term: String) {
@@ -137,11 +145,18 @@ object SwipeEngine {
 
         val scored = ArrayList<Pair<Float, String>>()
         var examined = 0
+        // کلیدها بر پایهٔ کدپوینت، تا برای هر حرفِ هر واژه رشتهٔ تازه ساخته نشود
+        val byCodePoint = HashMap<Int, Key>(keys.size * 2)
+        for ((text, key) in keys) {
+            if (text.isNotEmpty() && text.codePointCount(0, text.length) == 1) byCodePoint[text.codePointAt(0)] = key
+        }
         for (first in starts.distinct()) {
-            for (w in SwipeLexicon.words(first, source)) {
-                if (examined++ > 12_000) break
-                val score = scoreWord(w, keys, user, dense, userLen, ex, ey, radius, unit) ?: continue
-                scored.add(score to w)
+            words@ for (list in SwipeLexicon.wordLists(first, source)) {
+                for (w in list) {
+                    if (examined++ > 12_000) break@words
+                    val score = scoreWord(w, byCodePoint, user, dense, userLen, ex, ey, radius, unit) ?: continue
+                    scored.add(score to w)
+                }
             }
         }
         scored.sortBy { it.first }
@@ -194,26 +209,33 @@ object SwipeEngine {
     }
 
     private fun scoreWord(
-        w: String, keys: Map<String, Key>, user: FloatArray, dense: FloatArray,
+        w: String, keys: Map<Int, Key>, user: FloatArray, dense: FloatArray,
         userLen: Float, ex: Float, ey: Float, radius: Float, unit: Float
     ): Float? {
-        val cps = w.codePoints().toArray()
-        val cx = ArrayList<Float>(cps.size)
-        val cy = ArrayList<Float>(cps.size)
-        var prev: String? = null
-        for (cp in cps) {
-            val s = String(Character.toChars(cp))
-            val k = keys[s] ?: return null
-            if (s == prev) continue
-            prev = s
-            cx.add(k.cx)
-            cy.add(k.cy)
-        }
-        if (cx.size < 2) return null
-        if (hypot(cx.last() - ex, cy.last() - ey) > radius) return null
+        if (w.isEmpty()) return null
+        // بیشتر واژه‌ها با همین بررسی سریعِ حرف آخر کنار می‌روند
+        val last = keys[w.codePointBefore(w.length)] ?: return null
+        if (hypot(last.cx - ex, last.cy - ey) > radius) return null
 
-        val px = FloatArray(cx.size) { cx[it] }
-        val py = FloatArray(cy.size) { cy[it] }
+        val cx = FloatArray(w.length)
+        val cy = FloatArray(w.length)
+        var n = 0
+        var prev = -1
+        var i = 0
+        while (i < w.length) {
+            val cp = w.codePointAt(i)
+            i += Character.charCount(cp)
+            val k = keys[cp] ?: return null
+            if (cp == prev) continue
+            prev = cp
+            cx[n] = k.cx
+            cy[n] = k.cy
+            n++
+        }
+        if (n < 2) return null
+
+        val px = cx.copyOf(n)
+        val py = cy.copyOf(n)
         val idealLen = pathLength(px, py, px.size)
         if (idealLen <= 0f) return null
         val ratio = userLen / idealLen

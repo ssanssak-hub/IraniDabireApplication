@@ -310,11 +310,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
         AppLang.beforeAutoRestart = { act -> if (act === this) saveDraftNow() }
         textScrollView = findViewById(R.id.textScrollView)
         textScrollView.viewTreeObserver.addOnScrollChangedListener {
-            if (::lineNumbers.isInitialized) {
-                val settings = TextSettings.load(this)
-                if (settings.lineNumbering || settings.lineLettering) {
-                    lineNumbers.translationY = -textScrollView.scrollY.toFloat()
-                }
+            if (::lineNumbers.isInitialized && TextSettings.hasLineLabels(this)) {
+                lineNumbers.translationY = -textScrollView.scrollY.toFloat()
             }
         }
         customKeyboard = findViewById(R.id.customKeyboard)
@@ -1181,11 +1178,12 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
      */
     private fun updateLineNumbers() {
         if (!::lineNumbers.isInitialized) return
-        val settings = TextSettings.load(this)
-        if (!settings.lineNumbering && !settings.lineLettering) {
+        // حالت پیش‌فرض (بدون شماره): بدون خواندن همهٔ تنظیمات متن
+        if (!TextSettings.hasLineLabels(this)) {
             lineNumbers.visibility = View.GONE
             return
         }
+        val settings = TextSettings.load(this)
         lineNumbers.visibility = View.VISIBLE
         lineNumbers.translationY = -textScrollView.scrollY.toFloat()
         lineNumbers.typeface = editText.typeface

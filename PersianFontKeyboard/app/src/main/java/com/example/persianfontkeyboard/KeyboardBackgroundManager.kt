@@ -362,16 +362,30 @@ object KeyboardBackgroundManager {
             .show()
     }
 
+    // آخرین عکس پردازش‌شده؛ تا هر بار باز شدن صفحه دوباره از فایل خوانده و محو/رنگی نشود
+    private var cachedImageKey: String? = null
+    private var cachedImage: Bitmap? = null
+
     private fun createDrawable(context: Context): Drawable? {
-        val bitmap = loadBackgroundBitmap(context) ?: return null
-        val transformed = when (mode(context)) {
-            Mode.ORIGINAL -> bitmap
-            Mode.BLURRED -> boxBlur(bitmap, 6)
-            Mode.FADED -> fade(bitmap, 0.48f)
-            Mode.DARK -> tint(bitmap, 0x66000000)
-            Mode.LIGHT -> tint(bitmap, 0x66FFFFFF)
-            Mode.GRAYSCALE -> grayscale(bitmap)
+        val mode = mode(context)
+        // فقط عکس کاربر کش می‌شود (طرح‌های آماده به تنظیمات دیگری هم وابسته‌اند)
+        val key = ThemeManager.backgroundPath(context)?.let { File(it) }?.takeIf { it.exists() }
+            ?.let { "${it.path}|${it.lastModified()}|${it.length()}|$mode" }
+        val cached = cachedImage.takeIf { key != null && key == cachedImageKey }
+
+        val transformed = cached ?: run {
+            val bitmap = loadBackgroundBitmap(context) ?: return null
+            when (mode) {
+                Mode.ORIGINAL -> bitmap
+                Mode.BLURRED -> boxBlur(bitmap, 6)
+                Mode.FADED -> fade(bitmap, 0.48f)
+                Mode.DARK -> tint(bitmap, 0x66000000)
+                Mode.LIGHT -> tint(bitmap, 0x66FFFFFF)
+                Mode.GRAYSCALE -> grayscale(bitmap)
+            }
         }
+        cachedImageKey = key
+        cachedImage = if (key != null) transformed else null
 
         return BitmapDrawable(context.resources, transformed).apply {
             gravity = Gravity.FILL

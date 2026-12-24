@@ -193,6 +193,12 @@ data class TextSettings(
             return String(Character.toChars(cp))
         }
 
+        /** بررسی سبک برای مسیرهای پرتکرار (اسکرول و تایپ): آیا شماره یا حرف سطر روشن است؟ */
+        fun hasLineLabels(context: Context): Boolean {
+            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return p.getBoolean(LN, false) || p.getBoolean(LL, false)
+        }
+
         fun load(context: Context): TextSettings {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return TextSettings(
@@ -447,8 +453,10 @@ object TextSettingsApplier {
         view.setLineSpacing(s.lineSpacing * density, s.lineSpacingMult)
         if (view.letterSpacing != s.letterSpacing) view.letterSpacing = s.letterSpacing
         if (Build.VERSION.SDK_INT >= 26) {
-            view.justificationMode =
+            // setJustificationMode حتی با مقدار تکراری کل چیدمان متن را از نو می‌سازد؛ فقط هنگام تغییر
+            val justify =
                 if (s.alignment == 3) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE
+            if (view.justificationMode != justify) view.justificationMode = justify
         }
         view.setShadowLayer(
             if (s.shadow) s.shadowRadius.coerceAtLeast(0.01f) else 0f,
