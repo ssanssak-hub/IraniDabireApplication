@@ -353,6 +353,7 @@ class TranslateEngineActivity : BaseDictActivity() {
         TEngineIds.MYMEMORY -> AppLang.t("سرویس آنلاین رایگان و بدون کلید؛ برای متن‌های کوتاه و متوسط. سقف روزانه دارد.", "A free online service without a key; for short and medium texts. It has a daily limit.")
         TEngineIds.LIBRE -> AppLang.t("به سرور LibreTranslate خودتان (یا هر سرور هم‌پروتکل) وصل می‌شود؛ کنترل کامل و بدون سقف.", "Connects to your own LibreTranslate server (or any compatible one); full control with no limits.")
         TEngineIds.AI_CUSTOM -> AppLang.t("هر هوش مصنوعی سازگار با OpenAI را وصل کنید: OpenAI، OpenRouter، DeepSeek، Gemini، یا مدل خودتان با Ollama / LM Studio. بهترین کیفیت برای متن‌های ادبی و تخصصی.", "Connect any OpenAI-compatible AI: OpenAI, OpenRouter, DeepSeek, Gemini, or your own model via Ollama / LM Studio. Best quality for literary and specialist text.")
+        TEngineIds.AI_LOCAL -> AppLang.t("از مدلی که در «دستیار هوشمند ← مدل‌ها» دانلود یا وارد کرده‌اید استفاده می‌کند؛ کاملاً آفلاین.", "Uses the model you downloaded or imported in the AI assistant; fully offline.")
         TEngineIds.AI_APP -> AppLang.t("هوش مصنوعی خود برنامه (نیازمند ورود به حساب). سرور باید حالت translate را پشتیبانی کند (docs/TRANSLATE_AI_SERVER.md).", "The app's own AI (requires sign-in). The server must support the translate mode (docs/TRANSLATE_AI_SERVER.md).")
         else -> ""
     }
@@ -377,6 +378,14 @@ class TranslateEngineActivity : BaseDictActivity() {
                 c.addView(button(AppLang.t("🧩 مدیریت بسته‌ها و دانلود از GitHub / Hugging Face", "🧩 Manage packs and download from GitHub / Hugging Face"), filled = false) {
                     startActivity(Intent(this, TranslatePacksActivity::class.java))
                 }, lp(6))
+            }
+            TEngineIds.AI_LOCAL -> {
+                fun open(label: String, voice: Boolean) = c.addView(android.widget.Button(this).apply {
+                    text = label; isAllCaps = false
+                    setOnClickListener { startActivity(Intent(context, com.example.persianfontkeyboard.assistant.AssistantChatActivity::class.java).putExtra("start_voice", voice)) }
+                }, lp(6))
+                open(AppLang.t("دانلود یا وارد کردن مدل (دکمهٔ «مدل‌ها»)", "Download or import a model"), false)
+                open(AppLang.t("ترجمه با دستیار صوتی (بگویید «ترجمه کن …»)", "Translate by voice"), true)
             }
             TEngineIds.AI_APP -> {
                 val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

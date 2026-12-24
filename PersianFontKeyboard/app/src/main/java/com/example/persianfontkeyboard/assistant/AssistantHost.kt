@@ -147,12 +147,25 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         if (row != null) row.addView(mic, if (menu == null) row.childCount else row.indexOfChild(menu) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
         else {
             val content = act.findViewById<ViewGroup>(android.R.id.content) as? FrameLayout ?: return null
-            mic.setBackgroundColor(0x66000000)
+            val theme = com.example.persianfontkeyboard.ThemeManager.let { m -> m.currentTheme(act).run { if (m.isDark(act)) darkSwatch else lightSwatch } }
+            mic.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(theme[1]); setStroke((2 * dp).toInt(), theme[3])
+            }
             content.addView(mic, FrameLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
             // در پنجرهٔ کوچک (تصویر در تصویر) دکمه روی محتوا نیفتد
             act.addOnPictureInPictureModeChangedListener { info ->
                 if (info.isInPictureInPictureMode) mic.visibility = View.GONE else showFloatingMic(act)
             }
+        }
+
+        if (act is com.example.persianfontkeyboard.MainActivity && row != null && row.findViewWithTag<View>("keyboard_ai") == null) {
+            val ai = android.widget.TextView(act).apply {
+                tag = "keyboard_ai"; text = "✨"; textSize = 18f; gravity = Gravity.CENTER
+                contentDescription = "دستیار نوشتن"
+                setOnClickListener { act.showKeyboardAi(it) }
+            }
+            row.addView(ai, row.indexOfChild(mic) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
         }
 
         var listening = false

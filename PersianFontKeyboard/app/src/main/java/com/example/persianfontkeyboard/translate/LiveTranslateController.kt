@@ -185,6 +185,7 @@ class LiveTranslateController(
         val maxLead = if (advOn()) LookAheadMath.MAX_LEAD_ADVANCED_SEC else LookAheadMath.MAX_LEAD_SEC
         var base = LookAheadMath.leadSeconds(sum, dubOn(), maxLead)
         if (advOn()) base = max(base, LiveTranslateSettings.advMinLeadSec(app).toDouble())
+        if (TranslateSettings.localAiFirst(app)) base = max(base, 90.0)
         return if (powerRestricted) min(base, 12.0) else base
     }
 
@@ -300,6 +301,7 @@ class LiveTranslateController(
         aheadTick(posSec, jumped)
         advTick(posSec)
         holdTick()
+        autoBufferTick()
         dubTick(posSec)
     }
 
@@ -827,6 +829,27 @@ class LiveTranslateController(
         holding = false
         val p = player() ?: return
         if (resume && act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) p.playWhenReady = holdResume
+    }
+
+    private var lastAutoBuffer = 0L
+
+    /** پخش زنده با مدل محلی: اگر ترجمه از بافر عقب بیفتد، پخش کوتاه مکث می‌کند تا بافر بزرگ‌تر شود. */
+    private fun autoBufferTick() {
+        if (!edge.active || holding || System.currentTimeMillis() - lastAutoBuffer < 60_000 || !TranslateSettings.localAiFirst(app)) return
+        val latency = engine?.latency?.p95() ?: return
+        val delay = edge.currentDelaySec() ?: return
+        val p = player() ?: return
+        if (!p.playWhenReady || !p.isPlaying) return
+        // از پنجرهٔ زندهٔ کانال بیرون نزنیم
+        val cap = edge.windowText()?.toIntOrNull()?.let { it - 8.0 } ?: 45.0
+        val extra = min(min(latency * 1.5 + 8.0, cap) - delay, 45.0)
+        if (extra < 3.0) return
+        lastAutoBuffer = System.currentTimeMillis()
+        p.playWhenReady = false
+        toast(AppLang.t("برای همگام‌شدن ترجمه، ${extra.toInt()} ثانیه بافر می‌گیرم", "Buffering ${extra.toInt()}s to sync the translation"))
+        act.window.decorView.postDelayed({
+            if (player() === p && act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) p.playWhenReady = true
+        }, (extra * 1000).toLong())
     }
 
     private fun holdTick() {

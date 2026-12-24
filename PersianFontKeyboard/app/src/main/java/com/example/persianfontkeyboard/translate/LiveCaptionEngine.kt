@@ -490,7 +490,7 @@ class LiveCaptionEngine(
                         }
                     ) {
                         sem.withPermit {
-                            TranslateEngine.translate(app, wrapped.text, from, to, useHistory = true, record = false)
+                            TranslateEngine.translate(app, wrapped.text, from, to, useHistory = true, record = false, live = true)
                         }
                     }
                     var text = r.text
@@ -498,7 +498,7 @@ class LiveCaptionEngine(
                         // اگر موتور جداکننده را حفظ نکرد، همان جمله را تنها ترجمه می‌کنیم
                         text = TranslateContext.unwrap(text, wrapped.previousCount)
                             ?: sem.withPermit {
-                                TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false).text
+                                TranslateEngine.translate(app, cue.original, from, to, useHistory = true, record = false, live = true).text
                             }
                     }
                     cue.translated = text

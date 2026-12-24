@@ -36,14 +36,14 @@ object TranslateEngine {
     class Failure(message: String, val details: List<String>) : Exception(message)
 
     private val engines: Map<String, TEngine> = listOf(
-        DictEngine, UserPackEngine, MlKitEngine, MicrosoftEngine, MyMemoryEngine, LibreEngine, AiCustomEngine, AiAppEngine
+        DictEngine, UserPackEngine, MlKitEngine, MicrosoftEngine, MyMemoryEngine, LibreEngine, AiLocalEngine, AiCustomEngine, AiAppEngine
     ).associateBy { it.id }
 
     fun engine(id: String): TEngine? = engines[id]
 
     private class Plan(val list: List<TEngine>, val notes: List<String>)
 
-    private suspend fun plan(ctx: Context, from: String, to: String, only: String?): Plan {
+    private suspend fun plan(ctx: Context, from: String, to: String, only: String?, live: Boolean = false): Plan {
         val notes = ArrayList<String>()
         val online = TranslateHttp.isOnline(ctx)
         var ids: List<String> = if (only != null) listOf(only) else
@@ -57,6 +57,10 @@ object TranslateEngine {
                     ids.filter { !TEngineIds.isOffline(it) } + ids.filter { TEngineIds.isOffline(it) }
                 else -> ids
             }
+        }
+        // پخش زنده باید همگام بماند: مدل گوشی اگر انتخاب اول کاربر نیست، آخرین چاره است
+        if (live && only == null && ids.firstOrNull() != TEngineIds.AI_LOCAL && TEngineIds.AI_LOCAL in ids) {
+            ids = ids - TEngineIds.AI_LOCAL + TEngineIds.AI_LOCAL
         }
         val out = ArrayList<TEngine>()
         for (id in ids) {
@@ -93,7 +97,8 @@ object TranslateEngine {
         toReq: String,
         only: String? = null,
         useHistory: Boolean = true,
-        record: Boolean = true
+        record: Boolean = true,
+        live: Boolean = false
     ): Result {
         val app = ctx.applicationContext
         val t = text.trim()
@@ -144,7 +149,7 @@ object TranslateEngine {
         }
         TranslateGlossary.hint = TranslateGlossary.hintFor(terms)
 
-        val plan = plan(app, from, toReq, only)
+        val plan = plan(app, from, toReq, only, live)
         val failures = ArrayList<String>(plan.notes)
         if (plan.list.isEmpty()) {
             throw Failure(
@@ -167,7 +172,12 @@ object TranslateEngine {
                     // متغیرها (%s، {name}، تگ‌ها …) پیش از ارسال نشانک می‌خورند و بعد برمی‌گردند
                     val ph = if (keepVars) Placeholders.protect(c.text) else null
                     val base = ph?.text ?: c.text
-                    val raw = e.translate(app, if (protect) TranslateGlossary.protect(base, terms) else base, from, toReq).trim()
+                    val input = if (protect) TranslateGlossary.protect(base, terms) else base
+                    // در پخش زنده، مدل کند بعد از ۳۰ ثانیه جای خود را به موتور بعدی می‌دهد
+                    val raw = (if (live && e.id == TEngineIds.AI_LOCAL && !isLast)
+                        kotlinx.coroutines.withTimeoutOrNull(30_000) { e.translate(app, input, from, toReq) }
+                            ?: throw java.io.IOException("AI: too slow for live")
+                    else e.translate(app, input, from, toReq)).trim()
                     var o = if (protect) TranslateGlossary.restore(raw, terms) else raw
                     if (ph != null && ph.items.isNotEmpty()) {
                         val r = Placeholders.restore(o, ph.items)

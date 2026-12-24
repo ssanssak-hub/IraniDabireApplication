@@ -194,8 +194,17 @@ class VoiceAssistant(
             listen(id); return
         }
         lastUsed = SystemClock.elapsedRealtime()
-        val reply = if (command.isEmpty()) Reply("بله؟", true) else core.handle(command)
         val context = act.applicationContext
+        // ترجمه پیش از فرمان‌های دیگر بررسی می‌شود؛ هنگام املا یا تأیید، جمله دستور حساب نمی‌شود
+        val translate = if (core.inConversation) null else com.example.persianfontkeyboard.translate.AiTranslateCommand.parse(command)
+        if (translate != null) {
+            Thread {
+                val out = com.example.persianfontkeyboard.translate.AiTranslateCommand.run(context, translate)
+                act.runOnUiThread { if (!act.isDestroyed) answer(Reply(out), text, id) }
+            }.start()
+            return
+        }
+        val reply = if (command.isEmpty()) Reply("بله؟", true) else core.handle(command)
         if (reply.unknown && AssistantPrefs.flag(context, "useModel", false) && AiModel.file(context).exists()) askModel(command, reply, text, id)
         else answer(reply, text, id)
     }

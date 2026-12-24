@@ -126,6 +126,7 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.persianfontkeyboard.translate.AiLocalEngine.warm(this)
         addBarAction(AppLang.t("یادگیری", "Learning")) { showLearningDialog() }
 
         val savedId = ScanPrefs.arTarget(this)
@@ -231,6 +232,10 @@ class ArTranslateActivity : ScanBaseActivity() {
                 lp(4)
             )
         }
+        panel.addView(
+            button(AppLang.t("🤖 پرسیدن از هوش مصنوعی", "🤖 Ask the AI"), filled = false) { askAi() }.apply { textSize = 11.5f; minWidth = 0; minimumWidth = 0 },
+            lp(4)
+        )
         // رندر خودکار و مقایسهٔ شکل حروف + جدول آموزشی دبیره‌ها
         panel.addView(
             button(AppLang.t("🔬 رندر و مقایسهٔ شکل حروف", "🔬 Letter shape render and comparison"), filled = false) { showCompare() }.apply {
@@ -666,6 +671,16 @@ class ArTranslateActivity : ScanBaseActivity() {
     // ───────────────────────── اتصال به تالار VR ─────────────────────────
 
     /** آنچه الان خوانده شده را به «کتیبه‌های من» می‌افزاید و تالار VR را باز می‌کند تا روی دیوار دیده شود. */
+    private fun askAi() {
+        val text = currentOriginal().ifBlank { currentTranslation() }.take(6000)
+        if (text.isBlank()) { android.widget.Toast.makeText(this, "هنوز نوشته‌ای خوانده نشده", android.widget.Toast.LENGTH_SHORT).show(); return }
+        val orders = listOf("ترجمه کن" to "این متن را به فارسی ترجمه کن", "خلاصه کن" to "این متن را خلاصه کن", "توضیح بده" to "این متن را ساده توضیح بده")
+        android.app.AlertDialog.Builder(this).setItems(orders.map { it.first }.toTypedArray()) { _, i ->
+            com.example.persianfontkeyboard.assistant.AssistantChatActivity.pendingPrompt = "${orders[i].second}:\n$text"
+            startActivity(android.content.Intent(this, com.example.persianfontkeyboard.assistant.AssistantChatActivity::class.java))
+        }.show()
+    }
+
     private fun sendToVr() {
         val scriptName = target.script?.name ?: ""
         val items = ArrayList<com.example.persianfontkeyboard.dictionary.vr.VrPanelSpec>()

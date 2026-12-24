@@ -245,6 +245,26 @@ object AiRuntime {
         return started
     }
 
+    /** مدل متنی را پیشاپیش در پس‌زمینه بار می‌کند تا اولین ترجمه منتظر بارگذاری نماند. */
+    fun warm(c: Context) {
+        val app = c.applicationContext
+        executor.execute {
+            if (unsupported(app) != null || !AiModel.file(app).exists()) return@execute
+            release?.cancel(false)
+            notePreviousKill(app)
+            marker(app).edit().putString("busy", AiModel.activeId(app)).commit()
+            runCatching { load(app, false, false) }
+            marker(app).edit().remove("busy").commit()
+            scheduleRelease()
+        }
+    }
+
+    /** روی گوشیِ با حافظهٔ کافی، مدل بیشتر در حافظه می‌ماند. */
+    private fun scheduleRelease() {
+        release?.cancel(false)
+        release = executor.schedule({ unload() }, if (loadedPlan?.second?.tight == false) 8L else 2L, TimeUnit.MINUTES)
+    }
+
     /** مدل فقط هنگام نیاز بار می‌شود و پس از ۲ دقیقه بیکاری آزاد. */
     fun ask(c: Context, system: String, user: String, stop: () -> Boolean = { false }, onPart: ((String) -> Unit)? = null, images: List<String> = emptyList()): String {
         unsupported(c)?.let { error(it) }
@@ -258,7 +278,7 @@ object AiRuntime {
             throw t
         } finally {
             marker(c).edit().remove("busy").commit()
-            release = executor.schedule({ unload() }, 2, TimeUnit.MINUTES)
+            scheduleRelease()
         }
     }
 

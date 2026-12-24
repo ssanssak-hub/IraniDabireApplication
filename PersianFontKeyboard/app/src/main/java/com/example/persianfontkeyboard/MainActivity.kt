@@ -3057,6 +3057,29 @@ R.id.nav_backup ->
     }
 
     private var aiSelection = Triple(0, 0, "")
+
+    /** دکمهٔ ✨ کنار میکروفون: روی متن انتخاب‌شده، وگرنه کل متن. */
+    fun showKeyboardAi(anchor: android.view.View) {
+        val a = minOf(editText.selectionStart, editText.selectionEnd).coerceAtLeast(0)
+        val b = maxOf(editText.selectionStart, editText.selectionEnd).coerceAtLeast(0)
+        val from = if (a == b) 0 else a
+        val to = if (a == b) editText.text.length else b
+        val text = editText.text.substring(from, to)
+        if (text.isBlank() || text.length > 6000) {
+            android.widget.Toast.makeText(this, "متنی بنویسید (حداکثر ۶۰۰۰ نویسه)", android.widget.Toast.LENGTH_SHORT).show(); return
+        }
+        val orders = listOf("غلط‌گیری" to "غلط‌های املایی و نگارشی این متن را درست کن.", "رسمی کن" to "این متن را رسمی کن.",
+            "دوستانه کن" to "این متن را دوستانه کن.", "ترجمه به انگلیسی" to "این متن را به انگلیسی ترجمه کن.", "ادامه بده" to "این متن را همراه با ادامه‌اش بنویس.")
+        val menu = android.widget.PopupMenu(this, anchor)
+        orders.forEachIndexed { i, o -> menu.menu.add(0, i, i, o.first) }
+        menu.setOnMenuItemClickListener { item ->
+            aiSelection = Triple(from, to, text)
+            aiResult.launch(android.content.Intent(this, com.example.persianfontkeyboard.assistant.AssistantChatActivity::class.java)
+                .putExtra("editor_text", text).putExtra("editor_order", orders[item.itemId].second))
+            true
+        }
+        menu.show()
+    }
     private val aiResult = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         val answer = r.data?.getStringExtra("result")
         if (r.resultCode == RESULT_OK && !answer.isNullOrBlank()) {

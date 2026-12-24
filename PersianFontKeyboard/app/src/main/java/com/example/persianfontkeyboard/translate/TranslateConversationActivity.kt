@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.translate
 
+import com.example.persianfontkeyboard.assistant.AiRuntime
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -97,6 +98,7 @@ class TranslateConversationActivity : BaseDictActivity() {
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(4) })
         top.addView(spB, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(top, LinearLayout.LayoutParams(-1, -2))
+        root.addView(localAi)
 
         autoSpeak = SwitchCompat(this).apply {
             text = AppLang.t("ترجمه را با صدا بخوان", "Read the translation aloud")
@@ -175,6 +177,11 @@ class TranslateConversationActivity : BaseDictActivity() {
             .showStyled()
     }
 
+    private val localAi by lazy {
+        android.widget.CheckBox(this).apply { this.text = AppLang.t("🤖 ترجمه با مدل هوش مصنوعی روی گوشی", "🤖 Translate with the on-device AI model")
+            setOnCheckedChangeListener { _, on -> if (on) AiRuntime.warm(context) } }
+    }
+
     private fun handle(side: Int, text: String) {
         val from = code(side)
         val to = code(1 - side)
@@ -183,7 +190,7 @@ class TranslateConversationActivity : BaseDictActivity() {
         scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) }
         lifecycleScope.launch {
             try {
-                val r = TranslateEngine.translate(this@TranslateConversationActivity, text, from, to)
+                val r = TranslateEngine.translate(this@TranslateConversationActivity, text, from, to, if (localAi.isChecked) TEngineIds.AI_LOCAL else null)
                 list.removeView(pending)
                 addBubble(side, text, r.text, to)
                 log.add(TranslateLangs.nameOf(from) + ": " + text + "\n" + TranslateLangs.nameOf(to) + ": " + r.text)

@@ -84,6 +84,17 @@ object ChatLogic {
         Hit(tag("title"), tag("link"), tag("description"))
     }.filter { it.url.startsWith("http") }.take(4).toList()
 
+    private val FILLER = setOf("لطفا", "لطفاً", "سلام", "میشه", "می‌شه", "بگو", "بگید", "برام", "برایم", "من", "درباره", "دربارهٔ", "درباره‌ی", "راجع", "مورد", "در", "به", "رو", "را", "سرچ", "جستجو", "جست‌وجو", "کن", "کنید", "توضیح", "بده", "please", "search", "about")
+
+    /** پرسش محاوره‌ای را به عبارت جستجو تبدیل می‌کند؛ پرسش دنباله‌دار و کوتاه، موضوع قبلی را هم می‌گیرد. */
+    fun searchQuery(question: String, previous: String?): String {
+        fun keys(t: String) = t.split(Regex("[\\s؟?!،,:؛]+")).filter { it.isNotEmpty() && it.lowercase() !in FILLER }
+        val own = keys(question)
+        val followUp = own.size <= 3 && own.any { it in setOf("آن", "اون", "این", "او", "قیمتش", "چطور", "بیشتر") }
+        val all = if (followUp && previous != null) keys(previous).take(8) + own else own
+        return all.joinToString(" ").ifEmpty { question }
+    }
+
     fun clean(answer: String) = answer.replace(Regex("(?s)<think>.*?(</think>|$)"), "").trim()
 
     fun plain(html: String) = html.replace(Regex("<[^>]+>"), "")

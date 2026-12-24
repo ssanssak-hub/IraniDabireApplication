@@ -35,6 +35,70 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** گفت‌وگو با مدل روی گوشی: چند گفت‌وگو، حافظه، پیوست فایل، جستجوی وب و اجرای دستورهای برنامه. */
 class AssistantChatActivity : ComponentActivity() {
+    /** فقط کد خود برنامه پر می‌کند؛ برنامه‌های دیگر نمی‌توانند پرسشِ خودکار بفرستند. */
+    companion object { var pendingPrompt: String? = null }
+
+    private var tutor: String? = null
+
+    private val addKnowledge = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        status.text = "افزودن به پوشهٔ دانش…"
+        Thread {
+            val done = uris.count { u -> runCatching { Knowledge.add(applicationContext, AttachReader.read(applicationContext, u) {}) }.isSuccess }
+            runOnUiThread { status.text = "$done فایل به پوشهٔ دانش اضافه شد" }
+        }.start()
+    }
+
+    private fun dialog() = android.app.AlertDialog.Builder(this)
+
+    private fun knowledgeMenu() {
+        val files = Knowledge.files(this)
+        dialog().setTitle("پوشهٔ دانش (برای حذف، فایل را لمس کنید)")
+            .setItems(files.map { it.name }.toTypedArray()) { _, i -> files[i].delete(); knowledgeMenu() }
+            .setPositiveButton("افزودن فایل") { _, _ -> addKnowledge.launch(arrayOf("*/*")) }
+            .setNegativeButton("بستن", null).show()
+    }
+
+    private fun pinMenu() {
+        val pins = ChatPrefs.pins(this)
+        if (pins.isEmpty()) { status.text = "پاسخی سنجاق نشده"; return }
+        dialog().setTitle("پاسخ‌های سنجاق‌شده").setItems(pins.map { it.take(60).replace('\n', ' ') }.toTypedArray()) { _, i ->
+            dialog().setMessage(pins[i]).setPositiveButton("کپی") { _, _ -> copy(pins[i]) }
+                .setNeutralButton("برداشتن سنجاق") { _, _ -> ChatPrefs.pin(this, pins[i], false) }.show()
+        }.show()
+    }
+
+    private fun suggest(answer: String) {
+        if (!AiModel.file(this).exists()) { status.text = "اول یک مدل نصب کنید"; return }
+        val chat = ChatStore.current
+        status.text = "در حال ساختن پیشنهادها…"
+        AiRuntime.executor.execute {
+            val lines = runCatching {
+                ChatLogic.clean(AiRuntime.ask(applicationContext, ChatLogic.SYSTEM, "سه پرسش کوتاه بعدی دربارهٔ این متن بنویس، هر کدام در یک خط و بدون شماره:\n" + answer.take(1200)))
+            }.getOrDefault("").lines().map { it.trim().trimStart('-', '•', '*', ' ') }.filter { it.length > 5 }.take(3)
+            runOnUiThread {
+                if (isDestroyed || chat !== ChatStore.current) return@runOnUiThread
+                status.text = if (lines.isEmpty()) "پیشنهادی ساخته نشد" else ""
+                lines.forEach { q -> log.addView(pill(q) { if (working == null) ask(q) }) }
+                toBottom()
+            }
+        }
+    }
+    private val meeting = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { attach(listOf(it), "از این ضبط یک خلاصهٔ کوتاه، سپس نکته‌های مهم، تصمیم‌ها و فهرست کارها (با مسئول و مهلت، اگر گفته شده) را بنویس. چیزی از خودت اضافه نکن.") }
+    }
+
+    private fun startTutor() {
+        val langs = listOf("انگلیسی" to "en-US", "عربی" to "ar-SA", "فرانسوی" to "fr-FR", "آلمانی" to "de-DE", "ترکی" to "tr-TR")
+        android.app.AlertDialog.Builder(this).setTitle("کدام زبان را تمرین می‌کنیم؟")
+            .setItems(langs.map { it.first }.toTypedArray()) { _, i ->
+                ChatStore.new(); show()
+                tutor = langs[i].first
+                voice.stop(); voice.lang = langs[i].second; voice.toggle()
+                status.text = "حالت معلم ${langs[i].first}؛ برای خروج، از منوی + دوباره بزنید"
+            }.show()
+    }
+
     private val MINE = Any()
     private lateinit var log: LinearLayout
     private lateinit var scroll: ScrollView
@@ -98,7 +162,7 @@ class AssistantChatActivity : ComponentActivity() {
         menu.show()
     }
 
-    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::attach) }
+    private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) attach(uris.take(8)) }
 
     private val none: () -> String = { "" }
 
@@ -127,15 +191,16 @@ class AssistantChatActivity : ComponentActivity() {
 
     private val voice by lazy { VoiceChat(this) { submit(it) } }
 
-    override fun onStop() { voice.stop(); super.onStop() }
+    override fun onStop() { voice.stop(); voiceMessage.cancel(); speakNext = false; super.onStop() }
 
     private val dark by lazy { ThemeManager.isDark(this) }
     private fun tone(light: Long, night: Long) = (if (dark) night else light).toInt()
-    private val page by lazy { tone(0xFFFAF7F2, 0xFF1F1E1B) }
-    private val surface by lazy { tone(0xFFFFFFFF, 0xFF2D2B27) }
+    private val swatch by lazy { ThemeManager.currentTheme(this).let { if (dark) it.darkSwatch else it.lightSwatch } }
+    private val page by lazy { swatch[0] }
+    private val surface by lazy { swatch[1] }
     private val ink by lazy { tone(0xFF28261F, 0xFFEDE9E0) }
     private val faded by lazy { tone(0xFF77726A, 0xFFA8A297) }
-    private val accent by lazy { tone(0xFFB4603F, 0xFFD98B6A) }
+    private val accent by lazy { swatch[3] }
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(radius).toFloat() }
 
@@ -244,16 +309,19 @@ class AssistantChatActivity : ComponentActivity() {
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         // دکمهٔ دستیار صوتی (AssistantHost) اینجا می‌نشیند
         bar.addView(LinearLayout(this).apply { tag = "voice_mic_row"; gravity = Gravity.CENTER_VERTICAL })
+        bar.addView(pill("🎤 وویس") { if (working == null) { voice.stop(); SpeechQuick.stop(); voiceMessage.toggle() } })
         bar.addView(icon(R.drawable.ic_ai_wave, "گفت‌وگوی صوتی") { voice.toggle() })
         send = icon(R.drawable.ic_ai_send, "ارسال", if (dark) page else surface, 42) {
             val running = working
             if (running != null) running.set(true)
-            else submit(input.text.toString().trim())
+            else { speakNext = false; submit(input.text.toString().trim()) }
         }.apply { background = shape(accent, 21) }
         bar.addView(send)
         setContentView(root)
         show()
-        if (savedInstanceState == null) { shared(); editorRequest() }
+        val auto = pendingPrompt; pendingPrompt = null
+        if (savedInstanceState == null && auto != null) { ChatStore.new(); show(); ask(auto) }
+        if (savedInstanceState == null) { shared(); editorRequest(); if (intent.getBooleanExtra("start_voice", false)) send.post { voice.toggle() } }
     }
 
     override fun onResume() {
@@ -270,6 +338,17 @@ class AssistantChatActivity : ComponentActivity() {
         }
         item("پیوست فایل (هر نوع)") { pick.launch(arrayOf("*/*")) }
         item("گرفتن عکس با دوربین") { shoot() }
+        item("📚 پوشهٔ دانش من") { knowledgeMenu() }
+        item("📌 پاسخ‌های سنجاق‌شده") { pinMenu() }
+        item("📌 سنجاق این گفت‌وگو", ChatStore.current.pinned) { ChatStore.current.pinned = !ChatStore.current.pinned; ChatStore.save(applicationContext) }
+        item("🎭 شخصیت دستیار") {
+            dialog().setSingleChoiceItems(ChatPrefs.PERSONAS.map { it.first }.toTypedArray(), ChatPrefs.persona(this)) { d, i -> ChatPrefs.setPersona(this, i); d.dismiss() }.show()
+        }
+        item("📝 خلاصهٔ وویس یا جلسه") { meeting.launch(arrayOf("audio/*", "video/*")) }
+        item("🎓 معلم زبان صوتی", tutor != null) {
+            if (tutor == null) startTutor() else { tutor = null; voice.stop(); voice.lang = "fa-IR"; status.text = "" }
+        }
+        item("همیشه پاسخ را بلند بخوان", autoRead) { getSharedPreferences("assistant_voice", MODE_PRIVATE).edit().putBoolean("auto", !autoRead).apply() }
         item("جستجو در مرورگر گوشی") {
             val q = input.text.toString().trim().ifEmpty { ChatStore.current.turns.lastOrNull()?.first.orEmpty() }
             if (q.isEmpty()) status.text = "اول پرسش را بنویسید"
@@ -372,6 +451,14 @@ class AssistantChatActivity : ComponentActivity() {
             AssistantHost.runOnMain(this, null, reply.text.toString().substringBefore("\n\nمنابع:"))
         }
         fun answerText() = reply.text.toString().substringBefore("\n\nمنابع:")
+        val extras = LinearLayout(this)
+        extras.addView(pill("📌 سنجاق") { ChatPrefs.pin(this, answerText(), true); status.text = "سنجاق شد" })
+        extras.addView(pill("📖 خواندن و نقل‌قول") {
+            voice.stop()
+            SentenceReader.show(this, answerText()) { q -> input.setText("دربارهٔ این بخش «$q»: "); input.setSelection(input.text.length); input.requestFocus() }
+        })
+        extras.addView(pill("💡 پرسش بعدی") { if (working == null) suggest(answerText()) })
+        log.addView(HorizontalScrollView(this).apply { addView(extras) })
         // مدل یک بار دیگر جواب خودش را می‌سنجد و بهترش می‌کند
         row.addView(pill("🔍 بازبینی") {
             if (working == null) ask("پاسخ قبلی‌ات را با دقت بازبینی کن؛ اشتباه‌ها و کمبودهایش را درست کن و فقط پاسخ بهترشده را بنویس.")
@@ -408,7 +495,8 @@ class AssistantChatActivity : ComponentActivity() {
     private fun finishTurn(chat: ChatStore.Chat, question: String, answer: String) {
         chat.turns.add(question to answer)
         ChatStore.save(applicationContext)
-        if (!isDestroyed) voice.answered(answer)
+        if (!isDestroyed) voice.answered(answer, speakNext || autoRead)
+        speakNext = false
     }
 
     private fun local(question: String, answer: String) {
@@ -420,6 +508,7 @@ class AssistantChatActivity : ComponentActivity() {
     private fun submit(question: String) {
         if (question.isEmpty() || working != null) return
         input.setText("")
+        if (tutor != null) { ask(question); return }
         ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second)?.let {
             local(question, it)
             return
@@ -427,6 +516,15 @@ class AssistantChatActivity : ComponentActivity() {
         Regex("^(?:یادت باشه|یادت باشد|به خاطر بسپار)(?: که)?[\\s:،]+(.+)$", RegexOption.DOT_MATCHES_ALL).find(question)?.let {
             ChatStore.remember(applicationContext, it.groupValues[1].trim())
             local(question, "یادم می‌ماند. از ⚙️ می‌توانید ببینید یا پاک کنید.")
+            return
+        }
+        com.example.persianfontkeyboard.translate.AiTranslateCommand.parse(question)?.let { r ->
+            val chat = ChatStore.current
+            status.text = "در حال ترجمه…"
+            Thread {
+                val out = com.example.persianfontkeyboard.translate.AiTranslateCommand.run(applicationContext, r)
+                runOnUiThread { if (!isDestroyed && chat === ChatStore.current) { status.text = ""; local(question, out) } }
+            }.start()
             return
         }
         if (actions && runCommand(question)) return
@@ -560,16 +658,16 @@ class AssistantChatActivity : ComponentActivity() {
         // فقط Gemma صدا را هم مستقیم می‌شنود؛ مدل‌های دیگر متن گفتار را می‌گیرند
         val sees = image != null && ModelInfo.seesImages(AiModel.activeId(app), name) &&
             !(image.endsWith(".wav") && "fastvlm" in name.lowercase())
-        val useWeb = web
+        val useWeb = web && tutor == null
         val readWhole = whole
         val useDeep = deep
         val budget = AiModel.contextChars(app) * listOf(2, 3, 4)[ChatStore.memoryLevel(app).coerceIn(0, 2)] / 4
         val memory = ChatStore.memory(app)
-        val system = ChatLogic.SYSTEM + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)]
+        val system = ChatLogic.SYSTEM + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)]
         // جستجو روی نخ جدا، تا صف مدل معطل اینترنت نماند
         Thread {
             var note = ""
-            val hits = if (!useWeb) emptyList() else try { search(question) } catch (_: Exception) { note = "\n(جستجوی وب ممکن نشد؛ اینترنت گوشی را بررسی کنید)"; emptyList() }
+            val hits = if (!useWeb) emptyList() else try { search(ChatLogic.searchQuery(question, past.lastOrNull()?.first)) } catch (_: Exception) { note = "\n(جستجوی وب ممکن نشد؛ اینترنت گوشی را بررسی کنید)"; emptyList() }
             val sources = if (hits.isEmpty()) "" else "\n\nمنابع:\n" + hits.withIndex().joinToString("\n") { "[${it.index + 1}] ${it.value.title}\n${it.value.url}" }
             AiRuntime.executor.execute {
                 val start = System.currentTimeMillis()
@@ -589,7 +687,10 @@ class AssistantChatActivity : ComponentActivity() {
                         ChatLogic.clean(AiRuntime.ask(app, ChatLogic.SYSTEM, "نکته‌های مهم این متن را برای پرسش «${question.take(300)}» در چند خط کوتاه بنویس:\n$part"))
                     }
                     val notes = if (!useDeep) "" else research(app, question, useWeb, { cancel.get() }, extra, ::progress)
-                    val context = if (notes.isEmpty()) material else "یادداشت‌های پژوهش:\n$notes\n${material.orEmpty()}"
+                    val base = if (notes.isEmpty()) material else "یادداشت‌های پژوهش:\n$notes\n${material.orEmpty()}"
+                    val known = if (tutor != null) null else runCatching { Knowledge.find(app, question) }.getOrNull()
+                    if (known != null) note += "\n(از پوشهٔ دانش: ${known.first.joinToString("، ")})"
+                    val context = if (known == null) base else "${known.second}\n${base.orEmpty()}"
                     fun generate(limit: Int) = ChatLogic.clean(AiRuntime.ask(app, system,
                         ChatLogic.prompt(past, question, context, hits, memory, limit), { cancel.get() }, {
                         partial = ChatLogic.clean(it)
@@ -638,11 +739,11 @@ class AssistantChatActivity : ComponentActivity() {
         fun render() {
             list.removeAllViews()
             val q = search.text.toString().trim()
-            val found = ChatStore.chats.filter { c -> q.isEmpty() || c.turns.any { q in it.first || q in it.second } }
+            val found = ChatStore.chats.filter { c -> q.isEmpty() || c.turns.any { q in it.first || q in it.second } }.sortedByDescending { it.pinned }
             if (found.isEmpty()) list.addView(TextView(this).apply { text = "گفت‌وگویی نیست"; setTextColor(faded); setPadding(px(12), px(12), px(12), 0) })
             found.forEach { chat ->
                 list.addView(TextView(this).apply {
-                    text = chat.title(); textSize = 15f; setTextColor(ink); maxLines = 1
+                    text = (if (chat.pinned) "📌 " else "") + chat.title(); textSize = 15f; setTextColor(ink); maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(px(12), px(12), px(12), px(12))
                     if (chat === ChatStore.current) background = shape(surface, 14)
@@ -763,7 +864,10 @@ class AssistantChatActivity : ComponentActivity() {
     }
 
     /** DuckDuckGo، سپس Bing، سپس ویکی‌پدیای فارسی و انگلیسی؛ اولین منبعی که جواب بدهد. */
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<ChatLogic.Hit>>>()
+
     private fun search(query: String): List<ChatLogic.Hit> {
+        searchCache[query]?.let { if (System.currentTimeMillis() - it.first < 300_000) return it.second }
         val q = URLEncoder.encode(query.take(200), "UTF-8")
         fun wiki(lang: String): List<ChatLogic.Hit> {
             val found = org.json.JSONObject(download("https://$lang.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=4&srsearch=$q"))
@@ -825,41 +929,55 @@ class AssistantChatActivity : ComponentActivity() {
                 words.count { (hit.title + " " + hit.snippet).contains(it, ignoreCase = true) } * 3 +
                     same.size * 4 - same.minOf { it.first } +
                     if (hit.title.startsWith("GitHub: ") || hit.title.startsWith("Hugging Face: ")) 100 else 0
-            }.take(5).map { it.first().second }
+            }.take(6).map { it.first().second }
         if (best.isEmpty()) failures.peek()?.let { throw it }
-        return readPages(best, query)
+        return readPages(best, query).also { if (it.isNotEmpty()) searchCache[query] = System.currentTimeMillis() to it }
     }
 
     /** فایل یا متنی که از برنامهٔ دیگر فرستاده شده؛ چیزی خودکار ارسال نمی‌شود. */
     private fun shared() {
-        if (intent?.action != android.content.Intent.ACTION_SEND) return
+        val many = intent?.action == android.content.Intent.ACTION_SEND_MULTIPLE
+        if (!many && intent?.action != android.content.Intent.ACTION_SEND) return
         @Suppress("DEPRECATION")
-        val uri = intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
+        val uris: List<Uri> = (if (many) intent.getParcelableArrayListExtra<Uri>(android.content.Intent.EXTRA_STREAM).orEmpty()
+            else listOfNotNull(intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)))
+            // فقط content از برنامه‌های دیگر؛ فایل‌های خصوصی خود برنامه خوانده نمی‌شود
+            .filter { it.scheme == "content" && it.authority?.substringAfter('@')?.startsWith(packageName) != true }.take(8)
         val text = intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString()
         ChatStore.new(); show()
-        // فقط content از برنامه‌های دیگر؛ فایل‌های خصوصی خود برنامه خوانده نمی‌شود
-        if (uri != null && uri.scheme == "content" && uri.authority?.substringAfter('@')?.startsWith(packageName) != true) attach(uri)
+        if (uris.isNotEmpty()) attach(uris)
         if (text != null) input.setText(text.take(8000))
     }
 
-    private fun attach(uri: Uri) {
+    private fun attach(uris: List<Uri>, then: String? = null) {
         status.text = "در حال خواندن فایل…"
         val chat = ChatStore.current
         Thread {
-            val result = runCatching {
-                AttachReader.read(applicationContext, uri) { p -> runOnUiThread { status.text = p } }
-            }.getOrNull()
+            val results = uris.mapNotNull { uri ->
+                runCatching { AttachReader.read(applicationContext, uri) { p -> runOnUiThread { status.text = p } } }.getOrNull()
+            }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                if (result == null) { status.text = "فایل خوانده نشد"; return@runOnUiThread }
-                chat.file = result.text
-                chat.image = result.image
+                if (results.isEmpty()) { status.text = "فایل خوانده نشد"; return@runOnUiThread }
+                // سهم هر فایل برابر است تا فایل بزرگ بقیه را بیرون نکند؛ نام همه در خط اول می‌آید
+                chat.file = if (results.size == 1) results[0].text else
+                    "${results.size} فایل: " + results.joinToString("، ") { it.text.substringBefore('\n') } + "\n\n" +
+                        results.joinToString("\n\n") { "### " + it.text.take(400_000 / results.size) }
+                chat.image = results.firstNotNullOfOrNull { it.image }
                 ChatStore.save(applicationContext)
-                status.text = ""
+                status.text = if (results.size < uris.size) "بعضی فایل‌ها خوانده نشدند" else ""
                 showFile()
+                if (then != null && chat === ChatStore.current && working == null) {
+                    if ("متن گفتار داخل فایل:" !in chat.file.orEmpty()) status.text = "گفتاری تشخیص داده نشد؛ موتور «تبدیل صدا به متن» را بررسی کنید"
+                    else { val old = whole; whole = true; ask(then); whole = old }
+                }
             }
         }.start()
     }
+
+    private var speakNext = false
+    private val voiceMessage by lazy { VoiceMessage(this, { status.text = it }) { said -> speakNext = true; submit(said) } }
+    private val autoRead get() = getSharedPreferences("assistant_voice", MODE_PRIVATE).getBoolean("auto", false)
 
     private fun styled(source: String): CharSequence {
         val parsed = Markdown.parse(source)

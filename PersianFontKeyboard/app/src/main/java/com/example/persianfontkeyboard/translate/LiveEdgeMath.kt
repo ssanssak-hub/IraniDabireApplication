@@ -43,7 +43,7 @@ object LiveEdgeDelay {
      *  - خودکار: زیرنویس حدود ۱۵ تا ۳۰ ثانیه، دوبله ۳۰ تا ۹۰ ثانیه، بر پایهٔ p95 تأخیر پردازش
      * [windowSec]: طول پنجرهٔ زندهٔ کانال؛ null/نامعلوم یعنی محدودیتی اعمال نشود.
      */
-    fun target(fixedSec: Int, dubbing: Boolean, p95LatencySec: Double?, windowSec: Double?, maxExtra: Double = MAX_SEC): Double {
+    fun target(fixedSec: Int, dubbing: Boolean, p95LatencySec: Double?, windowSec: Double?, maxExtra: Double = MAX_SEC, slow: Boolean = false): Double {
         var t = if (fixedSec > 0) {
             fixedSec.toDouble()
         } else {
@@ -53,7 +53,7 @@ object LiveEdgeDelay {
                 base.coerceIn(30.0, 90.0)
             } else {
                 val base = if (lat == null || lat <= 0.0) 20.0 else lat * 1.5 + 8.0
-                base.coerceIn(15.0, 30.0)
+                if (slow) (if (lat == null || lat <= 0.0) 45.0 else base).coerceIn(30.0, 90.0) else base.coerceIn(15.0, 30.0)
             }
         }
         t = t.coerceIn(MIN_SEC, maxExtra)

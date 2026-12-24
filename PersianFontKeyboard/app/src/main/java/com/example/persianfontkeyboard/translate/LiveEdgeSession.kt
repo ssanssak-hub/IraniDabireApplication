@@ -147,11 +147,11 @@ class LiveEdgeSession(
 
     /** تأخیر هدف (ثانیه) با تنظیمات فعلی. */
     fun targetDelaySec(dubbing: Boolean, p95LatencySec: Double?): Double =
-        LiveEdgeDelay.target(LiveTranslateSettings.liveEdgeDelaySec(app), dubbing, p95LatencySec, windowSec())
+        LiveEdgeDelay.target(LiveTranslateSettings.liveEdgeDelaySec(app), dubbing, p95LatencySec, windowSec(), slow = TranslateSettings.localAiFirst(app))
 
     /** تأخیر هدف پیش از آماده‌شدن پلیر (پنجرهٔ کانال هنوز معلوم نیست، پس سقفی از پنجره اعمال نمی‌شود). */
     fun configuredDelaySec(dubbing: Boolean, p95LatencySec: Double?): Double =
-        LiveEdgeDelay.target(LiveTranslateSettings.liveEdgeDelaySec(app), dubbing, p95LatencySec, null)
+        LiveEdgeDelay.target(LiveTranslateSettings.liveEdgeDelaySec(app), dubbing, p95LatencySec, null, slow = TranslateSettings.localAiFirst(app))
 
     fun currentDelaySec(): Double? {
         val p = player() ?: return null

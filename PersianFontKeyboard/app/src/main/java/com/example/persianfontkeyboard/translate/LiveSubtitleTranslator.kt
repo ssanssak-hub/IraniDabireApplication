@@ -179,7 +179,7 @@ class LiveSubtitleTranslator(private val app: Context, private val scope: Corout
         var attempt = 0
         while (text == null && attempt < 2) {
             try {
-                text = TranslateEngine.translate(app, original, src, to, useHistory = true, record = false).text
+                text = TranslateEngine.translate(app, original, src, to, useHistory = true, record = false, live = true).text
             } catch (ce: CancellationException) {
                 throw ce
             } catch (f: TranslateEngine.Failure) {
