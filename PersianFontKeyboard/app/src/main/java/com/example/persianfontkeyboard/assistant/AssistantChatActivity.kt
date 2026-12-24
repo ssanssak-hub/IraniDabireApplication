@@ -636,6 +636,7 @@ class AssistantChatActivity : ComponentActivity() {
         // پیام همراه فایل همیشه به مدل می‌رود
         if (pending) { ask(question.ifEmpty { "این فایل را بررسی کن و خلاصه‌اش را بگو." }); return }
         if (tutor != null) { ask(question); return }
+        DabirehWrite.handle(applicationContext, question)?.let { local(question, it.message); return }
         ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second)?.let {
             local(question, it)
             return

@@ -326,6 +326,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         core.closest = numbers::closest
         core.rejected = { said, id -> AssistantHistory.rejected(act, said, id) }
         core.routines = { userRequest(act, core, it) }
+        core.dabireh = { said -> DabirehWrite.handle(act, said) { core.writeText(it) } }
         screen?.let { core.screen = "own"; core.register("own", it.voiceCommands()) }
         core.dynamic = numbers::command
         core.page = act.javaClass.simpleName

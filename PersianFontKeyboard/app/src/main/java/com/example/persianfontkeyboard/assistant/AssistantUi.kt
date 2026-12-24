@@ -85,6 +85,8 @@ object AssistantUi {
         check("history", true, "نگه‌داشتن تاریخچه (فقط روی گوشی)", "Keep history (on device)")
         check("autoDo", true, "انجام خودکار نزدیک‌ترین کار (حساس‌ها با تأیید)", "Run the closest action automatically")
         check("enabled", false, "دستیار روشن باشد", "Assistant on")
+        check("iraniWrite", true, "نوشتن با دبیره ایرانی", "Write in Irani Dabireh")
+        box.addView(Button(act).apply { text = AppLang.t("✍ جمله‌ها و تلفظ‌های دبیره", "✍ Dabireh phrases & pronunciations"); setOnClickListener { DabirehWrite.settings(act) } })
         check("continuous", false, "گوش‌دادن مداوم (با کلمهٔ بیدارباش)", "Continuous listening (with wake word)")
         check("speak", false, "پاسخ صوتی (مدل دانلودشده، وگرنه صدای گوشی)", "Spoken replies (downloaded voice, else phone)")
         check("confirm", true, "تأیید پیش از کارهای حساس", "Confirm sensitive actions")

@@ -17,7 +17,9 @@ interface DictationTarget {
 
 class Reply(val message: String, val listenAgain: Boolean = false, val showHelp: Boolean = false, val stop: Boolean = false, val dialog: String? = null, val unknown: Boolean = false,
     /** کاری که منتظر تأیید است؛ با دکمه هم می‌شود تأییدش کرد. */
-    val confirm: (() -> Reply)? = null)
+    val confirm: (() -> Reply)? = null,
+    /** متنی که به جای [message] خوانده می‌شود. */
+    val spoken: String? = null)
 
 /** میانبرهای شخصی: نام ← دستورهای پشت‌سرهم. */
 interface ShortcutStore {
@@ -57,6 +59,8 @@ class AssistantCore(
     var autoNearest = false
     /** دستورالعمل‌های کاربر؛ null یعنی جمله مال آن‌ها نیست. */
     var routines: (String) -> Reply? = { null }
+    /** نوشتن با دبیره ایرانی؛ null یعنی جمله مال آن نیست. */
+    var dabireh: (String) -> Reply? = { null }
     /** نزدیک‌ترین دکمهٔ روی صفحه. */
     var closest: (String) -> VoiceCommand? = { null }
     /** حدس‌هایی که کاربر گفته «این نبود»: (جمله، شناسه). */
@@ -104,7 +108,7 @@ class AssistantCore(
     fun reset() { dictating = false; pending = null; step = -1 }
 
     fun examples(): List<String> = visibleCommands().map { it.example } +
-        listOf("بنویس امروز آفتابی است", "شروع نوشتن … پایان نوشتن", "نقطه / خط بعد", "آخری را پاک کن", "ذخیره را بزن", "… سپس …", "میانبر کار همیشگی یعنی … سپس …", "میانبرها را نشان بده", "دوباره", "لغو", "دیگه گوش نده")
+        listOf("سلام را به دبیره ایرانی بنویس", "بنویس امروز آفتابی است", "شروع نوشتن … پایان نوشتن", "نقطه / خط بعد", "آخری را پاک کن", "ذخیره را بزن", "… سپس …", "میانبر کار همیشگی یعنی … سپس …", "میانبرها را نشان بده", "دوباره", "لغو", "دیگه گوش نده")
 
     fun handle(raw: String): Reply {
         lastRun = null
@@ -135,6 +139,8 @@ class AssistantCore(
         }
         if (n == "شروع نوشتن") { dictating = true; return Reply("بگویید؛ برای پایان: «پایان نوشتن»", true) }
         routines(raw)?.let { return it }
+        // پیش از «بنویس …» تا «بنویس فلان با دبیره ایرانی» متن خام نشود
+        dabireh(raw)?.let { return it }
         shortcutRequest(raw, n)?.let { return it }
         write.find(unify(raw))?.let {
             val text = it.groupValues[1].trim()

@@ -62,7 +62,7 @@ object SpeechQuick {
     fun chatSafe(text: String): String = text.replace(Regex("[()\\[\\]\\{\\}<>]"), " ")
 
     fun planFor(ctx: Context, raw: String): SpeechSettings.Plan? {
-        var t = raw.trim().take(MAX_CHARS)
+        var t = com.example.persianfontkeyboard.assistant.DabirehWrite.forSpeech(ctx, raw).trim().take(MAX_CHARS)
         if (t.isEmpty()) return null
 
         // متن دبیرهٔ باستانی را موتور گفتار نمی‌خواند؛ آوانویسی لاتین آن خوانده می‌شود

@@ -280,7 +280,7 @@ class VoiceAssistant(
         val speak = AssistantPrefs.flag(act, "speak", false) && reply.message != "…" && reply.message.isNotEmpty()
         if (speak) {
             audioThread.execute(::closeMic)
-            speaker.speak(reply.message, next)
+            speaker.speak(reply.spoken ?: reply.message, next)
         } else next()
     }
 
