@@ -338,7 +338,7 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
         col.addView(st.button(AppLang.t("📈 پیشرفت یادگیری", "📈 Learning progress"), filled = false) {
             (st.ctx as? AppCompatActivity)?.let { GameProgressDialog.show(it) }
         }, st.lp(8))
-        col.addView(st.button(AppLang.t("🎲 بازی‌های دیگر (معنی، شنیداری، خواندن دبیره)", "🎲 More games (meaning, listening, reading the script)"), filled = false) {
+        col.addView(st.button(AppLang.t("🎲 بازی‌های دیگر (معنی، شنیداری، خواندن دبیره، حافظه)", "🎲 More games (meaning, listening, reading, memory)"), filled = false) {
             s.key?.let { ChoiceGameActivity.pick(st.ctx, it) }
         }, st.lp(8))
         if (set.skipped > 0) {

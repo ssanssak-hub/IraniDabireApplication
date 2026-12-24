@@ -39,11 +39,14 @@ import com.example.persianfontkeyboard.wordgame.domain.ChoiceBuilder
 import com.example.persianfontkeyboard.wordgame.domain.ChoiceMode
 import com.example.persianfontkeyboard.wordgame.domain.ChoiceQuestion
 import com.example.persianfontkeyboard.wordgame.domain.DailyChallenge
+import com.example.persianfontkeyboard.wordgame.domain.GameWord
+import com.example.persianfontkeyboard.wordgame.domain.MemoryCard
+import com.example.persianfontkeyboard.wordgame.domain.MemoryDeck
 import com.example.persianfontkeyboard.wordgame.domain.PlayKey
 import kotlinx.coroutines.launch
 
 /**
- * بازی‌های چندگزینه‌ای روی همان واژه‌های هر زبان و خط: معنی، واژه، شنیداری و خواندن دبیره.
+ * بازی‌های چندگزینه‌ای روی همان واژه‌های هر زبان و خط: معنی، واژه، شنیداری و خواندن دبیره؛ و «بازی حافظه».
  * پاسخ‌ها در تیک واژه‌ها و مرور فاصله‌دارِ بازی ثبت می‌شوند.
  */
 class ChoiceGameActivity : AppCompatActivity() {
@@ -51,6 +54,7 @@ class ChoiceGameActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_KEY = "play_key"
         private const val EXTRA_MODE = "mode"
+        private const val EXTRA_MEMORY = "memory"
         private const val ROUND = 10
 
         fun intent(c: Context, key: PlayKey, mode: ChoiceMode): Intent =
@@ -63,11 +67,17 @@ class ChoiceGameActivity : AppCompatActivity() {
                 AppLang.t("🔤 واژه را ببین، معنی را بزن", "🔤 See the word, pick the meaning"),
                 AppLang.t("📖 معنی را ببین، واژه را بزن", "📖 See the meaning, pick the word"),
                 AppLang.t("🔊 تلفظ را بشنو، واژه را بزن", "🔊 Hear it, pick the word"),
-                AppLang.t("👁 دبیره را بخوان، آوانگاری را بزن", "👁 Read the script, pick the transcription")
+                AppLang.t("👁 دبیره را بخوان، آوانگاری را بزن", "👁 Read the script, pick the transcription"),
+                AppLang.t("🃏 بازی حافظه: واژه و معنی را جفت کن", "🃏 Memory: match words with meanings")
             )
             AlertDialog.Builder(c)
                 .setTitle(AppLang.t("بازی‌های دیگر", "More games"))
-                .setItems(names) { _, i -> c.startActivity(intent(c, key, modes[i])) }
+                .setItems(names) { _, i ->
+                    c.startActivity(
+                        if (i < modes.size) intent(c, key, modes[i])
+                        else intent(c, key, ChoiceMode.MEANING).putExtra(EXTRA_MEMORY, true)
+                    )
+                }
                 .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .show()
         }
@@ -145,6 +155,10 @@ class ChoiceGameActivity : AppCompatActivity() {
                 return@launch
             }
             rtl = set.rtl
+            if (intent.getBooleanExtra(EXTRA_MEMORY, false)) {
+                memory(set.words)
+                return@launch
+            }
             questions = ChoiceBuilder.build(mode, set.words, ROUND)
             if (questions.isEmpty()) {
                 body.removeAllViews()
@@ -156,6 +170,97 @@ class ChoiceGameActivity : AppCompatActivity() {
             streak = 0
             show()
         }
+    }
+
+    // ───────── بازی حافظه ─────────
+
+    private fun memory(words: List<GameWord>) {
+        body.removeAllViews()
+        handler.removeCallbacksAndMessages(null)
+        val deck = MemoryDeck.build(words)
+        if (deck.isEmpty()) {
+            body.addView(st.label(AppLang.t("برای بازی حافظه دست‌کم دو واژه با معنی یا آوانگاری لازم است.", "The memory game needs at least two words with a meaning or transcription."), 13f, center = true))
+            return
+        }
+        val pairs = deck.size / 2
+        var found = 0
+        var tries = 0
+        var open: Pair<MemoryCard, android.widget.Button>? = null
+        var busy = false
+        fun status() = AppLang.t("جفت $found از $pairs  ·  تلاش $tries", "Pairs $found of $pairs  ·  tries $tries")
+        val chip = st.chip(status(), st.withAlpha(st.accent, 60), st.text)
+        body.addView(chip)
+
+        fun flip(b: android.widget.Button, card: MemoryCard?) {
+            fun face() {
+                b.text = card?.text ?: "❓"
+                b.contentDescription = card?.text ?: AppLang.t("کارت پشت‌ورو", "Face-down card")
+                b.typeface = if (card?.isWord == true) GameFonts.typefaceFor(this, card.word) else Typeface.DEFAULT
+            }
+            face()
+            // متن اول عوض می‌شود تا قطع‌شدن انیمیشن کارت را پنهان نگذارد
+            if (!GameSettings.effects(this)) return
+            b.scaleX = 0f
+            b.animate().scaleX(1f).setDuration(160).start()
+        }
+
+        var row: LinearLayout? = null
+        deck.forEachIndexed { i, card ->
+            if (i % 3 == 0) row = LinearLayout(this).also { body.addView(it, st.lp(6)) }
+            val b = st.button("❓", false) {}
+            b.isAllCaps = false
+            b.minWidth = 0
+            b.minimumWidth = 0
+            b.textSize = 15f
+            b.contentDescription = AppLang.t("کارت پشت‌ورو", "Face-down card")
+            row?.addView(b, LinearLayout.LayoutParams(0, st.dp(92), 1f).apply { marginStart = st.dp(3); marginEnd = st.dp(3) })
+            b.setOnClickListener {
+                val first = open
+                if (busy || first?.second === b) return@setOnClickListener
+                flip(b, card)
+                if (card.isWord) voice.pronounce(card.word)
+                if (first == null) {
+                    open = card to b
+                    return@setOnClickListener
+                }
+                open = null
+                tries++
+                if (first.first.pair == card.pair) {
+                    found++
+                    for (x in listOf(first.second, b)) {
+                        x.isEnabled = false
+                        x.backgroundTintList = android.content.res.ColorStateList.valueOf(st.green)
+                        x.setTextColor(android.graphics.Color.WHITE)
+                    }
+                    answerFx(true, b, null)
+                    if (found == pairs) handler.postDelayed({ memoryDone(words, pairs, tries) }, 900L)
+                } else {
+                    busy = true
+                    handler.postDelayed({
+                        flip(first.second, null)
+                        flip(b, null)
+                        busy = false
+                    }, 1100L)
+                }
+                chip.text = status()
+            }
+        }
+    }
+
+    private fun memoryDone(words: List<GameWord>, pairs: Int, tries: Int) {
+        body.removeAllViews()
+        // امتیاز کامل برای بازی کم‌خطا
+        val correct = (pairs * 2 - tries / 2).coerceIn(1, pairs)
+        val xp = GameStats.recordPractice(this, correct, pairs)
+        val stars = if (tries <= pairs * 3 / 2) 3 else if (tries <= pairs * 5 / 2) 2 else 1
+        val card = st.elevatedCard()
+        card.addView(st.label(AppLang.t("همهٔ جفت‌ها پیدا شد 🎉", "All pairs found 🎉"), 18f, bold = true, center = true))
+        card.addView(st.label(st.stars(stars), 34f, center = true), st.lp(6))
+        card.addView(st.label(AppLang.t("$pairs جفت با $tries تلاش", "$pairs pairs in $tries tries"), 15f, center = true), st.lp(6))
+        card.addView(st.label(AppLang.t("+$xp XP (به آمار و روزهای پیاپی شما افزوده شد)", "+$xp XP (added to your stats and streak)"), 12.5f, dim = true, center = true), st.lp(6))
+        body.addView(card, st.lp(10))
+        body.addView(st.button(AppLang.t("دوباره", "Again")) { memory(words) }, st.lp(12))
+        body.addView(st.button(AppLang.t("بازگشت", "Back"), false) { finish() }, st.lp(6))
     }
 
     private fun show() {

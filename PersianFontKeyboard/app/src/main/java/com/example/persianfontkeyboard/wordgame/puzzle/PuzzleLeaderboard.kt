@@ -95,7 +95,7 @@ object PuzzleLeaderboard {
             "username" to name.take(40),
             "points" to points,
             "solved" to solved,
-            "bestPieces" to bestPieces,
+            "bestPieces" to bestPieces.coerceAtMost(144),   // سقف قانون Firestore
             "lastPlayedAt" to FieldValue.serverTimestamp(),
             "expireAt" to Timestamp(Date(now + EXPIRE_DAYS * DAY_MS))
         )

@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
     private var currentTextSizeSp: Float = 24f
     /** حالت تمرکز: نوار ابزارها مخفی می‌شوند ولی حذف نمی‌گردند. */
     private var focusMode = false
+    /** وضعیت ابزارها پیش از حالت تمرکز، تا هنگام خروج همان برگردد. */
+    private val focusHidden = LinkedHashMap<View, Int>()
     private var isDarkMode: Boolean = false
     private var lastFoundIndex: Int = -1
 
@@ -1105,32 +1107,44 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
 
     private fun toggleFocusMode() {
         focusMode = !focusMode
-        val visibility = if (focusMode) View.GONE else View.VISIBLE
-        // ابزارها فقط مخفی می‌شوند؛ از layout حذف نمی‌گردند
-        listOf(
-            R.id.fontSizeSeekBar,
-            R.id.btnExportImage,
-            R.id.btnSaveStatic,
-            R.id.btnSaveAnim,
-            R.id.btnExportPdf,
-            R.id.btnExportDocx,
-            R.id.btnExportQr,
-            R.id.btnTextColor,
-            R.id.btnListen,
-            R.id.btnSpeak,
-            R.id.btnTranslate,
-            R.id.btnClear,
-            R.id.btnSearch,
-            R.id.btnToggleAppKeyboard,
-            R.id.btnSystemKeyboard,
-            R.id.keyboardPanel,
-            R.id.scriptLabel,
-            R.id.lineNumbers
-        ).forEach { id ->
-            runCatching { findViewById<View>(id)?.visibility = visibility }
+        // ابزارها فقط مخفی می‌شوند؛ از layout حذف نمی‌گردند. دکمهٔ منو (☰) می‌ماند تا بتوان برگشت.
+        if (focusMode) {
+            closeEmojiPanel()
+            val tools = listOf(
+                R.id.fontSizeSeekBar,
+                R.id.btnExportImage,
+                R.id.btnSaveStatic,
+                R.id.btnSaveAnim,
+                R.id.btnExportPdf,
+                R.id.btnExportDocx,
+                R.id.btnExportQr,
+                R.id.btnTextColor,
+                R.id.btnListen,
+                R.id.btnHandwriting,
+                R.id.btnSpeak,
+                R.id.btnTranslate,
+                R.id.btnClear,
+                R.id.btnSearch,
+                R.id.btnToggleAppKeyboard,
+                R.id.btnSystemKeyboard,
+                R.id.btnEmojiKeyboard,
+                R.id.keyboardPanel,
+                R.id.scriptLabel,
+                R.id.lineNumbers
+            ).mapNotNull { findViewById<View>(it) }
+            // 🎙 و ✨ را دستیار هنگام اجرا کنار دکمهٔ منو می‌سازد و شناسهٔ layout ندارند
+            val assistant = listOf(com.example.persianfontkeyboard.assistant.ScreenNumbers.MIC_TAG, "keyboard_ai")
+                .mapNotNull { window.decorView.findViewWithTag<View>(it) }
+            // والد اسلایدر سایز (برچسب کنار آن هم پنهان شود)
+            val seekRow = findViewById<View>(R.id.fontSizeSeekBar)?.parent as? View
+            (tools + assistant + listOfNotNull(seekRow)).forEach {
+                focusHidden[it] = it.visibility
+                it.visibility = View.GONE
+            }
+        } else {
+            focusHidden.forEach { (view, old) -> view.visibility = old }
+            focusHidden.clear()
         }
-        // والد اسلایدر سایز اگر LinearLayout افقی ابزار باشد
-        runCatching { findViewById<View>(R.id.fontSizeSeekBar)?.parent?.let { (it as? View)?.visibility = visibility } }
         // نوارهای میانبر در حالت تمرکز مخفی می‌شوند و با خاموش‌شدنش (اگر فعال باشند) برمی‌گردند
         refreshShortcutBars()
         Toast.makeText(

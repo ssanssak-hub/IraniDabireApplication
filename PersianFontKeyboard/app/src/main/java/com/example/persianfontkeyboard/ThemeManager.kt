@@ -167,7 +167,31 @@ object ThemeManager {
             intArrayOf(0xFF241321.toInt(), 0xFF35202F.toInt(), 0xFF7B2B75.toInt(), 0xFFFF80AB.toInt())),
         AppTheme("paper", AppLang.t("کاغذی", "Paper"), R.style.Theme_PersianFontKeyboard_Paper,
             intArrayOf(0xFFFAF7F0.toInt(), 0xFFFFFCF5.toInt(), 0xFF795548.toInt(), 0xFF6D4C41.toInt()),
-            intArrayOf(0xFF201A17.toInt(), 0xFF2C2420.toInt(), 0xFF4E3B32.toInt(), 0xFFD7A86E.toInt()))
+            intArrayOf(0xFF201A17.toInt(), 0xFF2C2420.toInt(), 0xFF4E3B32.toInt(), 0xFFD7A86E.toInt())),
+        AppTheme("firoozeh", AppLang.t("فیروزه‌ای (کاشی ایرانی)", "Turquoise (Persian tile)"), R.style.Theme_PersianFontKeyboard_Firoozeh,
+            intArrayOf(0xFFF0FAF9.toInt(), 0xFFDDF2F0.toInt(), 0xFF00695C.toInt(), 0xFF00796B.toInt()),
+            intArrayOf(0xFF08191A.toInt(), 0xFF10282A.toInt(), 0xFF0F4C4A.toInt(), 0xFF4DD0C4.toInt())),
+        AppTheme("lajvard", AppLang.t("لاجورد و زر", "Lapis & gold"), R.style.Theme_PersianFontKeyboard_Lajvard,
+            intArrayOf(0xFFF3F5FC.toInt(), 0xFFE3E8F8.toInt(), 0xFF1F3A93.toInt(), 0xFF1F3A93.toInt()),
+            intArrayOf(0xFF0A0F2B.toInt(), 0xFF131A40.toInt(), 0xFF1B2660.toInt(), 0xFFE6C15A.toInt())),
+        AppTheme("zaferan", AppLang.t("زعفران", "Saffron"), R.style.Theme_PersianFontKeyboard_Zaferan,
+            intArrayOf(0xFFFFF8EC.toInt(), 0xFFFCEFD6.toInt(), 0xFF8C4A00.toInt(), 0xFFA85B00.toInt()),
+            intArrayOf(0xFF1D1408.toInt(), 0xFF2C200F.toInt(), 0xFF5A3A0C.toInt(), 0xFFFFB74D.toInt())),
+        AppTheme("anar", AppLang.t("انار", "Pomegranate"), R.style.Theme_PersianFontKeyboard_Anar,
+            intArrayOf(0xFFFFF4F4.toInt(), 0xFFFBE3E4.toInt(), 0xFF96122A.toInt(), 0xFFB3172F.toInt()),
+            intArrayOf(0xFF1C0A0D.toInt(), 0xFF2C1216.toInt(), 0xFF6B1525.toInt(), 0xFFFF7A88.toInt())),
+        AppTheme("pesteh", AppLang.t("پسته‌ای", "Pistachio"), R.style.Theme_PersianFontKeyboard_Pesteh,
+            intArrayOf(0xFFF6F9EC.toInt(), 0xFFE9F0D6.toInt(), 0xFF486810.toInt(), 0xFF557A14.toInt()),
+            intArrayOf(0xFF121708.toInt(), 0xFF1D250F.toInt(), 0xFF33460F.toInt(), 0xFFB5D668.toInt())),
+        AppTheme("persepolis", AppLang.t("تخت‌جمشید", "Persepolis"), R.style.Theme_PersianFontKeyboard_Persepolis,
+            intArrayOf(0xFFF6F1E7.toInt(), 0xFFEBE2D0.toInt(), 0xFF5E4726.toInt(), 0xFF7A5C2E.toInt()),
+            intArrayOf(0xFF17130E.toInt(), 0xFF241E16.toInt(), 0xFF4A3A22.toInt(), 0xFFD4B06A.toInt())),
+        AppTheme("yalda", AppLang.t("شب یلدا", "Yalda night"), R.style.Theme_PersianFontKeyboard_Yalda,
+            intArrayOf(0xFFF8F2F8.toInt(), 0xFFEEE1EF.toInt(), 0xFF4A1942.toInt(), 0xFF7B1F5C.toInt()),
+            intArrayOf(0xFF120818.toInt(), 0xFF1F0F28.toInt(), 0xFF4A1240.toInt(), 0xFFFF6F91.toInt())),
+        AppTheme("lavender", AppLang.t("اسطوخودوس", "Lavender"), R.style.Theme_PersianFontKeyboard_Lavender,
+            intArrayOf(0xFFF7F5FD.toInt(), 0xFFECE8FA.toInt(), 0xFF574299.toInt(), 0xFF6650B8.toInt()),
+            intArrayOf(0xFF13111C.toInt(), 0xFF1F1C2E.toInt(), 0xFF3B3160.toInt(), 0xFFB7A4F5.toInt()))
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -222,10 +246,10 @@ object ThemeManager {
         val storeUrl = StoreLinks.pageUrl(store)
         val url = storeUrl ?: "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-"
         val message = if (storeUrl != null)
-            AppLang.t("تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. ", "The new ready-made themes (Ocean, Forest, Sakura and Midnight) are already inside the app. ") +
+            AppLang.t("تم‌های آمادهٔ جدید (فیروزه‌ای، لاجورد و زر، زعفران، انار و …) همین حالا داخل برنامه هستند. ", "The new ready-made themes (Turquoise, Lapis & gold, Saffron, Pomegranate and more) are already inside the app. ") +
             AppLang.t("برای دریافت نسخه‌های جدید، صفحهٔ برنامه را در ${store.faName} باز کنید.", "To get new versions, open the app's page in ${store.faName}.")
         else
-            AppLang.t("تم‌های آمادهٔ جدید (اقیانوس، جنگل، ساکورا و نیمه‌شب) همین حالا داخل برنامه هستند. ", "The new ready-made themes (Ocean, Forest, Sakura and Midnight) are already inside the app. ") +
+            AppLang.t("تم‌های آمادهٔ جدید (فیروزه‌ای، لاجورد و زر، زعفران، انار و …) همین حالا داخل برنامه هستند. ", "The new ready-made themes (Turquoise, Lapis & gold, Saffron, Pomegranate and more) are already inside the app. ") +
             AppLang.t("برای دریافت فایل‌ها و نسخه‌های جدید، صفحهٔ رسمی پروژه را باز کنید.", "To get new files and versions, open the project's official page.")
         val openLabel = if (storeUrl != null) AppLang.t("باز کردن صفحهٔ برنامه در ${store.faName}", "Open the app page in ${store.faName}") else AppLang.t("باز کردن صفحهٔ دانلود", "Open the download page")
         AlertDialog.Builder(activity)

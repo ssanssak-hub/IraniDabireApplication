@@ -84,7 +84,8 @@ object PuzzleStore {
         val perm: IntArray,
         val moves: Int,
         val elapsedMs: Long,
-        val daily: Boolean
+        val daily: Boolean,
+        val model: PuzzleModel = PuzzleModel.SQUARE
     )
 
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -95,6 +96,13 @@ object PuzzleStore {
 
     fun gridSize(c: Context): Int = p(c).getInt("grid", 3).coerceIn(MIN_GRID, MAX_GRID)
     fun setGridSize(c: Context, n: Int) { p(c).edit().putInt("grid", n.coerceIn(MIN_GRID, MAX_GRID)).apply() }
+
+    fun model(c: Context): PuzzleModel = PuzzleModel.of(p(c).getString("model", null))
+    fun setModel(c: Context, m: PuzzleModel) { p(c).edit().putString("model", m.id).apply() }
+
+    /** رکوردهای مدل مربع همان کلید قدیمی را دارند. */
+    private fun bestKey(id: String, n: Int, m: PuzzleModel) =
+        if (m == PuzzleModel.SQUARE) "best_${id}_$n" else "best_${id}_${m.id}_$n"
 
     // ───────── عکس‌های من ─────────
     fun customDir(c: Context): File = File(c.filesDir, "puzzle_custom").apply { mkdirs() }
@@ -145,8 +153,8 @@ object PuzzleStore {
         PuzzleCatalog.all.firstOrNull { it.id == id } ?: customList(c).firstOrNull { it.id == id }
 
     // ───────── رکوردها ─────────
-    fun best(c: Context, id: String, n: Int): Best? {
-        val s = p(c).getString("best_${id}_$n", null) ?: return null
+    fun best(c: Context, id: String, n: Int, m: PuzzleModel = PuzzleModel.SQUARE): Best? {
+        val s = p(c).getString(bestKey(id, n, m), null) ?: return null
         val a = s.split(":")
         if (a.size != 2) return null
         val m = a[0].toIntOrNull() ?: return null
@@ -155,10 +163,10 @@ object PuzzleStore {
     }
 
     /** رکورد را (کمترین حرکت، سپس کمترین زمان) ذخیره می‌کند؛ اگر رکورد تازه بود true برمی‌گرداند. */
-    fun saveBest(c: Context, id: String, n: Int, moves: Int, ms: Long): Boolean {
-        val old = best(c, id, n)
+    fun saveBest(c: Context, id: String, n: Int, moves: Int, ms: Long, m: PuzzleModel = PuzzleModel.SQUARE): Boolean {
+        val old = best(c, id, n, m)
         val better = old == null || moves < old.moves || (moves == old.moves && ms < old.ms)
-        if (better) p(c).edit().putString("best_${id}_$n", "$moves:$ms").apply()
+        if (better) p(c).edit().putString(bestKey(id, n, m), "$moves:$ms").apply()
         return better
     }
 
@@ -182,20 +190,21 @@ object PuzzleStore {
 
     // ───────── بازی نیمه‌کاره ─────────
     fun saveProgress(c: Context, pr: Progress) {
-        val s = listOf(pr.imageId, pr.n, pr.moves, pr.elapsedMs, if (pr.daily) 1 else 0, pr.perm.joinToString(",")).joinToString("|")
+        val s = listOf(pr.imageId, pr.n, pr.moves, pr.elapsedMs, if (pr.daily) 1 else 0, pr.perm.joinToString(","), pr.model.id).joinToString("|")
         p(c).edit().putString("progress", s).apply()
     }
 
     fun loadProgress(c: Context): Progress? {
         val s = p(c).getString("progress", null) ?: return null
         val a = s.split("|")
-        if (a.size != 6) return null
+        if (a.size != 6 && a.size != 7) return null   // ۶ بخش = ذخیرهٔ پیش از «مدل پازل»
         val n = a[1].toIntOrNull() ?: return null
         val moves = a[2].toIntOrNull() ?: return null
         val ms = a[3].toLongOrNull() ?: return null
         val perm = a[5].split(",").mapNotNull { it.toIntOrNull() }.toIntArray()
-        if (n < MIN_GRID || n > MAX_GRID || perm.size != n * n) return null
-        return Progress(a[0], n, perm, moves, ms, a[4] == "1")
+        val model = PuzzleModel.of(a.getOrNull(6))
+        if (n < MIN_GRID || n > MAX_GRID || !model.isValid(n, perm)) return null
+        return Progress(a[0], n, perm, moves, ms, a[4] == "1", model)
     }
 
     fun clearProgress(c: Context) { p(c).edit().remove("progress").apply() }

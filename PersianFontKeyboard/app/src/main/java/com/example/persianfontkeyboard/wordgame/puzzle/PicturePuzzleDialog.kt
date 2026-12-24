@@ -15,6 +15,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -46,6 +47,7 @@ import kotlinx.coroutines.withContext
  * «جورچین نگاره» (پازل تصویری) در بازی واژگان و آموزش دبیره ایرانی.
  * - فهرست آثار باستانی ایران و جهان (تصویر از ویکی‌پدیا، ذخیره روی گوشی) + عکس خودِ کاربر (گالری یا پیوند https)
  * - تعداد تکه‌ها را کاربر تعیین می‌کند: از ۲×۲ تا ۱۲×۱۲
+ * - «مدل پازل» ([PuzzleModel]): مربع، مستطیل، جیگ‌سا، حلقه‌ها و کاشی چرخان و شکل‌های دیگر
  * - انیمیشن و صدا برای برداشتن، گذاشتن، چسبیدن، غلط و پیروزی (در تنظیمات قابل‌خاموش‌کردن)
  * - ادامهٔ بازی نیمه‌کاره، «جورچین روز»، رکورد هر تصویر، ستاره، XP، دستاورد و رتبه‌بندی آنلاین
  * این صفحه یک Dialog تمام‌صفحه است تا نیازی به افزودن Activity در Manifest نباشد.
@@ -76,6 +78,7 @@ class PicturePuzzleDialog private constructor(
 
     private var gridN = PuzzleStore.gridSize(act)
     private var playN = gridN
+    private var playModel = PuzzleStore.model(act)
     private var playing = false
     private var dailyRun = false
     private var current: PuzzleImage? = null
@@ -307,8 +310,8 @@ class PicturePuzzleDialog private constructor(
         menuCol.addView(
             st.label(
                 AppLang.t(
-                    "تکه‌های درهم‌ریختهٔ یک اثر باستانی را جابه‌جا کنید تا تصویر کامل شود. تکه را بکشید و روی تکهٔ دیگر رها کنید، یا دو تکه را پشت‌سرهم لمس کنید.",
-                    "Rearrange the scrambled pieces of an ancient monument to rebuild the picture. Drag a piece onto another, or tap two pieces to swap them."
+                    "تکه‌های درهم‌ریختهٔ یک اثر باستانی را جابه‌جا کنید تا تصویر کامل شود. تکه را بکشید و روی تکهٔ دیگر رها کنید، یا دو تکه را پشت‌سرهم لمس کنید. در مدل‌های چرخشی، تکه را لمس کنید تا بچرخد؛ حلقه‌ها را با انگشت هم می‌توان چرخاند.",
+                    "Rearrange the scrambled pieces of an ancient monument to rebuild the picture. Drag a piece onto another, or tap two pieces to swap them. In the rotating models, tap a piece to turn it; rings can also be dragged round."
                 ), 12.5f, dim = true
             ), st.lp(4)
         )
@@ -334,8 +337,8 @@ class PicturePuzzleDialog private constructor(
             card.addView(
                 st.label(
                     AppLang.t(
-                        "${savedImg.title()} · ${saved.n}×${saved.n} · ${saved.moves} حرکت · ${fmtTime(saved.elapsedMs)}",
-                        "${savedImg.title()} · ${saved.n}x${saved.n} · ${saved.moves} moves · ${fmtTime(saved.elapsedMs)}"
+                        "${savedImg.title()} · ${saved.model.icon} ${sizeLabel(saved.model, saved.n)} · ${saved.moves} حرکت · ${fmtTime(saved.elapsedMs)}",
+                        "${savedImg.title()} · ${saved.model.icon} ${sizeLabel(saved.model, saved.n)} · ${saved.moves} moves · ${fmtTime(saved.elapsedMs)}"
                     ), 12f, dim = true
                 ), st.lp(2)
             )
@@ -363,9 +366,13 @@ class PicturePuzzleDialog private constructor(
         dCard.addView(st.button(if (done) AppLang.t("دوباره بازی کنید", "Play again") else AppLang.t("شروع", "Start"), !done) { start(dImg, dN, true, null) }, st.lp(8))
         menuCol.addView(dCard, st.lp(10))
 
+        // مدل پازل
+        val model = PuzzleStore.model(act)
+        menuCol.addView(st.button(modelText(model), false) { modelDialog { renderMenu() } }, st.lp(12))
+
         // تعداد تکه‌ها
         menuCol.addView(st.label(AppLang.t("تعداد تکه‌ها (۲×۲ تا ۱۲×۱۲)", "Number of pieces (2x2 to 12x12)"), 13f, bold = true), st.lp(14))
-        menuCol.addView(sizeControl(gridN) { k ->
+        menuCol.addView(sizeControl(gridN, model) { k ->
             gridN = k
             PuzzleStore.setGridSize(act, k)
             for ((tv, img) in rowSubs) tv.text = subText(img)
@@ -399,12 +406,36 @@ class PicturePuzzleDialog private constructor(
     }
 
     private fun subText(img: PuzzleImage): String {
-        val best = PuzzleStore.best(act, img.id, gridN)
+        val model = PuzzleStore.model(act)
+        val size = sizeLabel(model, gridN)
+        val best = PuzzleStore.best(act, img.id, gridN, model)
         return when {
-            best != null -> AppLang.t("بهترین ${gridN}×$gridN: ${best.moves} حرکت · ${fmtTime(best.ms)}", "Best ${gridN}x$gridN: ${best.moves} moves · ${fmtTime(best.ms)}")
+            best != null -> AppLang.t("بهترین $size: ${best.moves} حرکت · ${fmtTime(best.ms)}", "Best $size: ${best.moves} moves · ${fmtTime(best.ms)}")
             !img.isCustom && !PuzzleImages.isCached(act, img) -> AppLang.t("بار اول از اینترنت بارگیری می‌شود", "Downloaded on first play")
-            else -> AppLang.t("با ${gridN}×$gridN هنوز حل نشده", "Not solved yet at ${gridN}x$gridN")
+            else -> AppLang.t("با $size هنوز حل نشده", "Not solved yet at $size")
         }
+    }
+
+    private fun sizeLabel(m: PuzzleModel, n: Int): String =
+        if (m == PuzzleModel.RINGS) AppLang.t("$n حلقه", "$n rings") else "${m.cols(n)}×${m.rows(n)}"
+
+    private fun modelText(m: PuzzleModel): String =
+        AppLang.t("${m.icon} مدل پازل: ${m.fa}", "${m.icon} Puzzle shape: ${m.en}")
+
+    private fun modelDialog(onPicked: (PuzzleModel) -> Unit) {
+        val models = PuzzleModel.values()
+        AlertDialog.Builder(act)
+            .setTitle(AppLang.t("مدل پازل", "Puzzle shape"))
+            .setSingleChoiceItems(
+                models.map { "${it.icon}  ${AppLang.t(it.fa, it.en)}" }.toTypedArray(),
+                PuzzleStore.model(act).ordinal
+            ) { d, i ->
+                PuzzleStore.setModel(act, models[i])
+                d.dismiss()
+                onPicked(models[i])
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .show()
     }
 
     private fun imageRow(img: PuzzleImage): View {
@@ -451,7 +482,7 @@ class PicturePuzzleDialog private constructor(
     }
 
     /** لغزندهٔ تعداد تکه‌ها (۲ تا ۱۲) با دکمه‌های میان‌بر. */
-    private fun sizeControl(initial: Int, onChange: (Int) -> Unit): LinearLayout {
+    private fun sizeControl(initial: Int, model: PuzzleModel, onChange: (Int) -> Unit): LinearLayout {
         val min = PuzzleStore.MIN_GRID
         val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val lab = st.label("", 15f, bold = true, center = true)
@@ -460,7 +491,7 @@ class PicturePuzzleDialog private constructor(
             progress = initial - min
         }
         fun show(k: Int) {
-            lab.text = AppLang.t("$k×$k = ${k * k} تکه", "${k}x$k = ${k * k} pieces")
+            lab.text = AppLang.t("${sizeLabel(model, k)} = ${model.count(k)} تکه", "${sizeLabel(model, k)} = ${model.count(k)} pieces")
         }
         show(initial)
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -507,9 +538,25 @@ class PicturePuzzleDialog private constructor(
             AppLang.t("🖼 تصویر راهنمای کوچک بالای صفحه", "🖼 Small reference picture")
         )
         val checked = BooleanArray(keys.size) { PuzzleStore.flag(act, keys[it]) }
+        val box = column()
+        val modelBtn = st.button(modelText(PuzzleStore.model(act)), false) {}
+        modelBtn.setOnClickListener {
+            modelDialog {
+                modelBtn.text = modelText(it)
+                renderMenu()
+            }
+        }
+        box.addView(modelBtn)
+        keys.indices.forEach { i ->
+            box.addView(CheckBox(act).apply {
+                text = names[i]
+                isChecked = checked[i]
+                setOnCheckedChangeListener { _, on -> checked[i] = on }
+            }, st.lp(4))
+        }
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("تنظیمات جورچین", "Puzzle settings"))
-            .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }
+            .setView(ScrollView(act).apply { addView(box) })
             .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
                 for (i in keys.indices) PuzzleStore.setFlag(act, keys[i], checked[i])
                 sounds.enabled = checked[0]
@@ -591,6 +638,7 @@ class PicturePuzzleDialog private constructor(
             return
         }
         dailyRun = false
+        playModel = PuzzleStore.model(act)
         startWith(img, bmp, gridN, null)
     }
 
@@ -626,6 +674,8 @@ class PicturePuzzleDialog private constructor(
 
     private fun start(img: PuzzleImage, n: Int, daily: Boolean, saved: PuzzleStore.Progress?) {
         loadJob?.cancel()
+        // «جورچین امروز» برای همه یکسان (مربع) است
+        playModel = saved?.model ?: if (daily) PuzzleModel.SQUARE else PuzzleStore.model(act)
         busy(true, AppLang.t("در حال بارگیری تصویر…", "Loading the picture…"))
         loadJob = act.lifecycleScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { PuzzleImages.load(act, img) } }
@@ -655,7 +705,7 @@ class PicturePuzzleDialog private constructor(
         playN = n
         peeked = false
         hinted = false
-        titleView.text = AppLang.t("🧩 جورچین نگاره · ${n}×$n", "🧩 Picture puzzle · ${n}x$n")
+        titleView.text = AppLang.t("🧩 جورچین نگاره · ${sizeLabel(playModel, n)}", "🧩 Picture puzzle · ${sizeLabel(playModel, n)}")
 
         val chips = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun cm() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = st.dp(6) }
@@ -722,7 +772,8 @@ class PicturePuzzleDialog private constructor(
 
         val row2 = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         val numBtn = st.button("", false) {}
-        fun numText() = if (b.showNumbers) AppLang.t("🔢 شماره‌ها: روشن", "🔢 Numbers: on") else AppLang.t("🔢 شماره‌ها: خاموش", "🔢 Numbers: off")
+        val mark = if (playModel.rotates) AppLang.t("🧭 نشانهٔ جهت", "🧭 Direction marks") else AppLang.t("🔢 شماره‌ها", "🔢 Numbers")
+        fun numText() = mark + if (b.showNumbers) AppLang.t(": روشن", ": on") else AppLang.t(": خاموش", ": off")
         numBtn.text = numText()
         numBtn.setOnClickListener {
             fx(PuzzleEvent.TICK)
@@ -743,12 +794,12 @@ class PicturePuzzleDialog private constructor(
         resultBox = rb
         playCol.addView(rb, st.lp(10))
 
-        val restored = saved != null && b.restore(bmp, n, saved.perm, saved.moves)
+        val restored = saved != null && b.restore(bmp, n, saved.perm, saved.moves, playModel)
         if (restored) {
             startTimer(saved.elapsedMs)
         } else {
             PuzzleStore.clearProgress(act)
-            b.start(bmp, n)
+            b.start(bmp, n, playModel)
             startTimer(0L)
         }
         updateStats()
@@ -769,7 +820,7 @@ class PicturePuzzleDialog private constructor(
             orientation = LinearLayout.VERTICAL
             setPadding(st.dp(20), st.dp(12), st.dp(20), 0)
         }
-        box.addView(sizeControl(playN) { chosen = it })
+        box.addView(sizeControl(playN, playModel) { chosen = it })
         AlertDialog.Builder(act)
             .setTitle(AppLang.t("تعداد تکه‌ها", "Number of pieces"))
             .setMessage(AppLang.t("با تغییر اندازه، جورچین از نو درهم ریخته می‌شود.", "Changing the size reshuffles the puzzle."))
@@ -788,20 +839,20 @@ class PicturePuzzleDialog private constructor(
         val b = board ?: return
         if (!playing || b.solved || b.moves == 0) return
         val el = if (running && !paused) baseElapsed + (SystemClock.elapsedRealtime() - resumeAt) else elapsed
-        PuzzleStore.saveProgress(act, PuzzleStore.Progress(img.id, b.n, b.exportPerm(), b.moves, el, dailyRun))
+        PuzzleStore.saveProgress(act, PuzzleStore.Progress(img.id, b.n, b.exportPerm(), b.moves, el, dailyRun, b.model))
     }
 
     private fun updateStats() {
         val b = board ?: return
         movesChip?.text = AppLang.t("حرکت ${b.moves}", "Moves ${b.moves}")
         timeChip?.text = "⏱ ${fmtTime(elapsed)}"
-        rightChip?.text = "✓ ${b.correctCount()}/${b.n * b.n}"
+        rightChip?.text = "✓ ${b.correctCount()}/${b.pieceCount()}"
     }
 
-    private fun starsFor(moves: Int, total: Int): Int {
+    private fun starsFor(moves: Int, par: Int): Int {
         var s = when {
-            moves <= (total * 1.4).toInt() + 1 -> 3
-            moves <= (total * 2.5).toInt() + 1 -> 2
+            moves <= (par * 1.4).toInt() + 1 -> 3
+            moves <= (par * 2.5).toInt() + 1 -> 2
             else -> 1
         }
         if (peeked || hinted) s = (s - 1).coerceAtLeast(1)
@@ -813,14 +864,16 @@ class PicturePuzzleDialog private constructor(
         val img = current ?: return
         val b = board ?: return
         val n = b.n
-        val total = n * n
+        val model = b.model
+        val total = b.pieceCount()
+        val size = sizeLabel(model, n)
         val moves = b.moves
         val ms = elapsed
-        val stars = starsFor(moves, total)
+        val stars = starsFor(moves, total * when (model) { PuzzleModel.RINGS -> 3; PuzzleModel.SPIN -> 2; else -> 1 })
         val day = DailyChallenge.dayNumber()
         val dailyBonus = dailyRun && !PuzzleStore.dailyDone(act, day)
-        val hadBefore = PuzzleStore.best(act, img.id, n) != null
-        val record = PuzzleStore.saveBest(act, img.id, n, moves, ms)
+        val hadBefore = PuzzleStore.best(act, img.id, n, model) != null
+        val record = PuzzleStore.saveBest(act, img.id, n, moves, ms, model)
         val pts = total * stars * 2 + if (dailyBonus) 50 else 0
         PuzzleStore.addSolve(act, total, pts)
         if (dailyBonus) PuzzleStore.setDailyDone(act, day)
@@ -858,8 +911,8 @@ class PicturePuzzleDialog private constructor(
         rb.addView(st.button(AppLang.t("🏅 رتبه‌بندی جورچین", "🏅 Puzzle leaderboard"), false) { PuzzleLeaderboardDialog.show(act) }, st.lp(6))
         rb.addView(st.button(AppLang.t("📤 اشتراک نتیجه", "📤 Share the result"), false) {
             val text = AppLang.t(
-                "🧩 جورچین نگاره (دبیره ایرانی)\n${img.title()} · ${n}×$n\n$moves حرکت · ${fmtTime(ms)} · ${st.stars(stars)}",
-                "🧩 Picture puzzle (Iranian Script)\n${img.title()} · ${n}x$n\n$moves moves · ${fmtTime(ms)} · ${st.stars(stars)}"
+                "🧩 جورچین نگاره (دبیره ایرانی)\n${img.title()} · ${model.icon} $size\n$moves حرکت · ${fmtTime(ms)} · ${st.stars(stars)}",
+                "🧩 Picture puzzle (Iranian Script)\n${img.title()} · ${model.icon} $size\n$moves moves · ${fmtTime(ms)} · ${st.stars(stars)}"
             )
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
