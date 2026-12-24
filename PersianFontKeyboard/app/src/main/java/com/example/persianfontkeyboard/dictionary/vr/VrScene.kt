@@ -194,7 +194,8 @@ internal object VrSceneBuilder {
         // تزئینات تازه
         frieze(plain, theme)
         if (stands) pedestals(stone, plain, theme)
-        if (theme == VrTheme.PERSEPOLIS) persepolisDecor(plain, theme)
+        skirting(stone)
+        if (theme == VrTheme.PERSEPOLIS) { persepolisDecor(plain, theme); cyrusCylinder(stone, plain, theme) }
 
         return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
     }
@@ -273,6 +274,46 @@ internal object VrSceneBuilder {
         stone.box(x, 5.88f, z, 1.90f, 0.24f, 0.70f, 0.78f, 0.74f, 0.70f)
     }
 
+    /** کرسی پایین و گیلویی پلکانی بالای دیوارهای بلند، برای عمق در همهٔ تم‌ها. */
+    private fun skirting(stone: VrMeshBuilder) {
+        for (side in floatArrayOf(-1f, 1f)) {
+            for ((y, depth) in listOf(0.06f to 0.22f, 0.17f to 0.14f, 5.62f to 0.14f, 5.74f to 0.24f)) {
+                stone.box(side * (HX - depth / 2f), y, 0f, depth, 0.12f, HZ * 2, 0.8f, 0.76f, 0.7f)
+            }
+        }
+    }
+
+    /** استوانهٔ کوروش (بازسازی بزرگ‌نمایی‌شده) در ویترین، روی پایهٔ سنگی. */
+    private fun cyrusCylinder(stone: VrMeshBuilder, plain: VrMeshBuilder, theme: VrTheme) {
+        val x = 2.4f; val z = 7f
+        stone.box(x, 0.1f, z, 1.5f, 0.2f, 0.9f, 0.55f, 0.5f, 0.45f)
+        stone.box(x, 0.55f, z, 1.15f, 0.7f, 0.6f, 0.7f, 0.65f, 0.58f)
+        stone.box(x, 0.95f, z, 1.35f, 0.1f, 0.75f, 0.55f, 0.5f, 0.45f)
+        // بدنهٔ بشکه‌ای از گِل پخته: وسط کلفت‌تر
+        val parts = listOf(0.15f to 0.17f, 0.17f to 0.205f, 0.26f to 0.22f, 0.17f to 0.205f, 0.15f to 0.17f)
+        var px = x - 0.45f
+        for ((len, rad) in parts) {
+            plain.cylinder(px, 1.25f, z, rad, len, 0, 18, 0.72f, 0.48f, 0.30f)
+            px += len
+        }
+        // سطرهای خط میخی دورتادور
+        for (row in 0 until 12) {
+            val a = (PI * 2 * row / 12).toFloat()
+            val dy = cos(a) * 0.222f; val dz = sin(a) * 0.222f
+            for (i in 0 until 9) {
+                val sx = x - 0.29f + i * 0.066f
+                plain.beam(sx, 1.25f + dy, z + dz, sx + 0.025f + (i * row % 3) * 0.01f, 1.25f + dy, z + dz, 0.012f, 0.32f, 0.19f, 0.11f)
+            }
+        }
+        // چهارچوب زرین ویترین
+        val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
+        for (cx in floatArrayOf(x - 0.64f, x + 0.64f)) for (cz in floatArrayOf(z - 0.34f, z + 0.34f)) {
+            plain.beam(cx, 1f, cz, cx, 1.7f, cz, 0.025f, r, g, b)
+            plain.beam(x, 1.7f, cz, cx, 1.7f, cz, 0.025f, r, g, b)
+            plain.beam(cx, 1.7f, z, cx, 1.7f, cz, 0.025f, r, g, b)
+        }
+    }
+
     /**
      * آرایهٔ تخت جمشید: ردیف سربازانِ نقش‌برجسته زیر لوح‌ها
      * (مثل پلکان آپادانا) و گل‌های رزت زرین زیر نوار بالایی دیوار.
@@ -286,6 +327,15 @@ internal object VrSceneBuilder {
             val wx = side * (HX - 0.06f)
             // کرسی‌چینِ پایین دیوار
             plain.box(wx, 0.07f, 0f, 0.08f, 0.14f, HZ * 2 - 0.4f, cr * 0.8f, cg * 0.8f, cb * 0.8f, 1f)
+            // لاماسو: گاو بالدار نگهبان با سر انسان، دو سوی لوح بزرگ
+            val lx = side * 4.4f; val lz = -HZ + 0.8f
+            plain.box(lx, 0.15f, lz, 1.0f, 0.3f, 1.4f, cr * 0.7f, cg * 0.7f, cb * 0.7f, 1f)
+            for (dx in floatArrayOf(-0.25f, 0.25f)) for (dz in floatArrayOf(-0.4f, 0.4f)) plain.box(lx + dx, 0.75f, lz + dz, 0.2f, 0.9f, 0.22f, cr, cg, cb, 1f)
+            plain.box(lx, 1.45f, lz, 0.75f, 0.6f, 1.15f, cr, cg, cb, 1f)
+            for (k in 0 until 5) plain.box(lx, 1.8f + k * 0.17f, lz - 0.1f - k * 0.1f, 0.84f - k * 0.04f, 0.15f, 0.8f - k * 0.12f, cr * 0.9f, cg * 0.9f, cb * 0.9f, 1f)
+            plain.box(lx, 2.05f, lz + 0.5f, 0.38f, 0.45f, 0.36f, cr, cg, cb, 1f)
+            plain.box(lx, 1.75f, lz + 0.66f, 0.3f, 0.35f, 0.12f, cr * 0.7f, cg * 0.7f, cb * 0.7f, 1f)
+            plain.box(lx, 2.37f, lz + 0.5f, 0.42f, 0.2f, 0.4f, gr, gg, gb, 1f)
             // ردیف سربازان (همه رو به انتهای تالار)
             for (i in 0 until 34) {
                 val zc = -12.9f + i * 0.78f
@@ -295,6 +345,15 @@ internal object VrSceneBuilder {
                 plain.box(wx, 1.19f, zc - 0.02f, 0.07f, 0.05f, 0.17f, cr * 0.9f, cg * 0.9f, cb * 0.9f, 1f)  // کلاه
                 plain.beam(wx, 0.12f, zc + 0.14f, wx, 1.22f, zc + 0.14f, 0.025f, cr * 0.85f, cg * 0.85f, cb * 0.85f)   // نیزه
                 if (i % 2 == 1) plain.box(wx, 0.80f, zc - 0.17f, 0.08f, 0.26f, 0.08f, cr * 0.9f, cg * 0.9f, cb * 0.9f, 1f)   // سپر
+            }
+            // کنگره‌های پلکانی بالای دیوار و سروهای میان سربازان (مثل آپادانا)
+            for (i in 0 until 30) {
+                val zc = -13f + i * 0.9f
+                for (k in 0 until 3) plain.box(wx, 4.6f + k * 0.14f, zc, 0.08f, 0.14f, 0.6f - k * 0.2f, cr, cg, cb, 1f)
+            }
+            for (i in 0 until 9) {
+                val zc = -11.73f + i * 3.12f
+                for (k in 0 until 6) plain.box(wx, 1.45f + k * 0.16f, zc, 0.07f, 0.17f, 0.42f - k * 0.065f, 0.42f, 0.47f, 0.32f, 1f)
             }
             // رزت‌های زرین زیر نوار بالا
             for (i in 0 until 28) {

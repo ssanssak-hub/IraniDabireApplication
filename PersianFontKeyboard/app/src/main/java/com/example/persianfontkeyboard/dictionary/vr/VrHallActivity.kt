@@ -63,6 +63,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private lateinit var glView: GLSurfaceView
     private lateinit var renderer: VrHallRenderer
     private lateinit var controls: VrControlView
+    private lateinit var actionRow: LinearLayout
     private lateinit var hud: FrameLayout
     private lateinit var hintView: TextView
     private lateinit var modeBtn: TextView
@@ -165,6 +166,23 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             addView(settingsBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
         }
         modeBtn = pill("") { toggleMode() }
+        val cameras = listOf("اول‌شخص", "اکشن", "روبه‌رو", "از بالا")
+        lateinit var camBtn: TextView
+        camBtn = pill("🎥 دوربین: ${cameras[0]}") {
+            renderer.cameraMode = (renderer.cameraMode + 1) % cameras.size
+            camBtn.text = "🎥 دوربین: ${cameras[renderer.cameraMode]}"
+        }
+        actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            addView(pill("📜 منشور کوروش") { showCyrusInfo() })
+            addView(camBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            lateinit var heroBtn: TextView
+            heroBtn = pill("👑 ${VrHero.values()[0].title}") { nextHero(); heroBtn.text = "👑 ${VrHero.values()[renderer.hero].title}" }
+            addView(heroBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            addView(pill("⤒ پرش") { doJump() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        }
+        hud.addView(actionRow, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), dp(64)) })
         hintView = pill("")
         hintView.textSize = 12.5f
         miniMap = VrMiniMapView(this, renderer)
@@ -241,6 +259,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         val chrome = if (stereo) View.GONE else View.VISIBLE
         topStart.visibility = chrome
         modeBtn.visibility = chrome
+        actionRow.visibility = chrome
         miniMap.visibility = if (!stereo && VrPrefs.minimap(this)) View.VISIBLE else View.GONE
         if (stereo) panelHost.visibility = View.GONE
         if (stereo) {
@@ -498,7 +517,37 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
     // ───────────────────────── کلید و دستهٔ بازی ─────────────────────────
 
+    private fun doJump() { if (renderer.jump()) VrJump.playSound() }
+
+    private fun nextHero() {
+        renderer.hero = (renderer.hero + 1) % VrHero.values().size
+        if (renderer.cameraMode == 0) renderer.cameraMode = 1
+    }
+
+    private fun showCyrusInfo() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("استوانهٔ کوروش (منشور حقوق بشر)")
+            .setMessage("استوانه‌ای از گِل پخته به درازای حدود ۲۳ سانتی‌متر، با خط میخی و زبان اکدی بابلی، که پس از گشودن بابل در سال ۵۳۹ پیش از میلاد به فرمان کوروش بزرگ نوشته شد.\n\n" +
+                "در آن از ورود بی‌جنگ به بابل، آرامش مردم، برداشتن بیگاری، بازگرداندن تندیس خدایان به نیایشگاه‌ها و بازگشت مردمان به سرزمین‌شان سخن رفته است.\n\n" +
+                "بسیاری آن را نخستین منشور حقوق بشر می‌خوانند، هرچند برخی تاریخ‌دانان آن را بیانیهٔ شاهانه به سنت میان‌رودان می‌دانند.\n\n" +
+                "این استوانه در ۱۸۷۹ در بابل (نه تخت جمشید) پیدا شد و اکنون در موزهٔ بریتانیاست؛ آنچه در تالار می‌بینید بازسازی نمادین است. در تم تخت جمشید، کمی جلوتر از نقطهٔ شروع و سمت راست قرار دارد.")
+            .setPositiveButton("بستن", null)
+            .show()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_C || keyCode == KeyEvent.KEYCODE_BUTTON_L1) {
+            if (event.repeatCount == 0) renderer.cameraMode = (renderer.cameraMode + 1) % 4
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_H || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            if (event.repeatCount == 0) nextHero()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            if (event.repeatCount == 0) doJump()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && phys.onBack(event)) return true
         if (phys.onKeyDown(keyCode, event)) return true
         when (keyCode) {

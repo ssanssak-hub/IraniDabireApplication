@@ -327,7 +327,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     /** بلورهای تعاملی (و پایه‌هایشان) فقط در حالت عینک و OpenXR در تالارند؛ نمایش عادی پنل ⚙ دارد. */
     private fun orbsActive(): Boolean = vrMode || xrActive
 
-    private fun resolvePos(x: Float, z: Float): FloatArray = VrHallLayout.resolve(x, z, orbsActive())
+    private fun resolvePos(x: Float, z: Float): FloatArray {
+        val p = VrHallLayout.resolve(x, z, orbsActive())
+        return if (theme == VrTheme.PERSEPOLIS) VrCharacters.pushOutOfCase(p[0], p[1]) else p
+    }
+    @Volatile var hero = 0
+    private val heroBatch = arrayOfNulls<Batch>(VrHero.values().size)
 
     /** برای نقشهٔ روی صفحه: [x، z، جهت x، جهت z] بیننده را در [out] می‌ریزد. */
     fun playerState(out: FloatArray) {
@@ -573,6 +578,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var width = 1
     private var height = 1
 
+    @Volatile var cameraMode = 0   // ۰ اول‌شخص، ۱ پشت سر، ۲ روبه‌رو، ۳ از بالا
+    @Volatile private var jumpT = -1f
+    private var jumpY = 0f
+    /** فقط وقتی روی زمین است؛ true یعنی پرش شروع شد. */
+    fun jump(): Boolean { if (jumpT >= 0f) return false; jumpT = 0f; return true }
     private var posX = VrHallLayout.START_X
     private var posZ = VrHallLayout.START_Z
     private var bodyYaw = 0f
@@ -664,7 +674,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         try {
             // زمینهٔ تازه: همهٔ شناسه‌های قبلی بی‌اعتبارند
             sceneProg = 0; retProg = 0; distProg = 0
-            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null
+            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null; heroBatch.fill(null)
             bannerBatch = null; chandBatch = null
             builtTheme = null
             quadVbo = 0; distVbo = 0
@@ -848,6 +858,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         computeBase()
 
         bobAge += dt
+        if (jumpT >= 0f) {
+            jumpT += dt
+            jumpY = VrJump.height(jumpT)
+            if (jumpT >= VrJump.SECONDS) jumpT = -1f
+        }
         val pg = pendingGlide
         if (pg >= 0) { pendingGlide = -1; if (!gliding) startGlide(pg) }
 
@@ -1160,6 +1175,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
     /** بروزرسانی منطق یک فریم OpenXR: حرکت، دسته‌ها، نشانه‌گیری و انتخاب. */
     fun xrUpdate(dt: Float, dtMs: Long, f: FloatArray) {
+        if (jumpT >= 0f) {
+            jumpT += dt
+            jumpY = VrJump.height(jumpT)
+            if (jumpT >= VrJump.SECONDS) jumpT = -1f
+        }
         uploadPending()
         updateEnv((SystemClock.uptimeMillis() % 1_000_000L) / 1000f)
 
@@ -1271,6 +1291,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val secNow = hv(h, VrXrFrame.H_SECONDARY) > 0.5f
             val pressed = (trigNow && !handTrig[h]) || (primNow && !handPrim[h])
             val closePressed = secNow && !handSec[h]
+            if (closePressed && !isCardOpen() && jump()) VrJump.playSound()
             handTrig[h] = trigNow; handPrim[h] = primNow; handSec[h] = secNow
             if (pressed && handOn[h]) {
                 pointerHand = h
@@ -1347,6 +1368,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val o = VrXrFrame.EYE + eye * VrXrFrame.EYE_STRIDE
         VrXrMath.poseToMatrix(eyeM, f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + 6])
         Matrix.multiplyMM(worldM, 0, rig, 0, eyeM, 0)
+        worldM[13] += jumpY * 0.5f   // نصف ارتفاع برای کاهش سرگیجه
         if (!Matrix.invertM(view, 0, worldM, 0)) return
         eyePos[0] = worldM[12]; eyePos[1] = worldM[13]; eyePos[2] = worldM[14]
         val fr = VrXrMath.frustum(f[o + 7], f[o + 8], f[o + 9], f[o + 10], 0.05f)
@@ -1465,8 +1487,27 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val rl = max(1e-4f, sqrt(rx * rx + ry * ry + rz * rz))
         val ex = posX + rx / rl * offset
         val bob = if (headBob && !vrMode && !xrActive) -0.03f * sin(PI.toFloat() * min(1f, bobAge / 0.4f)) else 0f
-        val ey = EYE_Y + bob + ry / rl * offset
+        val ey = EYE_Y + bob + jumpY + ry / rl * offset
         val ez = posZ + rz / rl * offset
+        val cam = if (xrActive) 0 else cameraMode
+        val fl = max(1e-4f, sqrt(base[2] * base[2] + base[10] * base[10]))
+        val fx = -base[2] / fl; val fz = -base[10] / fl
+        if (vrMode && cam == 1) {   // سوم‌شخص با حفظ چرخش سر
+            val tx = ex - fx * 2f; val ty = ey + 0.4f; val tz = ez - fz * 2f
+            Matrix.translateM(out, 0, base, 0, -tx, -ty, -tz)
+            return floatArrayOf(tx, ty, tz)
+        }
+        if (cam != 0 && !vrMode) {
+            val back = when (cam) { 1 -> 2.1f; 2 -> -3f; else -> 1.5f }
+            val side = if (cam == 1) 0.55f else 0f
+            val cx = (posX - fx * back - fz * side).coerceIn(-VrHallLayout.HALF_X + 0.4f, VrHallLayout.HALF_X - 0.4f)
+            val cz = (posZ - fz * back + fx * side).coerceIn(-VrHallLayout.HALF_Z + 0.4f, VrHallLayout.HALF_Z - 0.4f)
+            val cy = (if (cam == 3) VrHallLayout.HEIGHT - 0.3f else 2.05f) + jumpY * 0.4f
+            val ahead = if (cam == 1) 3f else 0f
+            val lookY = if (cam == 1) 1.45f - base[6] * 4f else 1.1f + jumpY
+            Matrix.setLookAtM(out, 0, cx, cy, cz, posX + fx * ahead - fz * side, lookY, posZ + fz * ahead + fx * side, 0f, 1f, 0f)
+            return floatArrayOf(cx, cy, cz)
+        }
         Matrix.translateM(out, 0, base, 0, -ex, -ey, -ez)
         return floatArrayOf(ex, ey, ez)
     }
@@ -1625,6 +1666,20 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 setLook(rgbF(oc, 0), rgbF(oc, 1), rgbF(oc, 2), 1f, 0.95f, false)
                 drawBatch(ob, whiteTex)
             }
+            bindSceneVbo(quadVbo)
+        }
+
+        // کاراکتر تاریخی (در نماهای بیرونی؛ در VR گوشی فقط نمای اکشن)
+        if (!xrActive && (cameraMode == 1 || (cameraMode != 0 && !vrMode))) {
+            val fl = max(1e-4f, sqrt(base[2] * base[2] + base[10] * base[10]))
+            val h = hero
+            val batch = heroBatch[h] ?: upload(VrCharacters.mesh(VrHero.values()[h])).also { heroBatch[h] = it }
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, posX, jumpY + abs(sin((posX + posZ) * 5f)) * 0.04f, posZ)
+            Matrix.rotateM(model, 0, Math.toDegrees(atan2(base[2] / fl, base[10] / fl).toDouble()).toFloat(), 0f, 1f, 0f)
+            GLES20.glUniformMatrix4fv(sModel, 1, false, model, 0)
+            setLook(1f, 1f, 1f, 1f, 0.3f, false)
+            drawBatch(batch, whiteTex)
             bindSceneVbo(quadVbo)
         }
 
