@@ -149,6 +149,7 @@ object FreeDesignProject {
         root.put("textLineMult", canvas.textSettings.lineSpacingMult.toDouble())
         root.put("textLetterSpacing", canvas.textSettings.letterSpacing.toDouble())
         root.put("textDecoration", canvas.textSettings.decoration)
+        root.put("textStyleExtra", canvas.textSettings.styleExtra)
         root.put("textColorEffect", canvas.textSettings.colorEffect)
         root.put("textColorA", canvas.textSettings.colorA)
         root.put("textColorB", canvas.textSettings.colorB)
@@ -449,6 +450,7 @@ object FreeDesignProject {
             lineSpacingMult = root.optDouble("textLineMult", 1.0).toFloat(),
             letterSpacing = root.optDouble("textLetterSpacing", 0.0).toFloat(),
             decoration = root.optInt("textDecoration", 0),
+            styleExtra = root.optInt("textStyleExtra", 0),
             colorEffect = root.optInt("textColorEffect", 0),
             colorA = root.optInt("textColorA", 0xFFD32F2F.toInt()),
             colorB = root.optInt("textColorB", 0xFF1565C0.toInt()),

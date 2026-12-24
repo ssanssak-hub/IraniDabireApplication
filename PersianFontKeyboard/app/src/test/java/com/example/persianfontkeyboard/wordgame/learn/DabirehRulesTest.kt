@@ -164,4 +164,23 @@ class DabirehRulesTest {
         assertTrue(DabirehCore.explainRules("اَو").any { it.contains("AV") })
         assertTrue(DabirehCore.explainRules("نَو").any { it.contains("AV") })
     }
+
+    // ───────── تشدید، K/G و ذ ─────────
+
+    @Test fun shaddaDoublesTheConsonantNotTheVowel() {
+        assertEquals("mUAllIm", k("مُعَلِّم"))
+        assertEquals("nAjjar", k("نَجّار"))
+        assertEquals("qUVVAt", k("قُوَّت"))
+        assertEquals("sAyyId", k("سَیِّد"))
+        assertEquals("AVVAl", k("اَوَّل"))
+        assertEquals("sIKKI", k("سِکِّه"))
+    }
+
+    @Test fun kgAfterVowelBeforeConsonantOrEnd() {
+        assertEquals("sAG", k("سَگ"))
+        assertEquals("paK", k("پاک"))
+        assertEquals("AKbAr", k("اَکبَر"))
+        assertEquals("kar", k("کار"))
+        assertEquals("sg", k("سگ"))
+    }
 }

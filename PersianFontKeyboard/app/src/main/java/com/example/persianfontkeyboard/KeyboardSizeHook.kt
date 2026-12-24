@@ -18,6 +18,11 @@ object KeyboardSizeHook {
 
     private val controllers = WeakHashMap<Activity, KeyboardSizeController>()
 
+    /** پنجرهٔ «ابعاد کیبورد» را از منو باز می‌کند (همان پنجرهٔ دستگیرهٔ بالای کیبورد). */
+    fun openDialog(activity: Activity) {
+        controllers[activity]?.openDialog()
+    }
+
     fun install(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
 

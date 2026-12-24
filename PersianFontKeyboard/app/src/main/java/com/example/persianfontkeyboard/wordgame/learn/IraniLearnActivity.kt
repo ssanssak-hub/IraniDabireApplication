@@ -104,6 +104,7 @@ class IraniLearnActivity : AppCompatActivity() {
     private var outL: TextView? = null
     private var outP: TextView? = null
     private var convStatus: TextView? = null
+    private var convAdvice: TextView? = null
     private var convRules: TextView? = null
     private var exportStatus: TextView? = null
     private var convRows: List<LearnConverterExport.Row> = emptyList()
@@ -439,7 +440,7 @@ class IraniLearnActivity : AppCompatActivity() {
             add(rich("اگر روشن باشد و در مبدل لاتین اشتباه بنویسید، خودکار درست می‌شود (مثلاً پس از k و g حرف a یا e یا i بیاید، به c و ɟ تبدیل می‌شود).", 11.5f, dim = true), 2)
         }
         if (s.zalToggle) {
-            add(switchRow("اعمال خودکار دستور ذ در مبدل", LearnSettings.zalRule(this)) { LearnSettings.setZalRule(this, it) }, 10)
+            add(rich("در مبدل خط به خط، وقتی خط ورودی فارسی-عربی باشد این دستور همیشه خودکار اعمال می‌شود و نوشتهٔ فارسی-عربی شما تغییر نمی‌کند.", 11.5f, dim = true), 10)
         }
         if (s.showWordList && s.words.isNotEmpty()) {
             add(st.label("واژه‌ها (دبیره ایرانی · لاتین · فارسی-عربی)", 13f, bold = true), 14)
@@ -870,11 +871,10 @@ class IraniLearnActivity : AppCompatActivity() {
         val eMax = numberBox(LearnSettings.maxScore(this)); lay.addView(eMax, st.lp(4))
         val sLock = switchRow("قفل‌بودن مرحله‌های بعدی", LearnSettings.lockStages(this)) {}
         val sLoose = switchRow("در لاتین نبودن نشانهٔ بلندی (ā ← a) خطا نباشد", LearnSettings.looseLatin(this)) {}
-        val sZal = switchRow("اعمال خودکار دستور ذ", LearnSettings.zalRule(this)) {}
         val sUv = switchRow("ـُو ← Uv (نُو ← nUv)", LearnSettings.uvRule(this)) {}
         val sIgi = switchRow("IGi برای هر واژهٔ پایان‌یافته با «گی» (رنگی ← rnIGi)", LearnSettings.igiRule(this)) {}
         val sKg = switchRow("اصلاح خودکار k,g و c,ɟ (با اجازهٔ من)", LearnSettings.autoFixKg(this)) {}
-        for (v in listOf(sLock, sLoose, sZal, sIgi, sUv, sKg)) lay.addView(v, st.lp(8))
+        for (v in listOf(sLock, sLoose, sIgi, sUv, sKg)) lay.addView(v, st.lp(8))
         AlertDialog.Builder(this)
             .setTitle("تنظیمات آموزش")
             .setView(ScrollView(this).also { it.addView(lay) })
@@ -886,7 +886,6 @@ class IraniLearnActivity : AppCompatActivity() {
                 LearnSettings.setMaxScore(this, eMax.text.toString().toIntOrNull() ?: 100)
                 LearnSettings.setLockStages(this, sLock.isChecked)
                 LearnSettings.setLooseLatin(this, sLoose.isChecked)
-                LearnSettings.setZalRule(this, sZal.isChecked)
                 LearnSettings.setIgiRule(this, sIgi.isChecked)
                 LearnSettings.setUvRule(this, sUv.isChecked)
                 LearnSettings.setAutoFixKg(this, sKg.isChecked)
@@ -915,6 +914,11 @@ class IraniLearnActivity : AppCompatActivity() {
         sp.setSelection(convSource)
         add(sp, 4)
 
+        convAdvice = st.label(
+            "💡 برای تبدیل بهتر خط به خط، متن فارسی-عربی را اعراب‌گذاری کنید (ـَ ـِ ـُ ـّ). بدون اعراب، مصوت‌های کوتاه و قاعدهٔ K و G درست تشخیص داده نمی‌شوند.",
+            12.5f, bold = true
+        ).also { it.visibility = if (convSource == 1) View.VISIBLE else View.GONE; add(it, 6) }
+
         applyConvFont()
         detach(convBox)
         add(convBox, 8)
@@ -923,7 +927,6 @@ class IraniLearnActivity : AppCompatActivity() {
         add(convToolsRow(), 6)
 
         add(switchRow("اصلاح خودکار k,g و c,ɟ (با اجازهٔ من)", LearnSettings.autoFixKg(this)) { LearnSettings.setAutoFixKg(this, it); runConvert(true) }, 8)
-        add(switchRow("اعمال خودکار دستور ذ", LearnSettings.zalRule(this)) { LearnSettings.setZalRule(this, it); runConvert(false) }, 2)
         add(switchRow("IGi برای هر واژهٔ پایان‌یافته با «گی» (مثلاً رنگی ← rnIGi)", LearnSettings.igiRule(this)) { LearnSettings.setIgiRule(this, it); runConvert(false) }, 2)
         add(switchRow("ـُو ← Uv (مثلاً نُو ← nUv)", LearnSettings.uvRule(this)) { LearnSettings.setUvRule(this, it); runConvert(false) }, 2)
         add(st.button("📌 استثناهای من (واژه‌هایی که همیشه به شکل دلخواه من نوشته شوند)") { showExceptionsDialog() }, 4)
@@ -1038,7 +1041,7 @@ class IraniLearnActivity : AppCompatActivity() {
         if (t.isEmpty()) return ""
         return try {
             val arabic = DabirehCore.isArabicScript(t)
-            val zal = LearnSettings.zalRule(this)
+            val zal = true // متن فارسی-عربی همیشه با دستور ذ تبدیل می‌شود
             when (convSource) {
                 0 -> if (arabic) DabirehCore.keysToLatin(p2k(DabirehCore.normalizePersian(t), zal)) else t
                 1 -> if (arabic) t else DabirehCore.keysToPersian(DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t)))
@@ -1225,7 +1228,6 @@ class IraniLearnActivity : AppCompatActivity() {
                 text = fixed
             }
         }
-        val zal = LearnSettings.zalRule(this)
         val ownExc = LearnSettings.exceptionMap(this)
         var matched = 0
         var total = 0
@@ -1265,7 +1267,7 @@ class IraniLearnActivity : AppCompatActivity() {
                     total++
                     val own = ownExc[DabirehCore.canonPersian(m.value)]
                     val e = if (own != null) null else lexicon.byPersian(m.value)
-                    val k = if (own != null) { matched++; own } else if (e != null) { matched++; e.keys } else p2k(m.value, zal)
+                    val k = if (own != null) { matched++; own } else if (e != null) { matched++; e.keys } else p2k(m.value, true) // دستور ذ برای ورودی فارسی-عربی همیشه اعمال می‌شود
                     kl.add(k)
                     k
                 }
@@ -1294,6 +1296,7 @@ class IraniLearnActivity : AppCompatActivity() {
                 word.findAll(keys).map { it.value }.toList().forEachIndexed { i, k -> triples.add(Triple(k, ll[i], pl[i])) }
             }
         }
+        convAdvice?.visibility = if (convSource == 1) View.VISIBLE else View.GONE
         outD?.text = keys
         outL?.text = latin
         outP?.text = persian

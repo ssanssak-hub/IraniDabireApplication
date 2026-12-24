@@ -319,6 +319,12 @@ object ShortcutsManager {
         Builtin("toggle_system_keyboard", AppLang.t("باز / بستن کیبورد گوشی (صفحهٔ اصلی)", "Open / close the phone keyboard (main screen)"), AppLang.t("کیبورد گوشی", "Phone keyboard"), null, 0f, 0),
         Builtin("toggle_book_rules", AppLang.t("روشن/خاموش: اعمال قوانین خط پهلوی کتابی (صفحهٔ اصلی)", "On/Off: apply Book Pahlavi script rules (main screen)"), AppLang.t("قوانین پهلوی", "Pahlavi rules"), null, 0f, 0),
         Builtin("toggle_book_alt", AppLang.t("روشن/خاموش: استفاده از حروف جایگزین پهلوی کتابی (صفحهٔ اصلی)", "On/Off: use Book Pahlavi alternative letters (main screen)"), AppLang.t("حروف جایگزین", "Alt. letters"), null, 0f, 0)
+    ) + listOf(
+        Builtin("text_settings", AppLang.t("تنظیمات متن (صفحهٔ اصلی)", "Text settings (main screen)"), AppLang.t("تنظیم متن", "Text settings"), null, 0f, R.drawable.ic_btn_text_settings),
+        Builtin("text_presets", AppLang.t("پیش‌تنظیم‌های متن (صفحهٔ اصلی)", "Text presets (main screen)"), AppLang.t("پیش‌تنظیم", "Presets"), "✨", 18f, 0),
+        Builtin("font_bigger", AppLang.t("بزرگ‌تر کردن فونت (صفحهٔ اصلی)", "Bigger font (main screen)"), AppLang.t("بزرگ‌تر", "Bigger"), "A+", 18f, 0),
+        Builtin("font_smaller", AppLang.t("کوچک‌تر کردن فونت (صفحهٔ اصلی)", "Smaller font (main screen)"), AppLang.t("کوچک‌تر", "Smaller"), "A−", 18f, 0),
+        Builtin("keyboard_size", AppLang.t("ابعاد کیبورد اپلیکیشن (صفحهٔ اصلی)", "App keyboard size (main screen)"), AppLang.t("ابعاد کیبورد", "Keyboard size"), "⇲", 20f, 0)
     ) + INSERT_CHARS.map { Builtin(INS_PREFIX + it.id, it.label, it.caption, it.glyph ?: it.text, it.glyphSp, 0) }
 
     /** این دو آیتم منو با میانبرهای «واگردانی» و «تکرار» یکی‌اند و در فهرست انتخاب تکراری نشان داده نمی‌شوند. */
@@ -335,7 +341,7 @@ object ShortcutsManager {
             raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         }
         return Config(
-            enabled = p.getBoolean(K_ENABLED, false),
+            enabled = p.getBoolean(K_ENABLED, true),
             showTop = p.getBoolean(K_SHOW_TOP, false),
             showKeyboard = p.getBoolean(K_SHOW_KEYBOARD, true),
             layoutMode = p.getInt(K_LAYOUT, LAYOUT_SCROLL).coerceIn(0, 1),

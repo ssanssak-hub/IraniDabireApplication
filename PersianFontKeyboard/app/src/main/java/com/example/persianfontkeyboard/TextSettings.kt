@@ -82,7 +82,9 @@ data class TextSettings(
      * اندازهٔ فونت بر حسب sp — همان مقدار TextSizeManager صفحهٔ اصلی.
      * با تغییر در تنظیمات متن یا اسلایدر صفحهٔ اصلی هر دو همیشه یکی می‌مانند.
      */
-    val textSizeSp: Float = TextSizeManager.DEFAULT_SP
+    val textSizeSp: Float = TextSizeManager.DEFAULT_SP,
+    /** سبک‌های اضافه (بیتی): ۱ توخالی، ۲ خیلی ضخیم، ۴ کشیده، ۸ فشرده، ۱۶ مایل به چپ. */
+    val styleExtra: Int = 0
 ) {
     val underline: Boolean get() = decoration and 1 != 0
     val strike: Boolean get() = decoration and 2 != 0
@@ -101,6 +103,7 @@ data class TextSettings(
             lineLetterCustom = normalizeLineLetter(lineLetterCustom),
             lineLabelOrder = lineLabelOrder.coerceIn(0, 1),
             decoration = d and 3,
+            styleExtra = styleExtra and 31,
             alignment = alignment.coerceIn(0, 3),
             lineSpacing = lineSpacing.coerceIn(0f, 40f),
             lineSpacingMult = lineSpacingMult.coerceIn(0.6f, 3f),
@@ -157,6 +160,7 @@ data class TextSettings(
         private const val TA = "text_alpha"
         private const val GA = "gradient_angle"
         private const val TS = "text_size_sp"
+        private const val SX = "style_extra"
         private const val USER_PRESETS = "user_presets"
         private const val MAX_USER_PRESETS = 20
 
@@ -164,7 +168,10 @@ data class TextSettings(
             AppLang.t("معمولی", "Normal"), AppLang.t("وسط کلمه بزرگ‌تر", "Larger middle of word"), AppLang.t("وسط کلمه کوچک‌تر", "Smaller middle of word"), AppLang.t("موجی", "Wavy"), AppLang.t("تاج کلاسیک", "Classic crown"),
             AppLang.t("حرف اول بزرگ", "Large first letter"), AppLang.t("حرف آخر بزرگ", "Large last letter"), AppLang.t("کلمه‌های متناوب (بزرگ/کوچک)", "Alternating words (large/small)"),
             AppLang.t("پلکانی صعودی", "Rising steps"), AppLang.t("پلکانی نزولی", "Falling steps"), AppLang.t("کلمهٔ اول بزرگ", "Large first word"),
-            AppLang.t("زیگزاگ", "Zigzag"), AppLang.t("موج نرم", "Soft wave"), AppLang.t("حروف تصادفی‌اندازه", "Random letter sizes")
+            AppLang.t("زیگزاگ", "Zigzag"), AppLang.t("موج نرم", "Soft wave"), AppLang.t("حروف تصادفی‌اندازه", "Random letter sizes"),
+            AppLang.t("دو سر کلمه بزرگ", "Large word ends"), AppLang.t("کوه (وسط بلند)", "Mountain (tall middle)"),
+            AppLang.t("دره (وسط کوتاه)", "Valley (short middle)"), AppLang.t("سرآغاز (نخستین حرف بسیار بزرگ)", "Drop capital (very large first letter)"),
+            AppLang.t("خط اول بزرگ (عنوان)", "Large first line (title)"), AppLang.t("کلمهٔ آخر بزرگ", "Large last word")
         )
 
         val colorEffectLabels = listOf(
@@ -172,7 +179,9 @@ data class TextSettings(
             AppLang.t("رنگین‌کمان حروف", "Letter rainbow"), AppLang.t("گرادیان دورنگ", "Two-color gradient"), AppLang.t("حروف دورنگ متناوب", "Alternating two-color letters"),
             AppLang.t("گرادیان پیوسته", "Continuous gradient"), AppLang.t("گرادیان سه‌رنگ", "Three-color gradient"), AppLang.t("رنگین‌کمان پاستلی", "Pastel rainbow"),
             AppLang.t("آتش", "Fire"), AppLang.t("اقیانوس", "Ocean"), AppLang.t("نئون سه‌رنگ", "Three-color neon"),
-            AppLang.t("غروب", "Sunset"), AppLang.t("یخ", "Ice"), AppLang.t("طلایی درخشان", "Shiny gold")
+            AppLang.t("غروب", "Sunset"), AppLang.t("یخ", "Ice"), AppLang.t("طلایی درخشان", "Shiny gold"),
+            AppLang.t("جنگل", "Forest"), AppLang.t("انار", "Pomegranate"), AppLang.t("فیروزه", "Turquoise"),
+            AppLang.t("نقره‌ای", "Silver"), AppLang.t("شفق", "Aurora"), AppLang.t("کهکشان", "Galaxy"), AppLang.t("زعفران", "Saffron")
         )
 
         val alignLabels = listOf(AppLang.t("راست", "Right"), AppLang.t("وسط", "Center"), AppLang.t("چپ", "Left"), AppLang.t("دوطرفه", "Justify"))
@@ -206,7 +215,8 @@ data class TextSettings(
                 wordSpacing = p.getFloat(WS, 0f), indentFirst = p.getFloat(IF, 0f),
                 indentRest = p.getFloat(IR, 0f), paragraphGap = p.getFloat(PG, 0f),
                 textAlpha = p.getInt(TA, 100), gradientAngle = p.getInt(GA, 0),
-                textSizeSp = TextSizeManager.get(context)
+                textSizeSp = TextSizeManager.get(context),
+                styleExtra = p.getInt(SX, 0)
             ).normalized()
         }
 
@@ -231,7 +241,7 @@ data class TextSettings(
                 .putFloat(WS, n.wordSpacing).putFloat(IF, n.indentFirst)
                 .putFloat(IR, n.indentRest).putFloat(PG, n.paragraphGap)
                 .putInt(TA, n.textAlpha).putInt(GA, n.gradientAngle)
-                .putFloat(TS, n.textSizeSp).apply()
+                .putFloat(TS, n.textSizeSp).putInt(SX, n.styleExtra).apply()
             // همان منبع واحد صفحهٔ اصلی
             TextSizeManager.set(context, n.textSizeSp)
         }
@@ -254,7 +264,7 @@ data class TextSettings(
             put(HL, s.highlight); put(HC, s.highlightColor); put(OW, s.outlineWidth.toDouble())
             put(OC, s.outlineColor); put(WS, s.wordSpacing.toDouble()); put(IF, s.indentFirst.toDouble())
             put(IR, s.indentRest.toDouble()); put(PG, s.paragraphGap.toDouble()); put(TA, s.textAlpha)
-            put(GA, s.gradientAngle); put(TS, s.textSizeSp.toDouble())
+            put(GA, s.gradientAngle); put(TS, s.textSizeSp.toDouble()); put(SX, s.styleExtra)
         }
 
         fun fromJson(o: JSONObject): TextSettings = TextSettings(
@@ -277,7 +287,8 @@ data class TextSettings(
             wordSpacing = o.optDouble(WS, 0.0).toFloat(), indentFirst = o.optDouble(IF, 0.0).toFloat(),
             indentRest = o.optDouble(IR, 0.0).toFloat(), paragraphGap = o.optDouble(PG, 0.0).toFloat(),
             textAlpha = o.optInt(TA, 100), gradientAngle = o.optInt(GA, 0),
-            textSizeSp = o.optDouble(TS, TextSizeManager.DEFAULT_SP.toDouble()).toFloat()
+            textSizeSp = o.optDouble(TS, TextSizeManager.DEFAULT_SP.toDouble()).toFloat(),
+            styleExtra = o.optInt(SX, 0)
         ).normalized()
 
         fun userPresets(context: Context): List<Pair<String, TextSettings>> {
@@ -365,6 +376,22 @@ private class TsWordSpacingSpan(private val px: Float) : MetricAffectingSpan() {
 }
 
 /** شفافیت کلی متن؛ باید آخرین span رنگ باشد تا روی رنگ‌های دیگر هم اثر بگذارد. */
+private class TsStyleSpan(private val bits: Int) : MetricAffectingSpan() {
+    override fun updateDrawState(tp: TextPaint) {
+        shape(tp)
+        if (bits and 3 != 0) {
+            val hollow = bits and 1 != 0
+            tp.style = if (hollow) Paint.Style.STROKE else Paint.Style.FILL_AND_STROKE
+            tp.strokeWidth = tp.textSize * (if (hollow) 0.025f else 0.045f)
+        }
+    }
+    override fun updateMeasureState(tp: TextPaint) = shape(tp)
+    private fun shape(tp: TextPaint) {
+        if (bits and 4 != 0) tp.textScaleX = tp.textScaleX * 1.3f
+        if (bits and 8 != 0) tp.textScaleX = tp.textScaleX * 0.75f
+        if (bits and 16 != 0) tp.textSkewX = 0.25f
+    }
+}
 private class TsAlphaSpan(private val percent: Int) : CharacterStyle() {
     override fun updateDrawState(tp: TextPaint) {
         tp.alpha = tp.alpha * percent / 100
@@ -494,6 +521,7 @@ object TextSettingsApplier {
         e.getSpans(0, e.length, TsGapSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsWordSpacingSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsAlphaSpan::class.java).forEach { e.removeSpan(it) }
+        e.getSpans(0, e.length, TsStyleSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsGradientSpan::class.java).forEach { e.removeSpan(it) }
         e.getSpans(0, e.length, TsGradient3Span::class.java).forEach { e.removeSpan(it) }
         if (e.isEmpty()) return
@@ -517,6 +545,7 @@ object TextSettingsApplier {
             e.setSpan(TsWordSpacingSpan(s.wordSpacing * scale), 0, e.length, FLAGS)
         }
         applyFancy(e, text, s)
+        if (s.styleExtra != 0) e.setSpan(TsStyleSpan(s.styleExtra), 0, e.length, FLAGS)
         if (s.textAlpha < 100) e.setSpan(TsAlphaSpan(s.textAlpha), 0, e.length, FLAGS)
     }
 
@@ -587,8 +616,20 @@ object TextSettingsApplier {
         return out
     }
 
+    /** افکت‌های رنگ ثابت (از «جنگل» به بعد)، هر کدام سه رنگ پشت سر هم. */
+    private const val FIRST_FIXED_EFFECT = 15
+    private val fixedGradients = listOf(
+        intArrayOf(0xFF1B5E20.toInt(), 0xFF43A047.toInt(), 0xFF827717.toInt()), // جنگل
+        intArrayOf(0xFF880E4F.toInt(), 0xFFD50000.toInt(), 0xFFFF6E40.toInt()), // انار
+        intArrayOf(0xFF006064.toInt(), 0xFF00ACC1.toInt(), 0xFF1DE9B6.toInt()), // فیروزه
+        intArrayOf(0xFF546E7A.toInt(), 0xFFB0BEC5.toInt(), 0xFF607D8B.toInt()), // نقره‌ای
+        intArrayOf(0xFF00C853.toInt(), 0xFF00B0FF.toInt(), 0xFFAA00FF.toInt()), // شفق
+        intArrayOf(0xFF311B92.toInt(), 0xFF7C4DFF.toInt(), 0xFFF50057.toInt()), // کهکشان
+        intArrayOf(0xFFBF360C.toInt(), 0xFFFF8F00.toInt(), 0xFFFFC400.toInt())  // زعفران
+    )
+
     private fun applyColorEffect(e: Spannable, text: String, s: TextSettings, alpha: Int) {
-        val letterLevel = s.colorEffect in 3..5 && text.length <= LETTER_LEVEL_LIMIT
+        val letterLevel = (s.colorEffect in 3..5 || s.colorEffect >= FIRST_FIXED_EFFECT) && text.length <= LETTER_LEVEL_LIMIT
         val list = tokens(text, letterLevel)
         val n = list.size
         if (n == 0) return
@@ -631,7 +672,10 @@ object TextSettingsApplier {
                     val gold = blend(0xFFFFD700.toInt(), 0xFFFF8F00.toInt(), (kotlin.math.sin(idx * 1.7) * 0.5 + 0.5).toFloat())
                     blend(gold, 0xFFFFF8E1.toInt(), 0.25f)
                 }
-                else -> continue
+                else -> {
+                    val stops = fixedGradients.getOrNull(s.colorEffect - FIRST_FIXED_EFFECT) ?: continue
+                    if (t < 0.5f) blend(stops[0], stops[1], t * 2f) else blend(stops[1], stops[2], (t - 0.5f) * 2f)
+                }
             }
             e.setSpan(TsColorSpan(withAlpha(color, alpha)), r[0], r[1], FLAGS)
         }
@@ -641,6 +685,21 @@ object TextSettingsApplier {
 
     private fun applyFancy(e: Spannable, text: String, s: TextSettings) {
         if (s.fancyScale == 0) return
+        if (s.fancyScale == 17) { // سرآغاز: نخستین حرف متن
+            val first = text.indexOfFirst { !it.isWhitespace() }
+            if (first >= 0) e.setSpan(TsFancySpan(2.0f), first, first + Character.charCount(text.codePointAt(first)), FLAGS)
+            return
+        }
+        if (s.fancyScale == 18) { // خط اول بزرگ
+            val end = text.indexOf('\n').let { if (it < 0) text.length else it }
+            if (end > 0) e.setSpan(TsFancySpan(1.45f), 0, end, FLAGS)
+            return
+        }
+        if (s.fancyScale == 19) { // کلمهٔ آخر بزرگ
+            val last = tokens(text, false).lastOrNull() ?: return
+            e.setSpan(TsFancySpan(1.5f), last[0], last[1], FLAGS)
+            return
+        }
         var start = 0
         var wordIndex = 0
         while (start < text.length) {
@@ -713,6 +772,20 @@ object TextSettingsApplier {
                         i += n
                     }
                 }
+                14 -> if (len >= 2) {
+                    e.setSpan(TsFancySpan(1.45f), start, start + Character.charCount(text.codePointAt(start)), FLAGS)
+                    e.setSpan(TsFancySpan(1.45f), end - Character.charCount(text.codePointBefore(end)), end, FLAGS)
+                }
+                15, 16 -> if (len >= 2 && text.length <= LETTER_LEVEL_LIMIT) {
+                    var i = start
+                    while (i < end) {
+                        val n = Character.charCount(text.codePointAt(i))
+                        val arch = kotlin.math.sin((i - start) / (len - 1f) * Math.PI).toFloat().coerceIn(0f, 1f)
+                        val scale = if (s.fancyScale == 15) 0.85f + 0.55f * arch else 1.35f - 0.55f * arch
+                        e.setSpan(TsFancySpan(scale), i, i + n, FLAGS)
+                        i += n
+                    }
+                }
             }
             wordIndex++
             start = end
@@ -768,7 +841,17 @@ object TextSettingsApplier {
         Preset(AppLang.t("یخ", "Ice")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 13, shadow = true, shadowRadius = 10f, shadowColor = 0x884DD0E1.toInt()) },
         Preset(AppLang.t("طلایی درخشان", "Shiny gold")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 14, shadow = true, shadowRadius = 16f, shadowDx = 0f, shadowDy = 0f, shadowColor = 0xAAFFD700.toInt(), letterSpacing = 0.03f) },
         Preset(AppLang.t("زیگزاگ", "Zigzag")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, fancyScale = 11, colorEffect = 2) },
-        Preset(AppLang.t("موج نرم", "Soft wave")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, fancyScale = 12, colorEffect = 6, colorA = 0xFF7C4DFF.toInt(), colorB = 0xFF00BFA5.toInt()) }
+        Preset(AppLang.t("موج نرم", "Soft wave")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, fancyScale = 12, colorEffect = 6, colorA = 0xFF7C4DFF.toInt(), colorB = 0xFF00BFA5.toInt()) },
+        Preset(AppLang.t("توخالی", "Hollow")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, styleExtra = 1) },
+        Preset(AppLang.t("پوستر", "Poster")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, styleExtra = 2 or 8, fancyScale = 18, colorEffect = 16) },
+        Preset(AppLang.t("سرآغاز", "Drop capital")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 3, fancyScale = 17, lineSpacingMult = 1.2f) },
+        Preset(AppLang.t("انار", "Pomegranate")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 16) },
+        Preset(AppLang.t("جنگل", "Forest")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 15) },
+        Preset(AppLang.t("فیروزه", "Turquoise")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 17, fancyScale = 15) },
+        Preset(AppLang.t("نقره‌ای", "Silver")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, styleExtra = 4, colorEffect = 18, shadow = true, shadowRadius = 3f, shadowColor = 0x99000000.toInt()) },
+        Preset(AppLang.t("شفق", "Aurora")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 19, fancyScale = 12) },
+        Preset(AppLang.t("کهکشان", "Galaxy")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 1, colorEffect = 20, shadow = true, shadowRadius = 14f, shadowDx = 0f, shadowDy = 0f, shadowColor = 0x997C4DFF.toInt()) },
+        Preset(AppLang.t("زعفرانی", "Saffron")) { TextSettings(lineNumbering = it.lineNumbering, alignment = 1, effect = 3, colorEffect = 21, fancyScale = 14) }
     )
 
     private val palette = intArrayOf(
@@ -781,7 +864,11 @@ object TextSettingsApplier {
         0xFF009688.toInt(), 0xFF00796B.toInt(), 0xFF388E3C.toInt(), 0xFF4CAF50.toInt(),
         0xFF8BC34A.toInt(), 0xFFCDDC39.toInt(), 0xFFFBC02D.toInt(), 0xFFFFC107.toInt(),
         0xFFFFA000.toInt(), 0xFFFF9800.toInt(), 0xFFFF6D00.toInt(), 0xFFFF5722.toInt(),
-        0xFF795548.toInt(), 0xFF8D6E63.toInt(), 0xFFB8860B.toInt(), 0xFFFFD54F.toInt()
+        0xFF795548.toInt(), 0xFF8D6E63.toInt(), 0xFFB8860B.toInt(), 0xFFFFD54F.toInt(),
+        0xFF880E4F.toInt(), 0xFF4A148C.toInt(), 0xFF1A237E.toInt(), 0xFF0D47A1.toInt(),
+        0xFF006064.toInt(), 0xFF1DE9B6.toInt(), 0xFF1B5E20.toInt(), 0xFF827717.toInt(),
+        0xFFBF360C.toInt(), 0xFF3E2723.toInt(), 0xFFFFAB91.toInt(), 0xFFF8BBD0.toInt(),
+        0xFFD1C4E9.toInt(), 0xFFB3E5FC.toInt(), 0xFFC8E6C9.toInt(), 0xFFFFF9C4.toInt()
     )
 
     private val highlightPalette = intArrayOf(
@@ -791,6 +878,23 @@ object TextSettingsApplier {
     )
 
     private val SAMPLE: String get() = AppLang.t("نمونهٔ متن فارسی با حروف چسبان\nSample text 123 — پهلوی و میخی", "Sample text with joined letters: متن نمونهٔ فارسی\nSample text 123 — پهلوی و میخی")
+
+    /** انتخاب سریع پیش‌تنظیم (میانبر «پیش‌تنظیم متن»)؛ پیش‌تنظیم‌های خود کاربر اول می‌آیند. */
+    fun showPresetChooser(activity: AppCompatActivity, onApplied: (TextSettings) -> Unit) {
+        val current = TextSettings.load(activity)
+        val mine = TextSettings.userPresets(activity)
+        val names = mine.map { "★ " + it.first } + presets.map { it.title }
+        AlertDialog.Builder(activity).setTitle(AppLang.t("پیش‌تنظیم متن", "Text preset"))
+            .setItems(names.toTypedArray()) { _, i ->
+                val s = if (i < mine.size) mine[i].second
+                else presets[i - mine.size].make(current).copy(textSizeSp = current.textSizeSp).normalized()
+                TextSettings.save(activity, s)
+                TextColorManager.setColor(activity, if (s.textColor != 0) s.textColor else null)
+                onApplied(s)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled(MenuTarget.TEXT_SETTINGS)
+    }
 
     fun showDialog(activity: AppCompatActivity, onApplied: (TextSettings) -> Unit) {
         var s = TextSettings.load(activity)
@@ -808,13 +912,7 @@ object TextSettingsApplier {
             textSize = s.textSizeSp
             setTextColor(cText)
             textDirection = AppLang.textDirection
-            minHeight = dp(92)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(cBg)
-                setStroke(dp(1), cAccent)
-            }
             setText(SAMPLE, TextView.BufferType.SPANNABLE)
         }
 
@@ -939,7 +1037,7 @@ object TextSettingsApplier {
             val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             presets.forEach { p ->
                 presetRow.addView(chip(p.title, false) {
-                    s = p.make(s).normalized()
+                    s = p.make(s).copy(textSizeSp = s.textSizeSp).normalized() // اندازهٔ فونت کاربر حفظ می‌شود
                     render()
                 }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(4), dp(2)) })
             }
@@ -1059,7 +1157,7 @@ object TextSettingsApplier {
                 s = s.copy(textAlpha = it + 10)
             })
 
-            content.addView(title(AppLang.t("سبک متن", "Text style"), AppLang.t("هر چهار گزینه با هم قابل‌ترکیب‌اند.", "All four options can be combined.")))
+            content.addView(title(AppLang.t("سبک متن", "Text style"), AppLang.t("گزینه‌ها با هم ترکیب می‌شوند (کشیده و فشرده جای هم را می‌گیرند).", "Options can be combined (wide and narrow replace each other).")))
             val styleRow = GridLayout(activity).apply { columnCount = 4 }
             fun styleChip(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
                 val lp = GridLayout.LayoutParams().apply {
@@ -1084,6 +1182,15 @@ object TextSettingsApplier {
             styleChip(AppLang.t("خط‌خورده", "Strikethrough"), s.strike) { on ->
                 s = s.copy(decoration = if (on) s.decoration or 2 else s.decoration and 2.inv())
             }
+            fun extraChip(label: String, bit: Int, excludes: Int = 0) =
+                styleChip(label, s.styleExtra and bit != 0) { on ->
+                    s = s.copy(styleExtra = if (on) (s.styleExtra and excludes.inv()) or bit else s.styleExtra and bit.inv())
+                }
+            extraChip(AppLang.t("توخالی", "Hollow"), 1, 2)
+            extraChip(AppLang.t("خیلی ضخیم", "Extra bold"), 2, 1)
+            extraChip(AppLang.t("کشیده", "Wide"), 4, 8)
+            extraChip(AppLang.t("فشرده", "Narrow"), 8, 4)
+            extraChip(AppLang.t("مایل به چپ", "Back slant"), 16)
             content.addView(styleRow)
 
             content.addView(title(AppLang.t("اندازهٔ فانتزی حروف", "Fancy letter size"), AppLang.t("روی کلمه‌ها اعمال می‌شود؛ متن واقعی تغییر نمی‌کند.", "Applies to words; the actual text doesn't change.")))
@@ -1115,7 +1222,7 @@ object TextSettingsApplier {
                 }
                 render()
             })
-            if (s.colorEffect != 0 && s.colorEffect != 2 && s.colorEffect != 3) {
+            if (s.colorEffect in 1 until FIRST_FIXED_EFFECT && s.colorEffect !in intArrayOf(2, 3, 8, 12, 13, 14)) {
                 content.addView(TextView(activity).apply {
                     this.text = AppLang.t("رنگ اول", "First color")
                     textSize = 11f
@@ -1303,17 +1410,35 @@ object TextSettingsApplier {
         }
         render()
 
-        val maxH = (activity.resources.displayMetrics.heightPixels * 0.52f).toInt()
+        val screenH = activity.resources.displayMetrics.heightPixels
+        val maxH = (screenH * 0.44f).toInt()
         val scroll = object : android.widget.ScrollView(activity) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val h = android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST)
                 super.onMeasure(widthMeasureSpec, h)
             }
         }.apply { addView(content) }
+        // کادر پیش‌نمایش سقف ارتفاع دارد و خودش اسکرول می‌شود تا با فونت بزرگ گزینه‌ها را نپوشاند
+        val previewMax = maxOf((screenH * 0.22f).toInt(), dp(72))
+        preview.minHeight = minOf(dp(92), previewMax)
+        val previewBox = object : android.widget.ScrollView(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val h = android.view.View.MeasureSpec.makeMeasureSpec(previewMax, android.view.View.MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, h)
+            }
+        }.apply {
+            isScrollbarFadingEnabled = false
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(cBg)
+                setStroke(dp(1), cAccent)
+            }
+            addView(preview)
+        }
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), 0)
-            addView(preview, LinearLayout.LayoutParams(-1, -2))
+            addView(previewBox, LinearLayout.LayoutParams(-1, -2))
             addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
 

@@ -776,7 +776,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
 
     /** کادر «متن و رنگ»؛ هم از دکمهٔ «تنظیمات متن» و هم از آیتم «تنظیمات متن» منوی اصلی باز می‌شود. */
     private fun showTextAndColorDialog() {
-        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"))
+        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"), AppLang.t("ابعاد کیبورد اپلیکیشن", "App keyboard size"))
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("متن و رنگ", "Text & color"))
             .setItems(items) { _, which ->
@@ -788,6 +788,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                     1 -> showTextColorPicker()
                     2 -> paletteFromImageLauncher.launch("image/*")
                     3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
+                    4 -> KeyboardSizeHook.openDialog(this) // همان پنجرهٔ دستگیرهٔ بالای کیبورد
                 }
             }.show()
     }
@@ -1056,6 +1057,11 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                 ClipboardHistory.showDialog(this) { insertAtCursor(it) }
             }
             "clear" -> confirmClearText()
+            "text_settings" -> TextSettingsApplier.showDialog(this) { applyTextSettingsAndColor(it) }
+            "text_presets" -> TextSettingsApplier.showPresetChooser(this) { applyTextSettingsAndColor(it) }
+            "font_bigger" -> stepFontSize(2f)
+            "font_smaller" -> stepFontSize(-2f)
+            "keyboard_size" -> KeyboardSizeHook.openDialog(this)
             "apply_menu_look" -> MainMenuApply.pressApply(this, MenuTarget.TEXT_FRAME)
             "export_pdf" -> exportPdf()
             "export_docx" -> exportDocx()
@@ -1136,6 +1142,17 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
             else AppLang.t("حالت تمرکز خاموش", "Focus mode off"),
             Toast.LENGTH_SHORT
         ).show()
+    }
+
+    private fun applyTextSettingsAndColor(settings: TextSettings) {
+        applyTextSettings(settings)
+        applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
+    }
+
+    /** میانبرهای A+ و A−: اندازهٔ فونت مشترک با اسلایدر و تنظیمات متن. */
+    private fun stepFontSize(delta: Float) {
+        val size = (TextSizeManager.get(this) + delta).coerceIn(TextSizeManager.MIN_SP, 60f)
+        applyTextSettings(TextSettings.load(this).copy(textSizeSp = size))
     }
 
     private fun applyTextSettings(settings: TextSettings) {

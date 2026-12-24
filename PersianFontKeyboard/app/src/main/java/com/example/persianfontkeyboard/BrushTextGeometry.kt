@@ -235,6 +235,31 @@ object BrushTextGeometry {
             .build()
     }
 
+    /**
+     * حاشیهٔ لازمِ ماسک تا هیچ بخشی از حروف بریده نشود: بیرون‌زدگیِ واقعیِ جوهرِ هر سطر از جعبهٔ چیدمان.
+     * حاشیه دو طرف یکسان است تا مرکز ماسک همان مرکز چیدمان بماند.
+     */
+    private fun inkPadding(layout: StaticLayout, width: Int): Pair<Int, Int> {
+        val paint = layout.paint
+        val text = layout.text.toString()
+        val r = android.graphics.Rect()
+        var overX = 0f
+        var overY = 0f
+        for (i in 0 until layout.lineCount) {
+            val start = layout.getLineStart(i)
+            val end = layout.getLineVisibleEnd(i)
+            if (end <= start) continue
+            paint.getTextBounds(text, start, end, r)
+            val base = layout.getLineBaseline(i).toFloat()
+            val left = layout.getLineLeft(i)
+            overY = maxOf(overY, -(base + r.top), base + r.bottom - layout.height)
+            overX = maxOf(overX, -(left + r.left), left + r.right - width)
+        }
+        // اندکی حاشیهٔ اضافه برای اثر ضخیم/کج و گردکردن‌ها
+        val extra = ceil(paint.textSize * 0.15f).toInt()
+        return Pair(PAD + extra + ceil(overX).toInt(), PAD + extra + ceil(overY).toInt())
+    }
+
     private fun build(text: String, tf: Typeface, sizePx: Float, maxW: Int, rtl: Boolean, mode: Int): BrushGeometry {
         if (text.isBlank() || sizePx < 1f) return BrushGeometry.EMPTY
         // اندازهٔ اولیه (مقیاس ۱) برای تعیین مقیاس کاری
@@ -248,13 +273,16 @@ object BrushTextGeometry {
         while (s > 0.2f && (lw1 * s + 2 * PAD) * (lh1 * s + 2 * PAD) > 1_300_000f) s *= 0.85f
         val wSc = ceil((lw1 * s).toDouble()).toInt().coerceAtLeast(2)
         val layout = makeLayout(text, tf, sizePx * s, wSc, rtl)
-        val bw = wSc + 2 * PAD
-        val bh = layout.height.coerceAtLeast(2) + 2 * PAD
+        // برخی حرف‌ها (در دبیره ایرانی e q j l K E و …) از مرز ascent/descent فونت یا پهنای خود بیرون می‌زنند؛
+        // اگر حاشیهٔ ماسک کم باشد بریده می‌شوند و قلم روی آن‌ها نمی‌نشیند.
+        val (padX, padY) = inkPadding(layout, wSc)
+        val bw = wSc + 2 * padX
+        val bh = layout.height.coerceAtLeast(2) + 2 * padY
         val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val px = IntArray(bw * bh)
         try {
             val c = Canvas(bmp)
-            c.translate(PAD.toFloat(), PAD.toFloat())
+            c.translate(padX.toFloat(), padY.toFloat())
             layout.draw(c)
             bmp.getPixels(px, 0, bw, 0, 0, bw, bh)
         } finally {
@@ -262,7 +290,7 @@ object BrushTextGeometry {
         }
         val mask = ByteArray(bw * bh)
         for (i in px.indices) if ((px[i] ushr 24) >= 100) mask[i] = 1
-        // حاشیهٔ یک‌پیکسلی همیشه صفر است (PAD)
+        // حاشیهٔ دور ماسک همیشه صفر است (دست‌کم PAD)
         val strokeWork = estimateStrokeWidth(mask, bw, bh).coerceAtLeast(2f)
 
         val work: ByteArray = if (mode == BrushTextSpec.MODE_OUTLINE) {

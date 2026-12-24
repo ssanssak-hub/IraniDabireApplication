@@ -313,6 +313,11 @@ object DabirehCore {
     private const val FATHA = '\u064E'
     private const val KASRA = '\u0650'
     private const val DAMMA = '\u064F'
+    private const val SHADDA = '\u0651'
+
+    /** یونیکد (NFC) تشدید را پس از فتحه/ضمه/کسره می‌گذارد؛ آن را بی‌درنگ پس از همخوان خودش برمی‌گردانیم. */
+    private val marksBeforeShadda = Regex("([\\u064B-\\u0650]+)\u0651")
+    private fun shaddaFirst(s: String): String = marksBeforeShadda.replace(s) { "\u0651" + it.groupValues[1] }
 
     /** نشانگر موقت واژهٔ «تغییر» (استثنا: tAPwir). */
     private const val TAGHYIR = '\uE001'
@@ -335,14 +340,17 @@ object DabirehCore {
         val rawNorm = stripMarks(raw)
         val keepZal = !zalRule || zalStems.any { rawNorm.contains(it) }
         var w = normalizePersian(raw).replace("\u0640", "")
-        w = taghyirRe.replace(w, TAGHYIR.toString())
+        w = shaddaFirst(taghyirRe.replace(w, TAGHYIR.toString()))
         val suffix = ArrayList<String>()
         if (w.endsWith("هایی")) { suffix.addAll(listOf("h", "a", "y", "i")); w = w.dropLast(4) }
         else if (w.endsWith("های")) { suffix.addAll(listOf("h", "a", "y", "P!")); w = w.dropLast(3) }
         val n = w.length
         val out = ArrayList<String>()
-        fun prevLetter(idx: Int): Char? { var k = idx - 1; while (k >= 0 && stripMarks(w[k].toString()).isEmpty()) k--; return if (k >= 0) w[k] else null }
-        fun nextLetter(idx: Int): Char? { var k = idx + 1; while (k < n && stripMarks(w[k].toString()).isEmpty()) k++; return if (k < n) w[k] else null }
+        fun hasShadda(idx: Int) = idx + 1 < n && w[idx + 1] == SHADDA
+        // «و» و «ی» تشدیددار همخوان‌اند، نه حرف مصوت
+        fun letterAt(k: Int): Char = if (hasShadda(k)) SHADDA else w[k]
+        fun prevLetter(idx: Int): Char? { var k = idx - 1; while (k >= 0 && stripMarks(w[k].toString()).isEmpty()) k--; return if (k >= 0) letterAt(k) else null }
+        fun nextLetter(idx: Int): Char? { var k = idx + 1; while (k < n && stripMarks(w[k].toString()).isEmpty()) k++; return if (k < n) letterAt(k) else null }
         val isBeh = stripMarks(w) == "به"
         // واژهٔ خواجه/خواجگی همیشه IGi دارد؛ برای بقیه، IGi پس از «ه» همیشه و برای هر واژهٔ گی‌دار فقط اگر کاربر بخواهد ([igiAll])
         val igiForced = rawNorm.contains("خواج")
@@ -350,11 +358,11 @@ object DabirehCore {
         loop@ while (i < n) {
             val c = w[i]
             // اُو (ow) ← Uv
-            if (c == 'ا' && i + 2 < n && w[i + 1] == DAMMA && w[i + 2] == 'و') {
+            if (c == 'ا' && i + 2 < n && w[i + 1] == DAMMA && w[i + 2] == 'و' && !hasShadda(i + 2)) {
                 out.add("U"); out.add("v"); i += 3; continue@loop
             }
             // ـُو (ضمه + و) ← Uv، در میانه و پایان واژه
-            if (uvDamma && c == DAMMA && i + 1 < n && w[i + 1] == 'و') {
+            if (uvDamma && c == DAMMA && i + 1 < n && w[i + 1] == 'و' && !hasShadda(i + 1)) {
                 out.add("U"); out.add("v"); i += 2; continue@loop
             }
             when (c) {
@@ -363,7 +371,7 @@ object DabirehCore {
                     // واو معادله: خوا ← xa ، خوی ← xi ، خو+دیگر ← xU (هر جای واژه)
                     var j = i + 1
                     if (j < n && w[j] == DAMMA) j++
-                    if (j + 1 < n && w[j] == 'و') {
+                    if (j + 1 < n && w[j] == 'و' && !hasShadda(j)) {
                         val nx2 = w[j + 1]
                         out.add("x")
                         when (nx2) {
@@ -377,8 +385,8 @@ object DabirehCore {
                 'آ' -> if (i == 0 || w[i - 1] == ZWNJ) out.add("a") else { out.add("P!"); out.add("a") }
                 'ا' -> {
                     val nx = if (i + 1 < n) w[i + 1] else null
-                    if (i == 0 && nx == 'ی') { out.add("i"); i++ }
-                    else if (i == 0 && nx == 'و') { out.add("u"); i++ }
+                    if (i == 0 && nx == 'ی' && !hasShadda(i + 1)) { out.add("i"); i++ }
+                    else if (i == 0 && nx == 'و' && !hasShadda(i + 1)) { out.add("u"); i++ }
                     else if (i == 0 && (nx == FATHA || nx == KASRA || nx == DAMMA)) { /* الفِ حامل مصوت: خودِ نشانه مصوت را می‌نویسد */ }
                     else if (i == 0) out.add("A") else out.add("a")
                 }
@@ -387,9 +395,11 @@ object DabirehCore {
                 'ء' -> out.add("P")
                 'ی' -> {
                     val pm = if (i > 0) w[i - 1] else null
-                    if (pm == KASRA) {
+                    if (hasShadda(i)) {
+                        out.add("y")                           // «یّ» همخوان است
+                    } else if (pm == KASRA) {
                         out.add("y")                           // ـِی ← Iy
-                    } else if (i + 1 < n && w[i + 1] == 'ی') {
+                    } else if (i + 1 < n && w[i + 1] == 'ی' && !hasShadda(i + 1)) {
                         out.add("i"); out.add("y"); i++        // دو «ی» پشت هم ← iy
                     } else {
                         val pv = prevLetter(i); val nx = nextLetter(i)
@@ -401,19 +411,20 @@ object DabirehCore {
                     val pv = prevLetter(i)
                     // فتحه + و (اَو، ـَو، نَو) ← «و» همخوان: V  (AV ⇄ av)
                     val afterFatha = i > 0 && w[i - 1] == FATHA
-                    out.add(if (afterFatha || pv == null || isVowelLetter(pv)) "V" else "u")
+                    out.add(if (hasShadda(i) || afterFatha || pv == null || isVowelLetter(pv)) "V" else "u")
                 }
                 FATHA -> out.add("A")
                 KASRA -> out.add("I")
                 DAMMA -> out.add("U")
-                '\u0651' -> if (out.isNotEmpty()) out.add(out.last())
+                // تشدید فقط همخوان را دوبار می‌کند (هرگز مصوت را)
+                SHADDA -> out.lastOrNull()?.let { if (it != "P!" && it.first() !in vowelKeys) out.add(it) }
                 '\u0652', '\u0670' -> {}
                 'ه' -> {
                     val pv = prevLetter(i)
                     var j = i + 1
                     while (j < n && w[j] in '\u064B'..'\u0652') j++
                     val atEnd = j >= n || w[j] == ZWNJ
-                    val silent = atEnd && n > 1 && !isVowelLetter(pv)
+                    val silent = atEnd && !hasShadda(i) && n > 1 && !isVowelLetter(pv)
                     val restAfter = w.substring(i + 1).replace(ZWNJ.toString(), "")
                     if (restAfter == "گی" && pv != null && !isVowelLetter(pv)) {
                         // «ه» پیش از گی (خواجه‌گی): ناخوانا و جای آن را I در IGi می‌گیرد
@@ -451,22 +462,33 @@ object DabirehCore {
         return applyKaelil(chooseBackFront(out)).joinToString("") { if (it == "P!") "P" else it }
     }
 
-    /** k/g ← k,g یا K,G بر پایهٔ مصوت پسین (وگرنه پیشین). */
+    /**
+     * گزینش k,g یا K,G (لاتین c,ɟ):
+     *  • پس از مصوت و پیش از همخوان یا پایان واژه ← K,G (مانند سَگ sAG، پاک paK).
+     *  • پیش از مصوت: ā و o ← k,g ؛ a و e و i ← K,G ؛ پیش از u بر پایهٔ مصوت پیشین.
+     * همخوان تشدیددار (kk / gg) یکجا بررسی می‌شود تا هر دو یکسان نوشته شوند.
+     */
     private fun chooseBackFront(keys: List<String>): List<String> {
         val res = keys.toMutableList()
-        for (i in res.indices) {
-            val k = res[i]
-            if (k != "k" && k != "g" && k != "K" && k != "G") continue
-            var front = true
-            val nx = res.getOrNull(i + 1)?.firstOrNull()
-            val pv = res.getOrNull(i - 1)?.firstOrNull()
-            val decide: Char? = when {
-                nx != null && nx in vowelKeys && nx != 'u' -> nx
-                pv != null && pv in vowelKeys && pv != 'u' -> pv
-                else -> null
+        var i = 0
+        while (i < keys.size) {
+            val k = keys[i]
+            if (k != "k" && k != "g") { i++; continue }
+            var end = i + 1
+            while (end < keys.size && keys[end] == k) end++
+            val pv = keys.getOrNull(i - 1)?.firstOrNull()
+            // «ey» (I y) و «ow» (U v) نیز مصوت‌اند
+            val pv2 = keys.getOrNull(i - 2)
+            val afterVowel = pv != null && (pv in vowelKeys || (pv == 'y' && pv2 == "I") || (pv == 'v' && pv2 == "U"))
+            val nx = keys.getOrNull(end)?.firstOrNull()
+            val back = when {
+                nx == null || nx !in vowelKeys -> !afterVowel
+                nx != 'u' -> nx == 'a' || nx == 'U'
+                pv != null && pv in vowelKeys && pv != 'u' -> pv == 'a' || pv == 'U'
+                else -> true
             }
-            if (decide != null) front = decide == 'a' || decide == 'U'
-            res[i] = if (front) k.lowercase() else k.uppercase()
+            for (j in i until end) res[j] = if (back) k else k.uppercase()
+            i = end
         }
         return res
     }
@@ -543,6 +565,12 @@ object DabirehCore {
             if (w.indexOf('آ') > 0 && w[w.indexOf('آ') - 1] != ZWNJ) add("$word: آ در میانهٔ واژه ← Pa")
             if (w.contains("ا\u064Fو") || (uvDamma && w.contains("\u064Fو"))) add("$word: ـُو ← Uv")
             if (w.contains("\u064Eو")) add("$word: اَو / ـَو ← AV (لاتین av)")
+            if (w.contains(SHADDA)) add("$word: تشدید ← همخوان دوبار نوشته می‌شود")
+            if ('ذ' in bare) {
+                add(if (zalStems.any { stripMarks(word).contains(it) }) "$word: واژهٔ ذ‌دار فارسی ← ذ می‌ماند (Z / ð)"
+                else "$word: در فهرست ذ‌دارهای فارسی نیست ← ذ به ز (z)")
+            }
+            if (persianWordToKeys(word, true, igiAll, uvDamma).any { it == 'K' || it == 'G' }) add("$word: ک / گ ← K / G (لاتین c / ɟ)")
         }
         return lines
     }
