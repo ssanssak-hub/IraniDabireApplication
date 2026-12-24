@@ -383,10 +383,10 @@ class AssistantChatActivity : ComponentActivity() {
     }
 
     private fun showFile() {
-        val file = ChatStore.current.file
+        val file = ChatStore.current.file.takeIf { ChatStore.current.pending }
         fileChip.visibility = if (file == null) View.GONE else View.VISIBLE
         fileChip.text = "${file?.lineSequence()?.first()?.take(80)}   ✕"
-        val thumb = ChatStore.current.image?.let {
+        val thumb = ChatStore.current.image?.takeIf { file != null }?.let {
             android.graphics.BitmapFactory.decodeFile(it, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
         }?.let { android.graphics.drawable.BitmapDrawable(resources, it).apply { setBounds(0, 0, px(44), px(44)) } }
         fileChip.gravity = Gravity.CENTER_VERTICAL
@@ -410,7 +410,10 @@ class AssistantChatActivity : ComponentActivity() {
         log.removeAllViews()
         val chat = ChatStore.current
         greeting.visibility = if (chat.turns.isEmpty()) View.VISIBLE else View.GONE
-        chat.turns.forEach { bubble(it.first, true); answerActions(bubble(it.second, false)) }
+        chat.turns.forEachIndexed { i, turn ->
+            chat.files[i]?.let { fileCard(it) }
+            bubble(turn.first, true); answer(bubble("", false), turn.second)
+        }
         status.text = ""
         showModel()
         showFile()
@@ -442,6 +445,112 @@ class AssistantChatActivity : ComponentActivity() {
         return view
     }
 
+    private var reading = false
+
+    /** «نشانی\tنام» برای هر فیلم یا صدا؛ اگر دسترسی ماندگار نشود، نسخه‌ای در برنامه نگه داشته می‌شود. */
+    private fun keepMedia(uri: Uri): String? {
+        var name = uri.lastPathSegment.orEmpty().substringAfterLast('/')
+        runCatching { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0) ?: name
+        } }
+        val type = runCatching { contentResolver.getType(uri) }.getOrNull().orEmpty()
+        val known = setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "ts", "m4v", "flv", "mp3", "m4a", "ogg", "opus", "wav", "aac", "flac")
+        if (!type.startsWith("video/") && !type.startsWith("audio/") && name.substringAfterLast('.', "").lowercase() !in known) return null
+        val label = name.replace('\n', ' ').replace('\t', ' ')
+        val kept = runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isSuccess
+        val copy = if (kept) null else runCatching {
+            val dir = java.io.File(noBackupFilesDir, "assistant_video").apply { mkdirs() }
+            val file = java.io.File(dir, "${System.nanoTime()}.${name.substringAfterLast('.', "mp4").take(5)}")
+            contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            file.path
+        }.getOrNull()
+        return "${copy ?: uri}\t$label"
+    }
+
+    private fun fileCard(info: String) {
+        greeting.visibility = View.GONE
+        val name = info.substringBefore('\n')
+        val parts = info.split('\n')
+        val list = parts.drop(2).filter { it.isNotEmpty() }.map { it.substringBefore('\t') to it.substringAfter('\t', name) }
+        val media = list.firstOrNull()?.first
+        val details = {
+            val chat = ChatStore.current
+            val current = chat.file?.takeIf { it.lineSequence().first().take(80) == name }
+            val box = dialog().setTitle(name)
+                .setMessage(current?.take(4000) ?: "متن این فایل دیگر در حافظهٔ گفت‌وگو نیست.")
+                .setPositiveButton("بستن", null)
+            if (current != null) box.setNeutralButton("حذف از حافظهٔ گفت‌وگو") { _, _ ->
+                chat.file = null; chat.image = null; chat.media = null; chat.pending = false
+                ChatStore.save(applicationContext); showFile()
+            }
+            box.show()
+            Unit
+        }
+        val card = ChatCards.file(this, ink, surface, name, parts.getOrNull(1)?.ifEmpty { null }) {
+            if (media != null) play(media, name) else details()
+        }
+        if (media != null) card.setOnLongClickListener { details(); true }
+        log.addView(card, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.RIGHT; setMargins(px(48), px(8), 0, px(2)) })
+        val actions = LinearLayout(this)
+        list.forEachIndexed { i, (uri, title) ->
+            actions.addView(pill(if (list.size == 1) "▶ پخش، زیرنویس و دوبله" else "▶ ${i + 1}. ${title.take(24)}") { play(uri, title) })
+            if (uri.startsWith("content:")) actions.addView(pill("↗ برنامهٔ دیگر") { openOutside(uri) })
+        }
+        fun quick(label: String, prompt: String) = actions.addView(pill(label) {
+            if (working != null) return@pill
+            if (ChatStore.current.file?.lineSequence()?.first()?.take(80) != name) {
+                status.text = "متن این فایل دیگر در حافظهٔ گفت‌وگو نیست"; return@pill
+            }
+            val old = whole; whole = true; ask(prompt); whole = old
+        })
+        quick("📝 خلاصه", "این فایل را کامل خلاصه کن.")
+        quick("📌 نکته‌ها", "نکته‌های مهم این فایل را فهرست کن.")
+        quick("🌍 ترجمه", "متن این فایل را روان به فارسی ترجمه کن؛ اگر فارسی است به انگلیسی.")
+        val strip = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(actions) }
+        log.addView(strip, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.RIGHT })
+        toBottom()
+    }
+
+    /** برای قالبی که پخش‌کنندهٔ برنامه باز نمی‌کند. */
+    private fun openOutside(uri: String) {
+        val parsed = Uri.parse(uri)
+        runCatching {
+            val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(parsed, contentResolver.getType(parsed) ?: "video/*")
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(android.content.Intent.createChooser(view, "باز کردن با"))
+        }.onFailure { status.text = "فایل باز نشد؛ دوباره پیوستش کنید" }
+    }
+
+    /** همان پخش‌کنندهٔ «استودیو فیلم، زیرنویس و دوبله» با همهٔ تنظیماتش. */
+    private fun play(uri: String, title: String) {
+        voice.stop()
+        val player = com.example.persianfontkeyboard.LiveMoviePlayerActivity::class.java
+        val local = uri.startsWith("/")
+        runCatching {
+            startActivity(android.content.Intent(this, player)
+                .putExtra(com.example.persianfontkeyboard.LiveMoviePlayerActivity.EXTRA_MODE, if (local) com.example.persianfontkeyboard.LiveMoviePlayerActivity.MODE_FILE else com.example.persianfontkeyboard.LiveMoviePlayerActivity.MODE_URI)
+                .putExtra(if (local) com.example.persianfontkeyboard.LiveMoviePlayerActivity.EXTRA_FILE else com.example.persianfontkeyboard.LiveMoviePlayerActivity.EXTRA_URI, uri)
+                .putExtra(com.example.persianfontkeyboard.LiveMoviePlayerActivity.EXTRA_TITLE, title))
+        }.onFailure { status.text = "فایل باز نشد؛ دوباره پیوستش کنید" }
+    }
+
+    /** بدنهٔ پاسخ دیده می‌شود؛ مراحل و منابع جمع‌شده می‌مانند. */
+    private fun answer(reply: TextView, full: String) {
+        val a = ChatCards.parse(full)
+        reply.tag = full
+        reply.text = styled(a.body)
+        Linkify.addLinks(reply, Linkify.WEB_URLS)
+        if (a.steps.isNotEmpty()) {
+            val panel = ChatCards.Panel(this, ink)
+            panel.title("✓ ${a.steps.size} مرحله")
+            a.steps.forEach { panel.add(it) }
+            log.addView(panel.view, log.indexOfChild(reply))
+        }
+        if (a.sources.isNotEmpty()) log.addView(ChatCards.sources(this, ink, a.sources))
+        answerActions(reply)
+    }
+
     private fun toBottom() = scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
 
     private fun answerActions(reply: TextView) {
@@ -456,6 +565,19 @@ class AssistantChatActivity : ComponentActivity() {
         extras.addView(pill("📖 خواندن و نقل‌قول") {
             voice.stop()
             SentenceReader.show(this, answerText()) { q -> input.setText("دربارهٔ این بخش «$q»: "); input.setSelection(input.text.length); input.requestFocus() }
+        })
+        extras.addView(pill("🔁 پاسخ دوباره") {
+            val chat = ChatStore.current
+            val last = chat.turns.lastOrNull()
+            if (working != null || last == null || last.second != reply.tag) {
+                status.text = "فقط آخرین پاسخ را می‌توان دوباره ساخت"
+            } else {
+                val index = chat.turns.lastIndex
+                if (chat.file != null && chat.files[index]?.substringBefore('\n') == chat.file?.lineSequence()?.first()?.take(80)) chat.pending = true
+                if (chat.pending) chat.files.remove(index)
+                chat.turns.removeAt(index)
+                show(); ask(last.first)
+            }
         })
         extras.addView(pill("💡 پرسش بعدی") { if (working == null) suggest(answerText()) })
         log.addView(HorizontalScrollView(this).apply { addView(extras) })
@@ -501,13 +623,18 @@ class AssistantChatActivity : ComponentActivity() {
 
     private fun local(question: String, answer: String) {
         bubble(question, true)
-        answerActions(bubble(answer, false))
+        answer(bubble("", false), answer)
         finishTurn(ChatStore.current, question, answer)
     }
 
     private fun submit(question: String) {
-        if (question.isEmpty() || working != null) return
+        if (working != null) return
+        if (reading) { status.text = "فایل هنوز در حال خواندن است…"; return }
+        val pending = ChatStore.current.pending
+        if (question.isEmpty() && !pending) return
         input.setText("")
+        // پیام همراه فایل همیشه به مدل می‌رود
+        if (pending) { ask(question.ifEmpty { "این فایل را بررسی کن و خلاصه‌اش را بگو." }); return }
         if (tutor != null) { ask(question); return }
         ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second)?.let {
             local(question, it)
@@ -645,8 +772,25 @@ class AssistantChatActivity : ComponentActivity() {
         val cancel = AtomicBoolean(false)
         working = cancel
         sendState(true)
+        val fresh = chat.pending
+        if (fresh) {
+            val info = chat.file.orEmpty().lineSequence().first().take(80) + "\n" + chat.image.orEmpty() + "\n" + chat.media.orEmpty()
+            chat.files[chat.turns.size] = info
+            chat.pending = false
+            fileCard(info); showFile()
+        }
         bubble(question, true)
         val reply = bubble("در حال فکر کردن…", false)
+        val steps = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var live: ChatCards.Panel? = null
+        fun step(text: String) {
+            steps.add(text.replace('\n', ' '))
+            runOnUiThread {
+                if (isDestroyed || reply.parent !== log) return@runOnUiThread
+                val panel = live ?: ChatCards.Panel(this, ink).also { live = it; log.addView(it.view, log.indexOfChild(reply)) }
+                panel.title("⏳ $text"); panel.add(text); toBottom()
+            }
+        }
         val thinking = android.animation.ObjectAnimator.ofFloat(reply, "alpha", 1f, 0.3f).apply {
             duration = 650; repeatCount = android.animation.ValueAnimator.INFINITE
             repeatMode = android.animation.ValueAnimator.REVERSE; start()
@@ -667,8 +811,11 @@ class AssistantChatActivity : ComponentActivity() {
         // جستجو روی نخ جدا، تا صف مدل معطل اینترنت نماند
         Thread {
             var note = ""
+            if (fresh) step("📎 خواندن فایل پیوست")
+            if (useWeb) step("🌐 جستجوی وب و خواندن صفحه‌ها")
             val hits = if (!useWeb) emptyList() else try { search(ChatLogic.searchQuery(question, past.lastOrNull()?.first)) } catch (_: Exception) { note = "\n(جستجوی وب ممکن نشد؛ اینترنت گوشی را بررسی کنید)"; emptyList() }
             val sources = if (hits.isEmpty()) "" else "\n\nمنابع:\n" + hits.withIndex().joinToString("\n") { "[${it.index + 1}] ${it.value.title}\n${it.value.url}" }
+            if (hits.isNotEmpty()) step("📚 ${hits.size} منبع بررسی شد")
             AiRuntime.executor.execute {
                 val start = System.currentTimeMillis()
                 var partial = ""
@@ -683,14 +830,15 @@ class AssistantChatActivity : ComponentActivity() {
                         else hits.joinToString("\n\n") { "${it.title}\n${it.snippet}" }
                 } else try {
                     val material = if (!readWhole || attached == null) attached else ChatLogic.condense(attached, { cancel.get() }) { part, i, n ->
-                        progress("خواندن فایل: بخش $i از $n")
+                        step("📄 خواندن فایل: بخش $i از $n")
                         ChatLogic.clean(AiRuntime.ask(app, ChatLogic.SYSTEM, "نکته‌های مهم این متن را برای پرسش «${question.take(300)}» در چند خط کوتاه بنویس:\n$part"))
                     }
-                    val notes = if (!useDeep) "" else research(app, question, useWeb, { cancel.get() }, extra, ::progress)
+                    val notes = if (!useDeep) "" else research(app, question, useWeb, { cancel.get() }, extra, ::step)
                     val base = if (notes.isEmpty()) material else "یادداشت‌های پژوهش:\n$notes\n${material.orEmpty()}"
                     val known = if (tutor != null) null else runCatching { Knowledge.find(app, question) }.getOrNull()
                     if (known != null) note += "\n(از پوشهٔ دانش: ${known.first.joinToString("، ")})"
                     val context = if (known == null) base else "${known.second}\n${base.orEmpty()}"
+                    if (steps.isNotEmpty()) step("✍️ نوشتن پاسخ")
                     fun generate(limit: Int) = ChatLogic.clean(AiRuntime.ask(app, system,
                         ChatLogic.prompt(past, question, context, hits, memory, limit), { cancel.get() }, {
                         partial = ChatLogic.clean(it)
@@ -704,18 +852,18 @@ class AssistantChatActivity : ComponentActivity() {
                     text.ifEmpty { if (cancel.get()) "متوقف شد" else "مدل جوابی نداد." }
                 } catch (t: Throwable) { partial.ifEmpty { "خطا: ${t.message}\nاز «مدل‌ها ← عیب‌یابی» بررسی کنید." } }
                 val more = extra.distinct().filter { it !in sources }
-                val full = "$answer$note$sources" + if (more.isEmpty()) "" else
-                    (if (sources.isEmpty()) "\n\nمنابع:\n" else "\n") + more.joinToString("\n")
+                val list = listOf(sources.removePrefix("\n\nمنابع:\n"), more.joinToString("\n")).filter { it.isNotEmpty() }.joinToString("\n")
+                val done = synchronized(steps) { steps.toList() }
+                val full = "$answer$note" + if (list.isEmpty() && done.isEmpty()) "" else
+                    "\n\nمنابع:\n$list" + if (done.isEmpty()) "" else "\n\nمراحل:\n" + done.joinToString("\n")
                 runOnUiThread {
                     if (chat === ChatStore.current || chat in ChatStore.chats) finishTurn(chat, question, full)
                     if (working === cancel) { working = null; sendState(false) }
                     if (isDestroyed) return@runOnUiThread
                     thinking.cancel(); reply.alpha = 1f
-                    reply.tag = full
-                    reply.text = styled(full)
-                    Linkify.addLinks(reply, Linkify.WEB_URLS)
                     if (reply.parent === log) {
-                        answerActions(reply)
+                        live?.let { log.removeView(it.view) }
+                        answer(reply, full)
                         status.text = "زمان پاسخ: ${(System.currentTimeMillis() - start) / 1000} ثانیه"
                     }
                 }
@@ -839,7 +987,7 @@ class AssistantChatActivity : ComponentActivity() {
     /** خود گوشی سه نتیجهٔ اول را باز می‌کند و بخش مرتبط متن صفحه را برمی‌دارد، نه فقط خلاصهٔ موتور جستجو. */
     private fun readPages(hits: List<ChatLogic.Hit>, query: String): List<ChatLogic.Hit> {
         val pages = java.util.concurrent.ConcurrentHashMap<Int, String>()
-        val threads = hits.take(3).mapIndexed { i, hit ->
+        val threads = hits.take(8).mapIndexed { i, hit ->
             Thread {
                 runCatching {
                     // صفحه‌های این سه منبع متن مفیدی ندارند؛ همان خلاصه می‌ماند
@@ -849,16 +997,16 @@ class AssistantChatActivity : ComponentActivity() {
                     c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
                     try {
                         check(c.contentType.orEmpty().startsWith("text/html"))
-                        val html = c.inputStream.use { AttachReader.limited(it, 200_000) }
+                        val html = c.inputStream.use { AttachReader.limited(it, 400_000) }
                             .replace(Regex("(?is)<(script|style|nav|header|footer)\\b.*?</\\1>"), " ")
                         val text = ChatLogic.plain(html.replace(Regex("(?i)</(p|div|li|h\\d)>"), "\n"))
                             .replace(Regex("\\s+"), " ")
-                        if (text.length > 200) pages[i] = ChatLogic.excerpt(text, query, 1200)
+                        if (text.length > 200) pages[i] = ChatLogic.excerpt(text, query, 2000)
                     } finally { c.disconnect() }
                 }
             }.apply { isDaemon = true; start() }
         }
-        val deadline = System.currentTimeMillis() + 9_000
+        val deadline = System.currentTimeMillis() + 12_000
         threads.forEach { it.join(maxOf(1L, deadline - System.currentTimeMillis())) }
         return hits.mapIndexed { i, h -> pages[i]?.let { ChatLogic.Hit(h.title, h.url, it) } ?: h }
     }
@@ -870,7 +1018,7 @@ class AssistantChatActivity : ComponentActivity() {
         searchCache[query]?.let { if (System.currentTimeMillis() - it.first < 300_000) return it.second }
         val q = URLEncoder.encode(query.take(200), "UTF-8")
         fun wiki(lang: String): List<ChatLogic.Hit> {
-            val found = org.json.JSONObject(download("https://$lang.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=4&srsearch=$q"))
+            val found = org.json.JSONObject(download("https://$lang.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=6&srsearch=$q"))
                 .getJSONObject("query").getJSONArray("search")
             return (0 until found.length()).map {
                 val o = found.getJSONObject(it)
@@ -929,7 +1077,7 @@ class AssistantChatActivity : ComponentActivity() {
                 words.count { (hit.title + " " + hit.snippet).contains(it, ignoreCase = true) } * 3 +
                     same.size * 4 - same.minOf { it.first } +
                     if (hit.title.startsWith("GitHub: ") || hit.title.startsWith("Hugging Face: ")) 100 else 0
-            }.take(6).map { it.first().second }
+            }.take(15).map { it.first().second }
         if (best.isEmpty()) failures.peek()?.let { throw it }
         return readPages(best, query).also { if (it.isNotEmpty()) searchCache[query] = System.currentTimeMillis() to it }
     }
@@ -951,12 +1099,15 @@ class AssistantChatActivity : ComponentActivity() {
 
     private fun attach(uris: List<Uri>, then: String? = null) {
         status.text = "در حال خواندن فایل…"
+        reading = true
         val chat = ChatStore.current
         Thread {
             val results = uris.mapNotNull { uri ->
                 runCatching { AttachReader.read(applicationContext, uri) { p -> runOnUiThread { status.text = p } } }.getOrNull()
             }
+            val media = uris.mapNotNull { keepMedia(it) }.joinToString("\n")
             runOnUiThread {
+                reading = false
                 if (isDestroyed) return@runOnUiThread
                 if (results.isEmpty()) { status.text = "فایل خوانده نشد"; return@runOnUiThread }
                 // سهم هر فایل برابر است تا فایل بزرگ بقیه را بیرون نکند؛ نام همه در خط اول می‌آید
@@ -964,6 +1115,8 @@ class AssistantChatActivity : ComponentActivity() {
                     "${results.size} فایل: " + results.joinToString("، ") { it.text.substringBefore('\n') } + "\n\n" +
                         results.joinToString("\n\n") { "### " + it.text.take(400_000 / results.size) }
                 chat.image = results.firstNotNullOfOrNull { it.image }
+                chat.pending = true
+                chat.media = media.ifEmpty { null }
                 ChatStore.save(applicationContext)
                 status.text = if (results.size < uris.size) "بعضی فایل‌ها خوانده نشدند" else ""
                 showFile()
@@ -1012,6 +1165,9 @@ class AssistantChatActivity : ComponentActivity() {
             val turns = ChatStore.current.turns
             if (working == null && index < turns.size) {
                 turns.subList(index, turns.size).clear()
+                val chat = ChatStore.current
+                chat.pending = chat.files[index]?.substringBefore('\n') == chat.file?.lineSequence()?.first()?.take(80) && chat.file != null
+                chat.files.keys.removeAll { it >= index }
                 ChatStore.save(applicationContext)
                 show()
                 input.setText(text); input.setSelection(text.length); input.requestFocus()

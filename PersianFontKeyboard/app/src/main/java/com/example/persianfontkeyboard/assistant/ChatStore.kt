@@ -9,6 +9,12 @@ import java.io.File
 object ChatStore {
     class Chat(val turns: ArrayList<Pair<String, String>> = ArrayList(), var file: String? = null, var image: String? = null) {
         var pinned = false
+        /** فایل انتخاب‌شده‌ای که هنوز به گفت‌وگو ارسال نشده. */
+        var pending = false
+        /** نشانی فیلم یا صدای پیوست، برای پخش‌کنندهٔ استودیو. */
+        var media: String? = null
+        /** شمارهٔ نوبت ← "نام\nمسیر تصویر". */
+        val files = HashMap<Int, String>()
         fun title() = turns.firstOrNull()?.first?.replace('\n', ' ')?.take(40) ?: "گفت‌وگوی تازه"
     }
 
@@ -23,6 +29,9 @@ object ChatStore {
     private fun read(json: JSONObject): Chat {
         val chat = Chat(file = json.optString("file").ifEmpty { null }, image = json.optString("image").ifEmpty { null })
         chat.pinned = json.optBoolean("pinned")
+        chat.pending = json.optBoolean("pending")
+        chat.media = json.optString("media").ifEmpty { null }
+        json.optJSONObject("files")?.let { f -> f.keys().forEach { k -> chat.files[k.toInt()] = f.getString(k) } }
         val turns = json.getJSONArray("turns")
         for (i in 0 until turns.length()) chat.turns.add(turns.getJSONArray(i).getString(0) to turns.getJSONArray(i).getString(1))
         return chat
@@ -55,13 +64,20 @@ object ChatStore {
             chats.forEach { chat ->
                 val turns = JSONArray()
                 chat.turns.takeLast(200).forEach { turns.put(JSONArray().put(it.first).put(it.second)) }
-                all.put(JSONObject().put("turns", turns).put("file", chat.file.orEmpty()).put("image", chat.image.orEmpty()).put("pinned", chat.pinned))
+                val files = JSONObject()
+                val cut = maxOf(0, chat.turns.size - 200)
+                chat.files.forEach { (i, v) -> if (i >= cut) files.put((i - cut).toString(), v) }
+                all.put(JSONObject().put("files", files).put("pending", chat.pending).put("media", chat.media.orEmpty()).put("turns", turns).put("file", chat.file.orEmpty()).put("image", chat.image.orEmpty()).put("pinned", chat.pinned))
             }
             val temp = File(c.noBackupFilesDir, "assistant_chats.tmp")
             temp.writeText(JSONObject().put("chats", all).put("current", chats.indexOf(current)).toString())
             temp.renameTo(store(c))
+            val videos = (chats + current).flatMap { c -> (c.files.values + listOfNotNull(c.media)).flatMap { it.split('\n') } }
+                .map { it.substringBefore('\t') }.toSet()
+            File(c.noBackupFilesDir, "assistant_video").listFiles()?.forEach { if (it.path !in videos) it.delete() }
             // تصویرهایی که دیگر در هیچ گفت‌وگویی نیستند پاک می‌شوند
-            val used = chats.mapNotNull { it.image }.toSet() + listOfNotNull(current.image)
+            val used = chats.mapNotNull { it.image }.toSet() + listOfNotNull(current.image) +
+                (chats + current).flatMap { c -> c.files.values.map { it.substringAfter('\n', "").substringBefore('\n') } }
             File(c.noBackupFilesDir, "assistant_media").listFiles()?.forEach { if (it.path !in used) it.delete() }
         }
     }

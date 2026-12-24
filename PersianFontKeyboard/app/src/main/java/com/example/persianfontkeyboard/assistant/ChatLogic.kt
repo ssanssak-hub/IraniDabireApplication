@@ -26,7 +26,7 @@ object ChatLogic {
         val head = if (memory.isBlank()) "" else "چیزهایی که کاربر خواسته یادت بماند:\n${memory.takeLast(700)}\n"
         val tail = buildString {
             if (file != null) append("متن فایل:\n${excerpt(file, question, maxOf(800, budget * 2 / 5))}\n")
-            if (hits.isNotEmpty()) append("نتایج وب:\n" + hits.withIndex().joinToString("\n") { "[${it.index + 1}] ${it.value.title}: ${it.value.snippet.take(maxOf(250, budget / (3 * hits.size)))}" } +
+            if (hits.isNotEmpty()) append("نتایج وب:\n" + hits.take(maxOf(6, budget / 500)).withIndex().joinToString("\n") { "[${it.index + 1}] ${it.value.title}: ${it.value.snippet.take(maxOf(250, budget / (2 * minOf(hits.size, maxOf(6, budget / 500)))))}" } +
                 "\nکنار هر مطلبی که از وب می‌آوری شمارهٔ منبع را مثل [1] بنویس." + "\n")
             append("پرسش: ${question.take(budget / 3)}")
         }
@@ -82,7 +82,7 @@ object ChatLogic {
     fun parseBing(rss: String): List<Hit> = Regex("(?s)<item>(.*?)</item>").findAll(rss).map { item ->
         fun tag(name: String) = plain(Regex("(?s)<$name>(.*?)</$name>").find(item.groupValues[1])?.groupValues?.get(1).orEmpty())
         Hit(tag("title"), tag("link"), tag("description"))
-    }.filter { it.url.startsWith("http") }.take(4).toList()
+    }.filter { it.url.startsWith("http") }.take(10).toList()
 
     private val FILLER = setOf("لطفا", "لطفاً", "سلام", "میشه", "می‌شه", "بگو", "بگید", "برام", "برایم", "من", "درباره", "دربارهٔ", "درباره‌ی", "راجع", "مورد", "در", "به", "رو", "را", "سرچ", "جستجو", "جست‌وجو", "کن", "کنید", "توضیح", "بده", "please", "search", "about")
 
@@ -110,6 +110,6 @@ object ChatLogic {
             val raw = m.groupValues[1].replace("&amp;", "&")
             val url = Regex("[?&]uddg=([^&]+)").find(raw)?.let { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") } ?: raw
             Hit(plain(m.groupValues[2]), url, plain(snippet.find(html.substring(m.range.last, end))?.groupValues?.get(1).orEmpty()))
-        }.filter { it.url.startsWith("http") && "duckduckgo.com/y.js" !in it.url }.take(4)
+        }.filter { it.url.startsWith("http") && "duckduckgo.com/y.js" !in it.url }.take(10)
     }
 }
