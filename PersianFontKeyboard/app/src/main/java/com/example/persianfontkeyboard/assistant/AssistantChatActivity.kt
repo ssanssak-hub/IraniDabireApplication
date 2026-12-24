@@ -116,7 +116,7 @@ class AssistantChatActivity : ComponentActivity() {
 
     private fun cameraUri() = androidx.core.content.FileProvider.getUriForFile(
         this, "$packageName.fileprovider", java.io.File(cacheDir, "assistant_camera.jpg"))
-    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) attach(cameraUri()) }
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) attach(listOf(cameraUri())) }
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) shoot() }
     private fun shoot() {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
