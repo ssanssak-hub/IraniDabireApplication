@@ -63,7 +63,8 @@ object AssistantUi {
             .setNegativeButton(AppLang.t("بعداً", "Later"), null).show()
     }
 
-    fun settings(act: Activity, examples: List<String>, tutorial: () -> Unit, testMic: () -> Unit, onClose: () -> Unit) {
+    fun settings(act: Activity, examples: List<String>, tutorial: () -> Unit, testMic: () -> Unit,
+        micSettings: () -> Unit, routines: () -> Unit, onClose: () -> Unit) {
         val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
         fun check(key: String, default: Boolean, fa: String, en: String) = box.addView(CheckBox(act).apply {
             text = AppLang.t(fa, en)
@@ -78,9 +79,14 @@ object AssistantUi {
             text = AppLang.t("💬 گفت‌وگو با هوش مصنوعی", "💬 AI chat")
             setOnClickListener { act.startActivity(Intent(act, AssistantChatActivity::class.java)) }
         })
+        box.addView(Button(act).apply { text = AppLang.t("🎙 جای آیکون و صفحه‌ها", "🎙 Mic button & pages"); setOnClickListener { micSettings() } })
+        box.addView(Button(act).apply { text = AppLang.t("📋 دستورالعمل‌های من", "📋 My routines"); setOnClickListener { routines() } })
+        box.addView(Button(act).apply { text = AppLang.t("🕘 تاریخچه و بازگردانی", "🕘 History"); setOnClickListener { AssistantHistory.show(act) } })
+        check("history", true, "نگه‌داشتن تاریخچه (فقط روی گوشی)", "Keep history (on device)")
+        check("autoDo", true, "انجام خودکار نزدیک‌ترین کار (حساس‌ها با تأیید)", "Run the closest action automatically")
         check("enabled", false, "دستیار روشن باشد", "Assistant on")
         check("continuous", false, "گوش‌دادن مداوم (با کلمهٔ بیدارباش)", "Continuous listening (with wake word)")
-        check("speak", false, "پاسخ صوتی (نیاز به صدای فارسی گوشی)", "Spoken replies (needs a Persian voice)")
+        check("speak", false, "پاسخ صوتی (مدل دانلودشده، وگرنه صدای گوشی)", "Spoken replies (downloaded voice, else phone)")
         check("confirm", true, "تأیید پیش از کارهای حساس", "Confirm sensitive actions")
         check("useModel", false, "استفاده از مدل برای جمله‌های نفهمیده", "Use the AI model for unrecognised sentences")
         check("keepUnknown", false, "ذخیرهٔ جمله‌های نفهمیده (فقط روی گوشی)", "Keep unrecognised sentences (on device)")

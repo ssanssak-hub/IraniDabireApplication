@@ -6,6 +6,8 @@
     <uses-sdk tools:overrideLibrary="com.thalzeronlabs.llama" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- دستیار صوتی: چیدن دوبارهٔ دستورالعمل‌های زمان‌دار پس از روشن‌شدن گوشی -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -1051,6 +1053,23 @@
         <!-- برای گزینهٔ آزمایشی GPU در مدل هوش مصنوعی؛ نبودنشان مشکلی ندارد -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <receiver
+            android:name=".assistant.RoutineAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".assistant.RoutineTriggerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity
+            android:name=".assistant.RoutineTransferActivity"
+            android:exported="false"
+            android:theme="@style/Theme.VoiceTransfer" />
     </application>
 
 </manifest>

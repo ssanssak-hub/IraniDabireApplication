@@ -53,6 +53,27 @@ class AssistantCore(
     var choosing: () -> Boolean = { false }
     private fun visibleCommands() = commands[screen].orEmpty() + commands[GLOBAL].orEmpty().takeIf { screen != GLOBAL }.orEmpty()
     var confirmSensitive = true
+    /** کار نزدیک و غیرحساس بدون پرسیدن انجام شود. */
+    var autoNearest = false
+    /** دستورالعمل‌های کاربر؛ null یعنی جمله مال آن‌ها نیست. */
+    var routines: (String) -> Reply? = { null }
+    /** نزدیک‌ترین دکمهٔ روی صفحه. */
+    var closest: (String) -> VoiceCommand? = { null }
+    /** حدس‌هایی که کاربر گفته «این نبود»: (جمله، شناسه). */
+    var rejected: (String, String) -> Boolean = { _, _ -> false }
+    /** شناسهٔ آخرین دستوری که در همین جمله اجرا شد. */
+    var lastRun: String? = null
+
+    /** دستور یک قدمِ دستورالعمل روی همین صفحه. */
+    fun stepCommand(step: String): VoiceCommand? {
+        val n = canonical(normalize(step))
+        return find(n) ?: dynamic(n) ?: if (autoNearest) closest(n) ?: nearest(n, 0.65) else null
+    }
+
+    /** متنِ بعد از «بنویس»، اگر قدم نوشتن است. */
+    fun writeStep(step: String): String? = write.find(unify(step))?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun writeText(text: String) = target.insert(text, true)
     private var step = -1
     private val practice = listOf("farsi" to "خط کیبورد را فارسی کن", "write" to "بنویس امروز آفتابی است", "export" to "خروجی عکس با پس‌زمینهٔ فروهر")
 
@@ -86,6 +107,7 @@ class AssistantCore(
         listOf("بنویس امروز آفتابی است", "شروع نوشتن … پایان نوشتن", "نقطه / خط بعد", "آخری را پاک کن", "ذخیره را بزن", "… سپس …", "میانبر کار همیشگی یعنی … سپس …", "میانبرها را نشان بده", "دوباره", "لغو", "دیگه گوش نده")
 
     fun handle(raw: String): Reply {
+        lastRun = null
         // هنگام املا جمله‌های هم‌معنی تبدیل نمی‌شوند تا متن کاربر دستور حساب نشود
         val n = normalize(raw).let { if (dictating || it in shortcuts.all()) it else canonical(it) }
         if (n == "دیگه گوش نده" || n == "دیگر گوش نده") { reset(); return Reply("دیگر گوش نمی‌دهم", stop = true) }
@@ -112,6 +134,7 @@ class AssistantCore(
             return Reply("…", true)
         }
         if (n == "شروع نوشتن") { dictating = true; return Reply("بگویید؛ برای پایان: «پایان نوشتن»", true) }
+        routines(raw)?.let { return it }
         shortcutRequest(raw, n)?.let { return it }
         write.find(unify(raw))?.let {
             val text = it.groupValues[1].trim()
@@ -133,7 +156,11 @@ class AssistantCore(
         val cmd = find(n) ?: dynamic(n)
         if (cmd == null) {
             onUnknown(raw)
-            nearest(n)?.let { guessed = true; return askFirst(it, "منظورتان «${it.example}» بود؟ بله یا نه") }
+            if (autoNearest) (closest(n) ?: nearest(n, 0.65))?.takeIf { !it.sensitive && !rejected(n, it.id) }?.let {
+                val done = execute(it)
+                return Reply("نزدیک‌ترین کار «${it.example}» بود: ${done.message}")
+            }
+            nearest(n, if (autoNearest) 0.5 else 0.65)?.takeIf { !rejected(n, it.id) }?.let { guessed = true; return askFirst(it, "منظورتان «${it.example}» بود؟ بله یا نه") }
             return Reply("این دستور را نفهمیدم؛ بگویید «اینجا چی بگم»", unknown = true)
         }
         if (cmd.sensitive && confirmSensitive) {
@@ -156,6 +183,14 @@ class AssistantCore(
         val reply = askFirst(cmd, "منظورتان «${cmd.example}» بود؟ بله یا نه")
         heard = said?.let(::normalize)
         return reply
+    }
+
+    /** «بله»ی گفتاری برای تأییدی که بیرون از هسته ساخته شده. */
+    fun askRoutine(reply: Reply) {
+        val run = reply.confirm ?: return
+        pending = VoiceCommand("routine", reply.message, matches = { _, _ -> false }, run = { run().message })
+        guessed = false
+        heard = null
     }
 
     private fun askFirst(cmd: VoiceCommand, question: String): Reply {
@@ -236,17 +271,18 @@ class AssistantCore(
     }
 
     /** نزدیک‌ترین دستور از روی جفت‌حرف‌های مشترک؛ فقط پیشنهاد است و اجرا تأیید می‌خواهد. */
-    private fun nearest(n: String): VoiceCommand? {
+    private fun nearest(n: String, atLeast: Double): VoiceCommand? {
         if (n.length < 5 || n.split(' ').any { it in NEGATIVE }) return null
         fun pairs(s: String) = s.replace(" ", "").windowed(2).toSet()
         val said = pairs(n)
         return visibleCommands().map { cmd ->
             val example = pairs(normalize(cmd.example))
             cmd to 2.0 * said.count { it in example } / (said.size + example.size)
-        }.filter { it.second >= 0.65 }.maxByOrNull { it.second }?.first
+        }.filter { it.second >= atLeast }.maxByOrNull { it.second }?.first
     }
 
     private fun execute(cmd: VoiceCommand): Reply {
+        lastRun = cmd.id
         last = if (cmd.sensitive || cmd.id == "tap") null else cmd
         return Reply(runCatching(cmd.run).getOrElse { "انجام نشد: ${it.message ?: "خطا"}" })
     }

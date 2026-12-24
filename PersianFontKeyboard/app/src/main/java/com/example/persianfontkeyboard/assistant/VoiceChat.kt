@@ -1,60 +1,46 @@
 package com.example.persianfontkeyboard.assistant
 
 import com.example.persianfontkeyboard.SpeechQuick
-import android.Manifest
 import android.app.Activity
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Bundle
-import android.speech.*
 import android.widget.Toast
 
-/** گفت‌وگوی صوتی: گوش می‌دهد، پاسخ را می‌خواند و دوباره گوش می‌دهد. */
+/** گفت‌وگوی صوتی: گوش می‌دهد، پاسخ را می‌خواند و دوباره گوش می‌دهد. مدل‌های دانلودشده اولویت دارند. */
 class VoiceChat(private val act: Activity, private val heard: (String) -> Unit) {
     var on = false
         private set
     var lang = "fa-IR"
-    private var mic: SpeechRecognizer? = null
+    private val ear = VoiceAssistant(act, {}, AssistantCore(object : DictationTarget {
+        override fun insert(text: String, glue: Boolean) {}
+        override fun undo() = false
+    })) {}
+    private val speaker = AssistantSpeaker(act)
+
     fun toggle() {
         if (on) { stop(); toast("گفت‌وگوی صوتی خاموش شد"); return }
-        if (act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            act.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41); return
-        }
         on = true
         listen()
     }
 
     private fun listen() {
         if (!on) return
-        mic?.destroy()
-        mic = SpeechRecognizer.createSpeechRecognizer(act).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onResults(b: Bundle) {
-                    val said = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (said != null) heard(said) else stop()
-                }
-                override fun onError(error: Int) { stop(); toast("چیزی نشنیدم؛ گفت‌وگوی صوتی خاموش شد") }
-                override fun onReadyForSpeech(p: Bundle?) { toast("بفرمایید…") }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(v: Float) {}
-                override fun onBufferReceived(b: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(b: Bundle?) {}
-                override fun onEvent(type: Int, b: Bundle?) {}
-            })
-            startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang))
+        toast("بفرمایید…")
+        ear.listenOnce(lang) { said ->
+            if (!on) return@listenOnce
+            if (said != null) heard(said) else { stop(); toast("چیزی نشنیدم؛ گفت‌وگوی صوتی خاموش شد") }
         }
     }
 
-    /** با موتور گفتار خود برنامه می‌خواند. [force] برای پاسخِ پیام صوتی است. */
+    /** [force] برای پاسخِ پیام صوتی است. */
     fun answered(text: String, force: Boolean = false) {
         if (!on && !force) return
-        SpeechQuick.speakHighlighted(act, text.substringBefore("منابع:").take(3500), {}) { act.runOnUiThread { listen() } }
+        val body = text.substringBefore("منابع:").take(3500)
+        val plan = SpeechQuick.planFor(act, body)
+        // فارسی با صدای دانلودشده؛ زبان‌های دیگر مثل قبل با «موتور گفتار»
+        if (plan?.farsi == true) speaker.speak(plan.text) { listen() }
+        else SpeechQuick.speakHighlighted(act, body, {}) { act.runOnUiThread { listen() } }
     }
 
-    fun stop() { on = false; mic?.destroy(); mic = null; SpeechQuick.stop() }
-    fun release() = stop()
+    fun stop() { on = false; ear.cancel(); speaker.stop(); SpeechQuick.stop() }
+    fun release() { on = false; ear.release(); speaker.release() }
     private fun toast(t: String) = Toast.makeText(act, t, Toast.LENGTH_SHORT).show()
 }

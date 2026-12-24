@@ -9,9 +9,12 @@ import android.media.AudioManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
@@ -33,33 +36,82 @@ class VoiceAssistant(
     private var emptyCount = 0
     private var lastUsed = 0L
     private val gate = WakeGate()
-    private var ttsReady = false
     // همهٔ کار با میکروفون فقط روی همین نخ
     private val audioThread = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var openMic: AudioRecord? = null
-    private var after: (() -> Unit)? = null
-    private var tts: TextToSpeech? = null
     private var confirmDialog: AlertDialog? = null
 
-    private fun ensureVoice() {
-        if (tts != null || !AssistantPrefs.flag(act, "speak", false)) return
-        tts = TextToSpeech(act.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) act.runOnUiThread { prepareVoice() }
+    private val speaker = AssistantSpeaker(act)
+    /** مدل دانلودشده نیست یا کار نکرد: تشخیص با موتور گوشی. */
+    private var phone = false
+    private var lang = "fa-IR"
+    private val code get() = lang.substringBefore('-')
+    private var recognizer: SpeechRecognizer? = null
+
+    fun speak(text: String) { if (AssistantPrefs.flag(act, "speak", false)) speaker.speak(text) {} }
+
+    /** فقط یک جمله می‌شنود (برای گفت‌وگوی صوتی). */
+    fun listenOnce(language: String, onText: (String?) -> Unit) {
+        lang = language
+        if (!allowed()) { askPermission(); onText(null); return }
+        cancel()
+        withModel(true) {
+            val id = ++session
+            busy = true
+            hear(id) { result -> cancel(); onText(result.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }) }
         }
     }
 
-    private fun prepareVoice() {
-        val tts = tts ?: return
-        ttsReady = tts.setLanguage(java.util.Locale("fa", "IR")) >= TextToSpeech.LANG_AVAILABLE
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
-            override fun onDone(id: String?) = done(id)
-            @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) = done(id)
-            private fun done(id: String?) = act.runOnUiThread {
-                if (id == session.toString()) after?.also { after = null }?.invoke()
+    /** اول مدل دانلودشده؛ اگر نبود موتور گوشی. نتیجه روی نخ اصلی. */
+    private fun hear(id: Int, then: (Result<String?>) -> Unit) {
+        onState(true)
+        if (phone) { hearPhone(id, then); return }
+        audioThread.execute {
+            if (id != session) return@execute
+            var broken = false
+            val result = runCatching {
+                val pcm = record(id)
+                if (pcm == null || id != session) null
+                else SttRecognizers.transcribe(act.applicationContext, code, pcm).also {
+                    broken = it == null && SttRecognizers.lastIssues().isNotEmpty()
+                }.orEmpty()
             }
-        })
+            act.runOnUiThread {
+                if (id != session) return@runOnUiThread
+                if (broken && SpeechRecognizer.isRecognitionAvailable(act)) {
+                    phone = true
+                    audioThread.execute(::closeMic)
+                    say("مدل کار نکرد؛ دوباره بگویید (موتور گوشی)", "The model failed; say it again (phone engine)")
+                    hearPhone(id, then)
+                } else then(result)
+            }
+        }
+    }
+
+    private fun hearPhone(id: Int, then: (Result<String?>) -> Unit) {
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(act).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onResults(b: Bundle) {
+                    if (id == session) then(Result.success(b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()))
+                }
+                override fun onError(error: Int) {
+                    if (id != session) return
+                    val silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    then(if (silence) Result.success(null) else Result.failure(IllegalStateException("speech $error")))
+                }
+                override fun onReadyForSpeech(p: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(b: Bundle?) {}
+                override fun onEvent(type: Int, b: Bundle?) {}
+            })
+            startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang))
+        }
     }
 
     private fun allowed() =
@@ -79,13 +131,13 @@ class VoiceAssistant(
 
     /** شروع خودکار حالت مداوم هنگام بازگشت به صفحه (اجازه را خودش نمی‌خواهد). */
     fun resume() {
-        if (!busy && !muted && allowed() && AssistantPrefs.flag(act, "enabled", false) && AssistantPrefs.flag(act, "continuous", false)) withModel(false) { if (!busy) start(true) }
+        if (!busy && !muted && allowed() && MicPlacement.shown(act) && AssistantPrefs.flag(act, "enabled", false) &&
+            AssistantPrefs.flag(act, "continuous", false)) withModel(false) { if (!busy && !phone) start(true) }
     }
 
     private fun start(loop: Boolean) {
         // پشت صفحهٔ قفل هیچ دستوری اجرا نمی‌شود
         if (AppLock.isLocked(act)) return
-        ensureVoice()
         continuous = loop
         busy = true
         emptyCount = 0
@@ -104,7 +156,6 @@ class VoiceAssistant(
     }
 
     private fun practise() {
-        ensureVoice()
         continuous = AssistantPrefs.flag(act, "continuous", false)
         busy = true
         lastUsed = SystemClock.elapsedRealtime()
@@ -116,10 +167,11 @@ class VoiceAssistant(
     private fun withModel(explain: Boolean, then: () -> Unit) {
         val id = session
         audioThread.execute {
-            val found = runCatching { SttRecognizers.pickEngine(act.applicationContext, "fa") != null }.getOrDefault(true)
+            val found = runCatching { SttRecognizers.pickEngine(act.applicationContext, code) != null }.getOrDefault(true)
             act.runOnUiThread {
                 if (id != session || act.isFinishing) return@runOnUiThread
-                if (found) then() else if (explain) AssistantUi.modelMissing(act)
+                phone = !found
+                if (found || SpeechRecognizer.isRecognitionAvailable(act)) then() else if (explain) AssistantUi.modelMissing(act)
             }
         }
     }
@@ -135,23 +187,15 @@ class VoiceAssistant(
             val id = ++session
             onState(true)
             say("یک جمله بگویید…", "Say a sentence…")
-            audioThread.execute {
-                if (id != session) return@execute
-                val result = runCatching {
-                    val pcm = record(id)
-                    if (pcm == null) null else SttRecognizers.transcribe(act.applicationContext, "fa", pcm).orEmpty().trim()
-                }
-                act.runOnUiThread {
-                    if (id != session) return@runOnUiThread
+            hear(id) { result ->
                     cancel()
-                    val text = result.getOrNull()
+                    val text = result.getOrNull()?.trim()
                     AssistantUi.answer(act, when {
                         result.isFailure -> "میکروفون یا موتور گفتار خطا داد: ${result.exceptionOrNull()?.message}"
                         text == null -> "صدایی ضبط نشد. میکروفون را بررسی کنید یا بلندتر بگویید."
                         text.isEmpty() -> "صدا ضبط شد، ولی مدل گفتار چیزی تشخیص نداد."
                         else -> "شنیدم: «$text»\n" + (core.match(text)?.let { "دستور: $it" } ?: "دستوری برای این جمله پیدا نشد.")
                     })
-                }
             }
         }
     }
@@ -161,17 +205,8 @@ class VoiceAssistant(
         if (continuous && SystemClock.elapsedRealtime() - lastUsed > AssistantPrefs.offMinutes(act) * 60_000L) {
             muted = true; cancel(); say("به‌خاطر سکوت خاموش شدم", "Turned off after silence"); return
         }
-        onState(true)
         if (!continuous) say("گوش می‌دهم…", "Listening…")
-        audioThread.execute {
-            if (id != session) return@execute
-            val result = runCatching {
-                val pcm = record(id)
-                if (pcm == null || id != session) null
-                else SttRecognizers.transcribe(act.applicationContext, "fa", pcm).orEmpty()
-            }
-            act.runOnUiThread { if (id == session) heard(result, id) }
-        }
+        hear(id) { heard(it, id) }
     }
 
     private fun heard(result: Result<String?>, id: Int) {
@@ -228,6 +263,9 @@ class VoiceAssistant(
     private fun answer(reply: Reply, heard: String?, id: Int) {
         if (id != session) return
         if (reply.stop) muted = true
+        // متنِ املا در تاریخچه نمی‌ماند
+        if (heard != null && reply.message != "…") AssistantHistory.add(act, heard, reply.message, core.lastRun.orEmpty())
+        core.lastRun = null
         Toast.makeText(act, (if (heard == null) "" else "🎙 «$heard»\n") + reply.message, Toast.LENGTH_LONG).show()
         val next: () -> Unit = {
             if (id == session) {
@@ -239,11 +277,10 @@ class VoiceAssistant(
         dismissConfirm()
         reply.confirm?.let { showConfirm(reply.message, it) }
         onState(true)
-        val speak = ttsReady && AssistantPrefs.flag(act, "speak", false) && reply.message != "…" && reply.message.isNotEmpty()
+        val speak = AssistantPrefs.flag(act, "speak", false) && reply.message != "…" && reply.message.isNotEmpty()
         if (speak) {
             audioThread.execute(::closeMic)
-            after = next
-            if (tts?.speak(reply.message, TextToSpeech.QUEUE_FLUSH, null, id.toString()) != TextToSpeech.SUCCESS) next()
+            speaker.speak(reply.message, next)
         } else next()
     }
 
@@ -271,9 +308,10 @@ class VoiceAssistant(
     fun cancel() {
         session++
         busy = false
-        after = null
         core.reset()
-        tts?.stop()
+        speaker.stop()
+        recognizer?.destroy()
+        recognizer = null
         onState(false)
         if (!audioThread.isShutdown) audioThread.execute(::closeMic)
     }
@@ -283,7 +321,7 @@ class VoiceAssistant(
         openMic = null
     }
 
-    fun release() { dismissConfirm(); cancel(); audioThread.shutdown(); tts?.shutdown() }
+    fun release() { dismissConfirm(); cancel(); audioThread.shutdown(); speaker.release() }
 
     private companion object {
         /** کاربر (یا سکوت) خاموشش کرده؛ تا لمس دوبارهٔ 🎙 خودبه‌خود روشن نمی‌شود. */

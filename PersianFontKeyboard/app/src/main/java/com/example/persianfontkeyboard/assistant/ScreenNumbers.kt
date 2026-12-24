@@ -49,7 +49,7 @@ class ScreenNumbers(private val act: Activity) {
     val visible get() = targets.isNotEmpty()
 
     private fun clickables(v: View, out: MutableList<View>) {
-        if (!v.isShown) return
+        if (!v.isShown || v.tag == BAR_TAG) return
         if ((v.isClickable || v.parent is AdapterView<*>) && v.isEnabled && v.tag != MIC_TAG && v.getGlobalVisibleRect(Rect())) out.add(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) clickables(v.getChildAt(i), out)
     }
@@ -124,5 +124,30 @@ class ScreenNumbers(private val act: Activity) {
         }
     }
 
-    companion object { const val MIC_TAG = "voice_mic" }
+    /** دکمه‌ای که نامش بیشترین شباهت را با جمله دارد («روی دکمهٔ ذخیره کلیک کن»). */
+    fun closest(text: String): VoiceCommand? {
+        val filler = setOf("روی", "دکمه", "گزینه", "را", "رو", "بزن", "کلیک", "کن", "انتخاب", "لمس", "فشار", "بده", "لطفا")
+        fun pairs(s: String) = s.replace(" ", "").windowed(2).toSet()
+        val said = pairs(text.split(' ').filter { it !in filler }.joinToString(" "))
+        if (said.size < 2) return null
+        val best = all().map { v ->
+            val name = pairs(AssistantCore.normalize(label(v)))
+            v to 2.0 * said.count { it in name } / (said.size + name.size)
+        }.maxByOrNull { it.second }?.takeIf { it.second >= 0.7 } ?: return null
+        return command("${AssistantCore.normalize(label(best.first))} را بزن")
+    }
+
+    /** نام دکمهٔ زیر انگشت، برای ضبط دستورالعمل؛ "" یعنی دکمهٔ بی‌نام، null یعنی دکمه نیست. */
+    fun labelAt(x: Int, y: Int): String? {
+        val r = Rect()
+        // لمسِ خود آیکون میکروفون یا نوار ضبط قدم نیست
+        if (listOf(MIC_TAG, BAR_TAG).any { tag ->
+                act.window.decorView.findViewWithTag<View>(tag)?.let { it.getGlobalVisibleRect(r) && r.contains(x, y) } == true
+            }) return null
+        val v = all().lastOrNull { it !is android.widget.EditText && it !is AdapterView<*> && it.getGlobalVisibleRect(r) && r.contains(x, y) }
+            ?: return null
+        return label(v).replace('\n', ' ').trim().take(60)
+    }
+
+    companion object { const val BAR_TAG = "voice_run_bar"; const val MIC_TAG = "voice_mic" }
 }
