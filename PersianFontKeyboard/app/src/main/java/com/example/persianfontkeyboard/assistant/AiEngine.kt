@@ -1,5 +1,13 @@
 package com.example.persianfontkeyboard.assistant
 
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.genai.GenAI
+import ai.onnxruntime.genai.Generator
+import ai.onnxruntime.genai.GeneratorParams
+import ai.onnxruntime.genai.Model
+import ai.onnxruntime.genai.Tokenizer
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -10,10 +18,13 @@ import com.google.ai.edge.litertlm.EngineConfig
 import android.os.Build
 import com.thalzeronlabs.llama.ChatMessage
 import com.thalzeronlabs.llama.LlamaModel
+import com.thalzeronlabs.llama.LlamaSession
 import com.thalzeronlabs.llama.SessionParams
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -24,8 +35,8 @@ interface AiEngine {
     fun close()
 }
 
-private class LiteRtEngine(context: Context, model: File, gpu: Boolean, vision: Boolean, audio: Boolean) : AiEngine {
-    private val engine = Engine(EngineConfig(modelPath = model.path, backend = if (gpu) Backend.GPU() else Backend.CPU(), 
+private class LiteRtEngine(context: Context, model: File, gpu: Boolean, vision: Boolean, audio: Boolean, threads: Int, maxTokens: Int?) : AiEngine {
+    private val engine = Engine(EngineConfig(modelPath = model.path, backend = if (gpu) Backend.GPU() else Backend.CPU(threads), maxNumTokens = maxTokens,
         visionBackend = if (!vision) null else if (gpu) Backend.GPU() else Backend.CPU(), audioBackend = if (audio) Backend.CPU() else null, cacheDir = context.cacheDir.path))
 
     init { engine.initialize() }
@@ -57,7 +68,7 @@ private class LiteRtEngine(context: Context, model: File, gpu: Boolean, vision: 
 }
 
 /** مدل‌های GGUF با llama.cpp (فقط CPU). */
-private class GgufEngine(file: File) : AiEngine {
+private class GgufEngine(file: File, private val plan: ModelPlan) : AiEngine {
     private val model = run {
         check(Build.VERSION.SDK_INT >= 26) { "مدل GGUF اندروید ۸ یا بالاتر می‌خواهد" }
         // کتابخانهٔ arm64 با دستور dotprod ساخته شده؛ روی پردازندهٔ قدیمی برنامه را می‌بندد
@@ -69,9 +80,17 @@ private class GgufEngine(file: File) : AiEngine {
 
     override fun ask(system: String, user: String, stop: () -> Boolean, onPart: ((String) -> Unit)?, images: List<String>): String = runBlocking {
         val all = StringBuilder()
-        model.newSession(SessionParams(contextSize = 4096)).use { session ->
+        var size = plan.context
+        fun open(): LlamaSession = model.newSession(SessionParams(contextSize = size, batchSize = minOf(plan.batch, size), threads = plan.threads))
+        // اگر حافظه برای این اندازه جا نشد، یک بار با کوچک‌ترین اندازه
+        val opened = try { open() } catch (e: Exception) {
+            if (size <= 1536) throw e
+            size = 1536
+            open()
+        }
+        opened.use { session ->
             try {
-                session.chat(listOf(ChatMessage.system(system), ChatMessage.user(user)), maxTokens = 1024).collect {
+                session.chat(listOf(ChatMessage.system(system), ChatMessage.user(user)), maxTokens = size / 4).collect {
                     if (stop()) throw CancellationException()
                     all.append(it)
                     onPart?.invoke(all.toString())
@@ -85,10 +104,66 @@ private class GgufEngine(file: File) : AiEngine {
     override fun close() { model.close() }
 }
 
+/** مدل‌های ONNX با ONNX Runtime GenAI (فقط متن، CPU). */
+private class OnnxEngine(folder: File, private val plan: ModelPlan) : AiEngine {
+    private val model: Model
+    private val tokenizer: Tokenizer
+
+    init {
+        OrtEnvironment.getEnvironment().setTelemetry(false)
+        GenAI.setTelemetry(false)
+        model = Model(folder.path)
+        tokenizer = try { Tokenizer(model) } catch (t: Throwable) { model.close(); throw t }
+    }
+
+    private fun prompt(system: String, user: String): String = try {
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", system))
+            .put(JSONObject().put("role", "user").put("content", user))
+        tokenizer.applyChatTemplate("", messages.toString(), null, true)
+    } catch (_: Exception) {
+        // مدل بدون قالب گفت‌وگو
+        "$system\n\n$user\n\n"
+    }
+
+    override fun ask(system: String, user: String, stop: () -> Boolean, onPart: ((String) -> Unit)?, images: List<String>): String =
+        tokenizer.encode(prompt(system, user)).use { input ->
+            val length = input.getSequence(0).size
+            check(length < plan.context) { "متن برای حافظهٔ این مدل روی این گوشی بلند است" }
+            GeneratorParams(model).use { params ->
+                params.setSearchOption("max_length", minOf(plan.context, length + plan.context / 4).toDouble())
+                Generator(model, params).use { generator ->
+                    tokenizer.createStream().use { stream ->
+                        generator.appendTokenSequences(input)
+                        val all = StringBuilder()
+                        var seen = generator.getSequence(0).size
+                        while (!generator.isDone && !stop()) {
+                            generator.generateNextToken()
+                            // یک گام ممکن است بیش از یک توکن بدهد
+                            val tokens = generator.getSequence(0)
+                            for (i in seen until tokens.size) all.append(stream.decode(tokens[i]))
+                            seen = tokens.size
+                            onPart?.invoke(all.toString())
+                        }
+                        all.toString()
+                    }
+                }
+            }
+        }
+
+    override fun close() {
+        tokenizer.close()
+        model.close()
+    }
+}
+
 object AiRuntime {
     val executor = Executors.newSingleThreadScheduledExecutor()
     private var engine: AiEngine? = null
     private var loaded = ""
+    /** مسیر و برنامهٔ منابعِ مدلی که الان بار است. */
+    @Volatile var loadedPlan: Pair<String, ModelPlan>? = null
+        private set
     private var release: ScheduledFuture<*>? = null
 
     /** دلیل ناسازگاری یا null. */
@@ -106,6 +181,21 @@ object AiRuntime {
     /** اگر برنامه هنگام بار کردن مدل بسته شده باشد، نام همان مدل می‌ماند. */
     fun crashedWhileLoading(c: Context): String? = marker(c).getString("loading", null)
 
+    /** آیا دفعهٔ قبل سیستم برنامه را وسط کار مدل بست؟ اگر بله، از این پس با حافظهٔ کمتر اجرا شود. */
+    private fun notePreviousKill(c: Context) {
+        val prefs = marker(c)
+        val id = prefs.getString("busy", null) ?: return
+        val killed = if (Build.VERSION.SDK_INT >= 30) {
+            val reason = (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                .getHistoricalProcessExitReasons(c.packageName, 0, 1).firstOrNull()?.reason
+            reason == ApplicationExitInfo.REASON_LOW_MEMORY || reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                reason == ApplicationExitInfo.REASON_SIGNALED
+        } else prefs.contains("loading") // قدیمی‌تر دلیل بسته شدن را نمی‌گوید؛ فقط کرش هنگام بار کردن حساب می‌شود
+        val edit = prefs.edit().remove("busy")
+        if (killed) edit.putInt("penalty:$id", minOf(3, prefs.getInt("penalty:$id", 0) + 1))
+        edit.commit()
+    }
+
     private fun load(c: Context, images: Boolean, sound: Boolean): AiEngine {
         val model = AiModel.file(c)
         check(model.exists()) { "مدل نصب نیست" }
@@ -115,27 +205,43 @@ object AiRuntime {
             AiData.error(c, "بار کردن با GPU برنامه را بست؛ GPU خاموش شد")
         }
         val gpu = AiModel.useGpu(c)
+        val plan = AiModel.plan(c)
+        // availMem بعد از بار شدن مدل کم می‌شود؛ مدل بارشده فقط به خاطر آن دوباره بار نشود
         val base = "${model.path}|${model.lastModified()}|$gpu"
         // موتور با بخش تصویر، برای متن هم می‌ماند تا دوباره بار نشود
-        val vision = images || loaded.startsWith("$base|true|")
-        val audio = sound || loaded == "$base|$vision|true"
+        val vision = images || !plan.tight && loaded.startsWith("$base|true|")
+        val audio = sound || !plan.tight && loaded == "$base|$vision|true"
         val key = "$base|$vision|$audio"
         engine?.let { if (key == loaded) return it }
         unload()
         // commit: اگر کتابخانهٔ بومی برنامه را ببندد هم نشانه بماند
         marker(c).edit().putString("loading", AiModel.title(AiModel.activeId(c))).commit()
         val started = try {
-            if (ModelInfo.format(model) == ModelInfo.GGUF) GgufEngine(model)
-            else try { LiteRtEngine(c, model, gpu, vision, audio) } catch (t: Throwable) {
-                if (!gpu) throw t
-                AiData.error(c, "GPU کار نکرد، با CPU ادامه داده شد: ${t.message}")
-                LiteRtEngine(c, model, false, vision, audio)
+            val format = ModelInfo.format(model)
+            if (format == ModelInfo.GGUF) GgufEngine(model, plan)
+            else if (format == ModelInfo.ONNX) OnnxEngine(model, plan)
+            else {
+                // به ترتیب: خواستهٔ کاربر، CPU، و در آخر تنظیم پیش‌فرض خود مدل
+                val attempts = listOf(gpu to plan.liteTokens, false to plan.liteTokens, false to null).distinct()
+                var result: AiEngine? = null
+                var failure: Throwable? = null
+                for ((useGpu, tokens) in attempts) {
+                    try {
+                        result = LiteRtEngine(c, model, useGpu, vision, audio, plan.threads, tokens)
+                        break
+                    } catch (t: Throwable) {
+                        failure = t
+                        AiData.error(c, "بار کردن مدل (GPU=$useGpu, tokens=$tokens): ${t.message}")
+                    }
+                }
+                result ?: throw failure!!
             }
         } finally {
             marker(c).edit().remove("loading").commit()
         }
         engine = started
         loaded = key
+        loadedPlan = model.path to plan
         return started
     }
 
@@ -143,12 +249,15 @@ object AiRuntime {
     fun ask(c: Context, system: String, user: String, stop: () -> Boolean = { false }, onPart: ((String) -> Unit)? = null, images: List<String> = emptyList()): String {
         unsupported(c)?.let { error(it) }
         release?.cancel(false)
+        notePreviousKill(c)
+        marker(c).edit().putString("busy", AiModel.activeId(c)).commit()
         try {
             return load(c.applicationContext, images.any { !it.endsWith(".wav") }, images.any { it.endsWith(".wav") }).ask(system, user, stop, onPart, images)
         } catch (t: Throwable) {
             AiData.error(c, "${AiModel.title(AiModel.activeId(c))}: ${t.javaClass.simpleName}: ${t.message}")
             throw t
         } finally {
+            marker(c).edit().remove("busy").commit()
             release = executor.schedule({ unload() }, 2, TimeUnit.MINUTES)
         }
     }
@@ -157,5 +266,6 @@ object AiRuntime {
         engine?.close()
         engine = null
         loaded = ""
+        loadedPlan = null
     }
 }

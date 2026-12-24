@@ -22,6 +22,27 @@ class ModelInfoTest {
         out.delete()
     }
 
+    @Test fun extractsGzippedModel() {
+        val out = File.createTempFile("model", ".bin")
+        val bytes = ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(bytes).use { it.write("GGUFdata".toByteArray()) }
+        assertEquals("q.gguf", ModelInfo.extract(bytes.toByteArray().inputStream(), "q.gguf.gz", out))
+        assertEquals("GGUFdata", out.readText())
+        out.delete()
+    }
+
+    @Test fun collectsOnnxFolderFromZip() {
+        val out = File.createTempFile("model", ".bin")
+        val stage = java.nio.file.Files.createTempDirectory("onnx").toFile()
+        val data = zip("m/genai_config.json" to "{}", "m/model.onnx" to "weights", "../x" to "y")
+        assertNull(ModelInfo.extract(data.inputStream(), "m.zip", out, stage = stage))
+        assertEquals(ModelInfo.ONNX, ModelInfo.format(stage))
+        assertEquals("weights", File(stage, "model.onnx").readText())
+        assertTrue(File(stage, "x").exists())
+        stage.deleteRecursively()
+        out.delete()
+    }
+
     @Test fun zipAttachmentIsReadAsText() {
         val text = AttachReader.zipText(zip("notes.txt" to "salam", "p.bin" to "xx").inputStream())
         assertTrue("salam" in text && "p.bin" in text)

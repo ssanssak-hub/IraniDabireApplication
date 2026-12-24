@@ -115,6 +115,8 @@ android {
         jniLibs {
             // ffmpeg-kit و کتابخانه‌های دیگر ممکن است libc++_shared.so را هم بیاورند
             pickFirsts += ['**/libc++_shared.so']
+            // مدل زبانی فقط روی ۶۴بیتی اجرا می‌شود؛ نسخه‌های ۳۲بیتی ONNX فقط حجم اضافه می‌کنند
+            excludes += ['**/armeabi-v7a/libonnxruntime*.so', '**/x86/libonnxruntime*.so']
             // موتور Vosk ماژولار است: فقط کلاس‌های جاوای کوچکش همراه برنامه می‌ماند؛ libvosk.so را کاربر دانلود می‌کند
             if (!voskBundled) {
                 excludes += ['**/libvosk.so']
@@ -197,6 +199,9 @@ dependencies {
     implementation "com.google.ai.edge.litertlm:litertlm-android:0.20.0"
     // اجرای مدل‌های GGUF با پخش تکه‌تکه و توقف (llama.cpp؛ Apache-2.0، از JitPack)؛ اندروید ۸ به بالا
     implementation "com.github.ThalzeronLabs:llama-kotlin:v0.2.2"
+    // مدل‌های ONNX (پوشهٔ دارای genai_config.json). سازندهٔ AAR شخص ثالث است (github.com/T8RIN/OnnxRuntimeGenAIAndroid)
+    implementation 'com.github.T8RIN:OnnxRuntimeGenAIAndroid:0.17.0'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.31.0'
     // «S Pen Remote SDK» سامسونگ (فایل spenremote-*.aar) را در app/libs بگذارید تا حرکات هوایی سامسونگ در
     // «سامانه قلم نوری» فعال شود. اگر پوشه خالی باشد، برنامه بدون آن کار می‌کند (فقط حرکات هوایی غیرفعال می‌ماند).
     // نکته: fileTree برای aar کار نمی‌کند (کلاس‌ها دیده نمی‌شوند)؛ پس aarها صریح معرفی می‌شوند.

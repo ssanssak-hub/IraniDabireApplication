@@ -538,8 +538,8 @@ class SttEngineActivity : BaseDictActivity() {
         val installed = models.installed(this)
         if (installed.isEmpty()) aiBox.addView(label(AppLang.t("مدلی نصب نیست.", "No model is installed."), 11f, secondary = true))
         for (id in installed) {
-            val custom = id == models.CUSTOM
-            val title = if (custom) models.customName(this) else models.title(id)
+            val custom = models.isCustom(id)
+            val title = if (custom) models.customName(this, id) else models.title(id)
             val card = card()
             val active = if (id == models.activeId(this)) " ✅ فعال" else ""
             card.addView(label(title + (if (custom) " (دستی)" else " (دانلودی)") + active, 12.5f, bold = true))

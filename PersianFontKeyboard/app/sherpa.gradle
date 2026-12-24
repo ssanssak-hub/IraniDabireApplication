@@ -30,7 +30,7 @@
 // تنظیم (gradle.properties یا -P):
 //   withSherpa=false        خاموش‌کردن کامل (برنامه بدون موتور sherpa ساخته می‌شود)
 //   sherpaVersion=1.13.8    نسخهٔ sherpa-onnx (پیش‌فرض: جدیدترین 1.x، پشتیبان 1.13.8 و 1.13.7؛ نسخهٔ 2.x فاقد espeak-ng است و Piper در آن صدا نمی‌سازد)
-//   sherpaStrict=true       اگر دانلود ناموفق بود، بیلد را متوقف کن (پیش‌فرض: فقط هشدار و ساخت بدون موتور)
+//   sherpaStrict=true       اگر دانلود ناموفق بود، بیلد را متوقف کن (پیش‌فرض: true؛ با false فقط هشدار و ساخت بدون موتور)
 //   sherpaAllowOldAar=true  AAR ناقص (بدون جداسازی گفتار/DPDFNet) را هم قبول کن (پیش‌فرض: خیر)
 // اگر فایل sherpa-onnx-*.aar در app/libs باشد و کلاس‌های لازم را داشته باشد، همان استفاده می‌شود.
 
@@ -39,7 +39,8 @@ def sherpaPinned = (project.findProperty('sherpaVersion') ?: '').toString().trim
 def sherpaCandidates = sherpaPinned ? [sherpaPinned] : ['1.13.8', '1.13.7']
 def sherpaVersion = sherpaCandidates[0]
 def sherpaEnabled = (project.findProperty('withSherpa') ?: 'true').toString().trim() == 'true'
-def sherpaStrict = (project.findProperty('sherpaStrict') ?: 'false').toString().trim() == 'true'
+// پیش‌فرض true: بدون موتور گفتار، بیلد بی‌صدا ساخته نشود
+def sherpaStrict = (project.findProperty('sherpaStrict') ?: 'true').toString().trim() == 'true'
 def sherpaAllowOldAar = (project.findProperty('sherpaAllowOldAar') ?: 'false').toString().trim() == 'true'
 
 // ───── بررسی AAR: کلاس‌هایی که برنامه لازم دارد داخل classes.jar هست؟ ─────
@@ -55,6 +56,8 @@ def missingInAar = { File aar ->
         def zf = new java.util.zip.ZipFile(aar)
         try {
             def entry = zf.getEntry('classes.jar')
+            // AAR با libonnxruntime.so جدا با نسخهٔ ONNX Runtime برنامه تداخل دارد
+            if (zf.getEntry('jni/arm64-v8a/libonnxruntime.so') != null) return ['shared-onnxruntime']
             if (entry != null) {
                 def zin = new java.util.zip.ZipInputStream(zf.getInputStream(entry))
                 try {
@@ -116,7 +119,7 @@ def writeSherpaBuildInfo = { File dir, String v ->
 }
 
 if (sherpaEnabled && !sherpaAarPresent) {
-    def sherpaRoot = new File(layout.buildDirectory.get().asFile, 'sherpa')
+    def sherpaRoot = new File(layout.buildDirectory.get().asFile, 'sherpa-static')
     def sherpaJni = new File(sherpaRoot, 'jniLibs')
     def sherpaTar = new File(sherpaRoot, 'sherpa-onnx-android.tar.bz2')
     // نسخه‌ای که کتابخانهٔ بومی‌اش واقعاً دانلود و بیرون کشیده شد (Kotlin باید دقیقاً با همان نسخه باشد)
@@ -184,7 +187,7 @@ if (sherpaEnabled && !sherpaAarPresent) {
                 def m = (tag =~ /^v1\.(\d+)\.(\d+)$/)
                 if (!m.find() || r.prerelease || r.draft) return
                 def v = tag.substring(1)
-                def asset = "sherpa-onnx-v${v}-android.tar.bz2".toString()
+                def asset = "sherpa-onnx-v${v}-android-static-link-onnxruntime.tar.bz2".toString()
                 if ((r.assets ?: []).any { it.name.toString() == asset }) {
                     found << [v, m.group(1).toInteger(), m.group(2).toInteger()]
                 }
@@ -435,9 +438,9 @@ if (sherpaEnabled && !sherpaAarPresent) {
             def tryList = sherpaPinned ? [sherpaPinned] : (discoverSherpaVersions() + sherpaCandidates).unique()
             logger.lifecycle("sherpa: versions to try: ${tryList}")
             for (v in tryList) {
-                def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${v}/sherpa-onnx-v${v}-android.tar.bz2".toString()
+                def url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${v}/sherpa-onnx-v${v}-android-static-link-onnxruntime.tar.bz2".toString()
                 if (downloadTo(url, sherpaTar, 3)) {
-                    def want = assetDigest(v, "sherpa-onnx-v${v}-android.tar.bz2".toString())
+                    def want = assetDigest(v, "sherpa-onnx-v${v}-android-static-link-onnxruntime.tar.bz2".toString())
                     if (want == null) {
                         logger.warn("sherpa: no official sha256 for v${v} (API unavailable); only the download size was checked")
                         got = v
@@ -473,20 +476,21 @@ if (sherpaEnabled && !sherpaAarPresent) {
         dependsOn 'downloadSherpaLibs'
         onlyIf { sherpaTar.exists() }
         from({ tarTree(resources.bzip2(sherpaTar)) }) {
-            include '**/arm64-v8a/libonnxruntime.so', '**/arm64-v8a/libsherpa-onnx-jni.so'
+            // ONNX Runtime داخل libsherpa-onnx-jni.so لینک شده؛ libonnxruntime.so برنامه از onnxruntime-android می‌آید
+            include '**/arm64-v8a/libsherpa-onnx-jni.so'
         }
         into new File(sherpaJni, 'arm64-v8a')
         eachFile { it.relativePath = new RelativePath(true, it.name) }
         includeEmptyDirs = false
         doLast {
             def dir = new File(sherpaJni, 'arm64-v8a')
-            def both = new File(dir, 'libonnxruntime.so').isFile() && new File(dir, 'libsherpa-onnx-jni.so').isFile()
+            def both = new File(dir, 'libsherpa-onnx-jni.so').isFile()
             sherpaTar.delete()
             if (both && downloadedFile.isFile()) {
                 chosenFile.setText(downloadedFile.text.trim())
             } else {
                 chosenFile.delete()
-                def msg = 'sherpa: the native libraries archive did not contain libonnxruntime.so + libsherpa-onnx-jni.so for arm64-v8a'
+                def msg = 'sherpa: the native libraries archive did not contain libsherpa-onnx-jni.so for arm64-v8a'
                 if (sherpaStrict) throw new GradleException(msg)
                 logger.warn(msg)
             }

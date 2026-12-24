@@ -60,5 +60,8 @@
 # LiteRT-LM (JNI)
 -keep class com.google.ai.edge.litertlm.** { *; }
 
+# ONNX Runtime / GenAI (JNI)
+-keep class ai.onnxruntime.** { *; }
+
 # junrar
 -dontwarn org.slf4j.**

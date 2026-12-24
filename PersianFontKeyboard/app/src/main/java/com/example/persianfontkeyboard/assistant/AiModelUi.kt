@@ -86,7 +86,7 @@ object AiModelUi {
             val star = if (m === best) "  ⭐ پیشنهاد برای گوشی شما" else ""
             card.addView(TextView(act).apply { text = "${m.tier}: ${m.title}$star"; textSize = 17f; setTypeface(typeface, android.graphics.Typeface.BOLD) })
             val blocked = DeviceAdvisor.blocker(specs, m)
-            card.addView(TextView(act).apply { text = "${m.about} • ${DeviceAdvisor.gb(m.bytes)} گیگابایت\n" + ModelInfo.capabilities(m.id, m.title) + if (blocked != null) "\n⛔ $blocked" else "" })
+            card.addView(TextView(act).apply { text = "${m.about} • ${DeviceAdvisor.gb(m.bytes)} گیگابایت\n" + ModelInfo.capabilities(m.id, m.title) + if (blocked != null) "\n⛔ $blocked" else if (DeviceAdvisor.compact(specs, m)) "\n⚙️ حالت فشرده: کندتر، با حافظهٔ گفت‌وگوی کوتاه‌تر" else "" })
             val bar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }.also { card.addView(it) }
             val state = TextView(act).also { card.addView(it) }
             val row = LinearLayout(act).also { card.addView(it) }
@@ -135,18 +135,27 @@ object AiModelUi {
         }
 
         val custom = column(act).also { box.addView(it) }
-        val customText = TextView(act).apply { setPadding(0, 24, 0, 0) }.also { custom.addView(it) }
-        val useCustom = Button(act).apply { text = "استفاده از مدل دستی"; setOnClickListener { info.text = AiModel.activate(app, AiModel.CUSTOM) } }
-        val deleteCustom = Button(act).apply { text = "حذف مدل دستی"; setOnClickListener { confirm(act, "مدل دستی حذف شود؟") { run { AiModel.delete(app, AiModel.CUSTOM) } } } }
-        custom.addView(useCustom); custom.addView(deleteCustom)
+        var shown = ""
         updates.add {
-            val has = AiModel.isInstalled(app, AiModel.CUSTOM)
-            val active = has && AiModel.activeId(app) == AiModel.CUSTOM
-            customText.text = if (!has) "" else "مدل دستی: ${AiModel.customName(app)} — ${if (active) "✅ فعال" else "نصب شده"}\n" +
-                ModelInfo.capabilities(AiModel.CUSTOM, AiModel.customName(app))
-            customText.visibility = if (has) View.VISIBLE else View.GONE
-            useCustom.visibility = if (has && !active) View.VISIBLE else View.GONE
-            deleteCustom.visibility = if (has) View.VISIBLE else View.GONE
+            val ids = AiModel.installed(app).filter { AiModel.isCustom(it) }
+            val active = AiModel.activeId(app)
+            val key = "$ids|$active"
+            if (key != shown) {
+                shown = key
+                custom.removeAllViews()
+                for (id in ids) {
+                    val name = AiModel.customName(app, id)
+                    custom.addView(TextView(act).apply {
+                        setPadding(0, 24, 0, 0)
+                        text = "مدل دستی: $name — ${if (id == active) "✅ فعال" else "نصب شده"}\n" + ModelInfo.capabilities(id, name)
+                    })
+                    val row = LinearLayout(act).also { custom.addView(it) }
+                    fun button(label: String, action: () -> Unit) =
+                        row.addView(Button(act).apply { text = label; setOnClickListener { action() } }, LinearLayout.LayoutParams(0, -2, 1f))
+                    if (id != active) button("استفاده") { info.text = AiModel.activate(app, id) }
+                    button("حذف") { confirm(act, "$name حذف شود؟") { run { AiModel.delete(app, id) } } }
+                }
+            }
         }
 
         val pick = act.activityResultRegistry.register("ai_model_pick", ActivityResultContracts.OpenDocument()) { uri ->
@@ -158,9 +167,13 @@ object AiModelUi {
                 act.contentResolver.openInputStream(uri)!!.use { AiModel.install(app, it, name) }
             }
         }
+        val folder = act.activityResultRegistry.register("ai_model_folder", ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) run { AiModel.installFolder(app, uri) }
+        }
         fun button(label: String, action: () -> Unit) =
             Button(act).apply { text = label; setOnClickListener { action() } }.also { box.addView(it) }
-        button("افزودن دستی مدل (gguf، litertlm یا zip)") { pick.launch(arrayOf("*/*")) }
+        button("افزودن مدل (gguf، litertlm، zip، tar.gz، tar.xz، gz)") { pick.launch(arrayOf("*/*")) }
+        button("افزودن پوشهٔ مدل ONNX") { folder.launch(null) }
         box.addView(CheckBox(act).apply {
             text = "استفاده از GPU (فقط مدل‌های litertlm؛ آزمایشی)"
             isChecked = AiModel.useGpu(app)
@@ -187,7 +200,7 @@ object AiModelUi {
                 handler.postDelayed(this, 700)
             }
         }
-        dialog.setOnDismissListener { handler.removeCallbacks(tick); pick.unregister() }
+        dialog.setOnDismissListener { handler.removeCallbacks(tick); pick.unregister(); folder.unregister() }
         info.text = AiModel.message
         dialog.show()
         tick.run()
@@ -238,6 +251,9 @@ object AiModelUi {
         AiRuntime.crashedWhileLoading(app)?.let { lines.add("⚠️ برنامه هنگام بار کردن $it بسته شده؛ مدل سبک‌تر بگیرید و GPU را خاموش کنید") }
         if (specs.freeRam < 1_000_000_000L) lines.add("⚠️ رم آزاد کم است؛ برنامه‌های دیگر را ببندید")
         if (specs.freeSpace < 500_000_000L) lines.add("⚠️ فضای خالی کم است")
+        if (installed.isNotEmpty()) AiModel.plan(app).let {
+            lines.add("مدیر منابع: سطح ${it.step} از ۳ • حافظهٔ گفت‌وگو ${it.context} توکن • ${it.threads} رشتهٔ پردازنده")
+        }
         lines.add("GPU: " + if (AiModel.useGpu(app)) "روشن" else "خاموش")
         if (!AssistantPrefs.flag(app, "useModel", false)) lines.add("ℹ️ «استفاده از مدل برای جمله‌های نفهمیده» در تنظیمات دستیار خاموش است")
         lines.add("\nخطاهای اخیر:\n" + AiData.errors(app).ifBlank { "ثبت نشده" })

@@ -29,7 +29,7 @@ allprojects {
     repositories {
         google()
         mavenCentral()
-        maven { url = 'https://jitpack.io'; content { includeGroup 'com.github.ThalzeronLabs' } }
+        maven { url = 'https://jitpack.io'; content { includeGroup 'com.github.ThalzeronLabs'; includeGroup 'com.github.T8RIN' } }
         // پشتیبان برای وقتی که Maven Central در دسترس نیست
         maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
     }

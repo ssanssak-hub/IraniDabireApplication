@@ -3,6 +3,8 @@ package com.example.persianfontkeyboard.assistant
 import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Build
 import android.os.SystemClock
 import java.io.File
@@ -34,19 +36,23 @@ object AiModel {
         "Qwen2.5-1.5B.part", 6000
     )
     val HEAVY = ModelChoice(
-        "gemma4-e2b", "Gemma 4 E2B", DeviceAdvisor.HEAVY_TIER, "بهترین فهم فارسی؛ کندتر، رم ۸ گیگ به بالا",
+        "gemma4-e2b", "Gemma 4 E2B", DeviceAdvisor.HEAVY_TIER, "بهترین فهم فارسی؛ کندتر. راحت روی ۸ گیگ، فشرده روی ۶",
         "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/2d74ac41a33d7da82f39f7d5720a04c68514a103/gemma-4-E2B-it.litertlm",
         2_588_147_712L, 7_000_000_000L, "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
         "gemma-4-E2B.part", 7500
     )
     val MAX = ModelChoice(
-        "gemma4-e4b", "Gemma 4 E4B", DeviceAdvisor.HEAVY_TIER, "قوی‌ترین؛ متن، عکس و صدا. رم ۱۲ گیگ به بالا",
+        "gemma4-e4b", "Gemma 4 E4B", DeviceAdvisor.HEAVY_TIER, "قوی‌ترین؛ متن، عکس و صدا. راحت روی ۱۲ گیگ، فشرده روی ۸ و ۶",
         "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/2eee7ac325f20eb8c9ac1d0e972f7c84663062da/gemma-4-E4B-it.litertlm",
         3_659_530_240L, 11_000_000_000L, "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
         "gemma-4-E4B.part", 7500
     )
     val ALL = listOf(SMALL, LARGE, HEAVY, MAX)
+    /** مدل دستیِ قدیمی همین شناسه را دارد؛ مدل‌های دستی تازه «custom-نام». */
     const val CUSTOM = "custom"
+    fun isCustom(id: String) = id == CUSTOM || id.startsWith("$CUSTOM-")
+    private fun customIds(c: Context) = (listOf(CUSTOM).filter { isInstalled(c, it) } +
+        dir(c).list().orEmpty().filter { it.startsWith("$CUSTOM-") && it.endsWith(".litertlm") }.map { it.removeSuffix(".litertlm") }.sorted())
 
     private fun prefs(c: Context) = c.getSharedPreferences("ai_model", Context.MODE_PRIVATE)
     private fun dir(c: Context) = File(c.filesDir, "ai_model")
@@ -55,11 +61,13 @@ object AiModel {
     private fun part(c: Context, m: ModelChoice) = File(dir(c), m.partName)
 
     fun isInstalled(c: Context, id: String) = target(c, id).exists()
-    fun installed(c: Context) = (ALL.map { it.id } + CUSTOM).filter { isInstalled(c, it) }
+    fun installed(c: Context) = ALL.map { it.id }.filter { isInstalled(c, it) } + customIds(c)
     fun partBytes(c: Context, m: ModelChoice) = part(c, m).length()
-    fun title(id: String) = ALL.firstOrNull { it.id == id }?.title ?: "مدل قبلی یا دستی"
+    fun title(id: String) = ALL.firstOrNull { it.id == id }?.title
+        ?: if (id.startsWith("$CUSTOM-")) id.removePrefix("$CUSTOM-") else "مدل قبلی یا دستی"
 
-    fun customName(c: Context) = prefs(c).getString("customName", null) ?: "model.litertlm"
+    fun customName(c: Context, id: String = activeId(c)) =
+        prefs(c).getString(if (id == CUSTOM) "customName" else "name:$id", null) ?: "model.litertlm"
 
     fun activeId(c: Context): String {
         val chosen = prefs(c).getString("active", null)
@@ -67,7 +75,21 @@ object AiModel {
     }
 
     fun file(c: Context) = target(c, activeId(c))
-    fun contextChars(c: Context) = ALL.firstOrNull { it.id == activeId(c) }?.contextChars ?: 3500
+    fun contextChars(c: Context): Int {
+        val base = ALL.firstOrNull { it.id == activeId(c) }?.contextChars ?: 3500
+        // برنامهٔ مدلِ بارشده مقدم است تا متن از حافظهٔ واقعی آن بزرگ‌تر نشود
+        val plan = AiRuntime.loadedPlan?.takeIf { it.first == file(c).path }?.second ?: plan(c)
+        return if (plan.step == 0) base else minOf(base, plan.context * 6 / 5)
+    }
+
+    fun plan(c: Context): ModelPlan {
+        val specs = specs(c)
+        val freqs = (0 until specs.cores).mapNotNull {
+            runCatching { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrNull()
+        }
+        return ModelPlan.of(size(file(c)), specs.totalRam, specs.freeRam, ModelPlan.threads(freqs, specs.cores),
+            prefs(c).getInt("penalty:${activeId(c)}", 0))
+    }
 
     fun useGpu(c: Context) = prefs(c).getBoolean("gpu", false)
     fun setGpu(c: Context, on: Boolean) = prefs(c).edit().putBoolean("gpu", on).apply()
@@ -212,22 +234,70 @@ object AiModel {
         AiRuntime.executor.submit { AiRuntime.unload() }.get()
     }
 
-    /** افزودن دستی: ‎.gguf، ‎.litertlm یا zip حاوی یکی از این دو. */
-    fun install(c: Context, input: InputStream, name: String): String {
-        val target = target(c, CUSTOM)
-        target.parentFile?.mkdirs()
-        val temp = File(target.path + ".part")
-        try {
-            val model = ModelInfo.extract(input, name, temp) ?: return "در این فایل مدل ‎.gguf یا ‎.litertlm پیدا نشد"
-            unloadNow()
-            if (!temp.renameTo(target)) return "نصب نشد"
-            prefs(c).edit().putString("customName", model).apply()
-            activate(c, CUSTOM)
-            return "مدل $model نصب و فعال شد"
-        } finally {
-            temp.delete()
+    /** افزودن دستی: ‎.gguf، ‎.litertlm یا بستهٔ فشردهٔ آن‌ها یا پوشهٔ ONNX. هر نام، یک مدل جدا می‌ماند. */
+    fun install(c: Context, input: InputStream, name: String): String = staged(c) { temp, stage ->
+        val model = ModelInfo.extract(input, name, temp, stage = stage)
+        when {
+            model != null -> adopt(c, temp, model)
+            ModelInfo.format(stage) == ModelInfo.ONNX ->
+                adopt(c, stage, name.replace(Regex("(\\.tar)?\\.[A-Za-z0-9]+$"), "") + ".onnx")
+            else -> "مدلی پیدا نشد (gguf، litertlm یا پوشهٔ ONNX دارای genai_config.json)"
         }
     }
+
+    /** پوشهٔ مدل ONNX که کاربر انتخاب کرده؛ فقط فایل‌های خود پوشه کپی می‌شوند. */
+    fun installFolder(c: Context, tree: Uri): String = staged(c) { _, stage ->
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        var folder = "onnx"
+        c.contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, rootId),
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) folder = it.getString(0) ?: folder
+        }
+        c.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId), arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use {
+            while (it.moveToNext()) {
+                val child = it.getString(1) ?: continue
+                if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR || '/' in child || child == "..") continue
+                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+                c.contentResolver.openInputStream(uri)!!.use { src -> File(stage, child).outputStream().use { out -> src.copyTo(out, 1 shl 16) } }
+            }
+        }
+        if (ModelInfo.format(stage) != ModelInfo.ONNX) "در این پوشه genai_config.json نیست (پوشهٔ خود مدل را انتخاب کنید)"
+        else adopt(c, stage, "$folder.onnx")
+    }
+
+    private fun staged(c: Context, work: (File, File) -> String): String {
+        val temp = File(dir(c), "import.part")
+        val stage = File(dir(c), "import.dir")
+        stage.deleteRecursively()
+        stage.mkdirs()
+        try {
+            return work(temp, stage)
+        } finally {
+            temp.delete()
+            stage.deleteRecursively()
+        }
+    }
+
+    private fun adopt(c: Context, source: File, model: String): String {
+        val id = "$CUSTOM-" + model.substringBeforeLast('.').map { if (it.isLetterOrDigit() || it in "._-") it else '_' }.joinToString("").take(60)
+        unloadNow()
+        val target = target(c, id)
+        target.deleteRecursively()
+        if (!source.renameTo(target)) return "نصب نشد"
+        prefs(c).edit().putString("name:$id", model).remove("penalty:$id").apply()
+        activate(c, id)
+        var message = "مدل $model نصب و فعال شد"
+        if (size(target) > specs(c).totalRam / 10 * 7)
+            message += "\n⚠️ این مدل بزرگ‌تر از توان این گوشی است؛ بسیار کند می‌شود یا برنامه بسته می‌شود"
+        if (Regex("(?i)(^|[-_.])(f16|fp16|f32|bf16)([-_.]|$)").containsMatchIn(model))
+            message += "\nℹ️ این نسخه فشرده نشده است؛ نسخهٔ Q4_K_M همین مدل رم بسیار کمتری می‌خواهد (با کمی افت دقت)"
+        return message
+    }
+
+    /** اندازهٔ مدل روی حافظه؛ مدل ONNX یک پوشه است. */
+    fun size(model: File) = model.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     /** بررسی کامل سلامت فایل نصب‌شده (برای مدل‌های بزرگ چند ده ثانیه). */
     fun verify(c: Context, id: String): String {
@@ -240,7 +310,8 @@ object AiModel {
 
     fun delete(c: Context, id: String): String {
         unloadNow()
-        target(c, id).delete()
+        target(c, id).deleteRecursively()
+        prefs(c).edit().remove("penalty:$id").remove("name:$id").apply()
         return "${title(id)} حذف شد"
     }
 }

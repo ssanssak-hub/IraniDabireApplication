@@ -298,7 +298,7 @@ class AssistantChatActivity : ComponentActivity() {
         val id = AiModel.activeId(this)
         modelPill.text = when {
             !AiModel.isInstalled(this, id) -> "انتخاب مدل ▾"
-            id == AiModel.CUSTOM -> "${AiModel.customName(this).take(24)} ▾"
+            AiModel.isCustom(id) -> "${AiModel.customName(this, id).take(24)} ▾"
             else -> "${AiModel.title(id)} ▾"
         }
     }
@@ -556,7 +556,7 @@ class AssistantChatActivity : ComponentActivity() {
         val past = chat.turns.map { it.first to it.second.substringBefore("\n\nمنابع:") }
         val attached = chat.file
         val image = chat.image
-        val name = if (AiModel.activeId(app) == AiModel.CUSTOM) AiModel.customName(app) else ""
+        val name = if (AiModel.isCustom(AiModel.activeId(app))) AiModel.customName(app) else ""
         // فقط Gemma صدا را هم مستقیم می‌شنود؛ مدل‌های دیگر متن گفتار را می‌گیرند
         val sees = image != null && ModelInfo.seesImages(AiModel.activeId(app), name) &&
             !(image.endsWith(".wav") && "fastvlm" in name.lowercase())
