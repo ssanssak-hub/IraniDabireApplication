@@ -9,13 +9,23 @@ import java.io.File
 object ChatStore {
     class Chat(val turns: ArrayList<Pair<String, String>> = ArrayList(), var file: String? = null, var image: String? = null) {
         var pinned = false
+        /** موقت: نه ذخیره می‌شود، نه در فهرست و پشتیبان می‌آید. */
+        var temp = false
+        var deleted = false
+        var branch = false
+        var draft = ""
+        var folder = ""
+        var tags = ""
         /** فایل انتخاب‌شده‌ای که هنوز به گفت‌وگو ارسال نشده. */
         var pending = false
         /** نشانی فیلم یا صدای پیوست، برای پخش‌کنندهٔ استودیو. */
         var media: String? = null
         /** شمارهٔ نوبت ← "نام\nمسیر تصویر". */
         val files = HashMap<Int, String>()
-        fun title() = turns.firstOrNull()?.first?.replace('\n', ' ')?.take(40) ?: "گفت‌وگوی تازه"
+        fun title() = (if (branch) "🌿 " else "") + (turns.firstOrNull()?.first?.replace('\n', ' ')?.take(40)
+            ?: if (draft.isNotBlank()) "✏️ " + draft.replace('\n', ' ').take(30) else "گفت‌وگوی تازه")
+        fun tagList() = tags.split('،', ',', ' ').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct()
+        fun worthKeeping() = !temp && !deleted && (turns.isNotEmpty() || file != null || draft.isNotBlank())
     }
 
     /** تازه‌ترین گفت‌وگو اول. */
@@ -29,6 +39,10 @@ object ChatStore {
     private fun read(json: JSONObject): Chat {
         val chat = Chat(file = json.optString("file").ifEmpty { null }, image = json.optString("image").ifEmpty { null })
         chat.pinned = json.optBoolean("pinned")
+        chat.branch = json.optBoolean("branch")
+        chat.draft = json.optString("draft")
+        chat.folder = json.optString("folder")
+        chat.tags = json.optString("tags")
         chat.pending = json.optBoolean("pending")
         chat.media = json.optString("media").ifEmpty { null }
         json.optJSONObject("files")?.let { f -> f.keys().forEach { k -> chat.files[k.toInt()] = f.getString(k) } }
@@ -56,19 +70,57 @@ object ChatStore {
         }
     }
 
+    private const val LIMIT = 100
+
+    private fun write(chat: Chat): JSONObject {
+        val turns = JSONArray()
+        chat.turns.takeLast(200).forEach { turns.put(JSONArray().put(it.first).put(it.second)) }
+        val files = JSONObject()
+        val cut = maxOf(0, chat.turns.size - 200)
+        chat.files.forEach { (i, v) -> if (i >= cut) files.put((i - cut).toString(), v) }
+        return JSONObject().put("files", files).put("pending", chat.pending).put("media", chat.media.orEmpty())
+            .put("turns", turns).put("file", chat.file.orEmpty()).put("image", chat.image.orEmpty()).put("pinned", chat.pinned)
+            .put("branch", chat.branch).put("draft", chat.draft).put("folder", chat.folder).put("tags", chat.tags)
+    }
+
+    /** گفت‌وگوی ارزشمند را وارد فهرست می‌کند. */
+    @Synchronized fun keep(chat: Chat) {
+        if (chat.worthKeeping() && chat !in chats) chats.add(0, chat)
+    }
+
+    /** برای پشتیبان: بدون نشانی فایل‌ها، چون روی گوشی دیگر وجود ندارند. */
+    @Synchronized fun export(): JSONArray = JSONArray().also { all ->
+        chats.filter { !it.temp }.forEach { chat ->
+            val json = write(chat).put("image", "").put("media", "").put("pending", false)
+            val files = json.getJSONObject("files")
+            files.keys().asSequence().toList().forEach { files.put(it, files.getString(it).substringBefore('\n')) }
+            all.put(json)
+        }
+    }
+
+    /** گفت‌وگوهای تازه را می‌افزاید؛ تکراری‌ها و آنچه بیش از گنجایش است رد می‌شوند. */
+    @Synchronized fun merge(c: Context, all: JSONArray): Int {
+        val incoming = (0 until all.length()).map { read(all.getJSONObject(it)) }
+        var added = 0
+        for (chat in incoming) {
+            if (chats.size >= LIMIT) break
+            if (chats.any { it.turns == chat.turns && it.draft == chat.draft }) continue
+            chat.image = null
+            chat.media = null
+            chats.add(chat)
+            added++
+        }
+        save(c)
+        return added
+    }
+
     @Synchronized fun save(c: Context) {
         runCatching {
-            if (current.turns.isNotEmpty() || current.file != null) if (current !in chats) chats.add(0, current)
-            while (chats.size > 30) chats.removeAt(chats.lastIndex)
+            keep(current)
+            chats.removeAll { !it.worthKeeping() }
+            while (chats.size > LIMIT) chats.removeAt(chats.lastIndex)
             val all = JSONArray()
-            chats.forEach { chat ->
-                val turns = JSONArray()
-                chat.turns.takeLast(200).forEach { turns.put(JSONArray().put(it.first).put(it.second)) }
-                val files = JSONObject()
-                val cut = maxOf(0, chat.turns.size - 200)
-                chat.files.forEach { (i, v) -> if (i >= cut) files.put((i - cut).toString(), v) }
-                all.put(JSONObject().put("files", files).put("pending", chat.pending).put("media", chat.media.orEmpty()).put("turns", turns).put("file", chat.file.orEmpty()).put("image", chat.image.orEmpty()).put("pinned", chat.pinned))
-            }
+            chats.forEach { all.put(write(it)) }
             val temp = File(c.noBackupFilesDir, "assistant_chats.tmp")
             temp.writeText(JSONObject().put("chats", all).put("current", chats.indexOf(current)).toString())
             temp.renameTo(store(c))
@@ -85,6 +137,7 @@ object ChatStore {
     @Synchronized fun open(chat: Chat) { current = chat }
     @Synchronized fun new() { current = Chat() }
     @Synchronized fun delete(chat: Chat) {
+        chat.deleted = true
         chats.remove(chat)
         if (current === chat) current = Chat()
     }

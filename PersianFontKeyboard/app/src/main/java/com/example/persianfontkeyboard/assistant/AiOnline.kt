@@ -70,6 +70,12 @@ object AiOnline {
         if (images.isEmpty() && enabled(c)) online(c, system, user, stop, onPart)
         else AiRuntime.ask(c, system, user, stop, onPart, images)
 
+    /** فقط مدل آنلاین؛ برای مقایسهٔ دو مدل. فقط وقتی [enabled] باشد. */
+    fun askRemote(c: Context, system: String, user: String, stop: () -> Boolean): String {
+        check(enabled(c)) { "مدل آنلاین روشن نیست" }
+        return online(c, system, user, stop, null)
+    }
+
     private fun online(c: Context, system: String, user: String, stop: () -> Boolean, onPart: ((String) -> Unit)?): String {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", system))

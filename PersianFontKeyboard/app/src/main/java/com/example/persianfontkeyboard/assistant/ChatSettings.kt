@@ -89,19 +89,59 @@ object ChatSettings {
             setOnCheckedChangeListener { _, on -> set(act, key, on) }
         })
 
+    private fun heading(act: Activity, into: LinearLayout, t: String) =
+        into.addView(TextView(act).apply {
+            text = t; textSize = 17f; setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, 48, 0, 8)
+        })
+
     private fun starSection(act: Activity, into: LinearLayout) {
+        heading(act, into, "⚙ رفتار")
         choice(act, into, "با زدن ✨ در صفحهٔ اصلی", listOf("همان‌جا اجرا شود", "صفحهٔ گفت‌وگو باز شود"), int(act, "starMode", STAR_HERE)) { set(act, "starMode", it) }
         choice(act, into, "وقتی جواب آماده شد", listOf("نشان بده و بپرس", "خودکار جایگزین متن من شود", "متن من بماند و جواب زیر آن اضافه شود"), int(act, "apply", APPLY_ASK)) { set(act, "apply", it) }
         check(act, into, "در صفحهٔ گفت‌وگو، پیام خودکار ارسال شود", "starAutoSend", true)
+        check(act, into, "لرزش کوتاه وقتی جواب آماده شد", "starVibrate", true)
+        check(act, into, "کلمه‌های تازه چند ثانیه در متن سبز شوند", "starHighlight", true)
+        val limits = KeyboardAi.TIMEOUTS
+        choice(act, into, "سقف انتظار برای جواب (مدل روی گوشی ممکن است کندتر باشد)",
+            limits.map { if (it == 0) "بدون سقف" else "${StarPill.digits(it.toLong())} ثانیه" },
+            limits.indexOf(KeyboardAi.timeout(act))) { set(act, "starTimeout", limits[it]) }
+        choice(act, into, "مقصد ترجمه", KeyboardAi.LANGUAGES.map { it.first }, int(act, "starLang", 0)) { set(act, "starLang", it) }
+
+        heading(act, into, "🔕 حالت بدون پنجره")
+        check(act, into, "بدون پنجره: فقط ثانیه‌شمار پایین صفحه (جواب خودکار نوشته می‌شود)", "starQuiet", false)
+        check(act, into, "چند واژهٔ آخر جواب دیده شود", "starPreview", true)
+        check(act, into, "گزارش تعداد تغییرها (با لمس بسته می‌شود)", "starReport", true)
+        check(act, into, "دکمهٔ «بازگرداندن» ۵ ثانیه نشان داده شود", "starQuietUndo", false)
+
+        heading(act, into, "👆 حرکت‌ها")
         val names = listOf("نشان دادن فهرست دستورها") + StarStore.all(act).map { "ارسال فوری: ${it.first}" }
         choice(act, into, "لمس ✨ (نگه‌داشتن همیشه فهرست را باز می‌کند)", names, int(act, "starDefault", -1) + 1) { set(act, "starDefault", it - 1) }
+        check(act, into, "دو بار زدن ✨ = تکرار آخرین دستور", "starDoubleTap", true)
+        val swipes = listOf("هیچ") + StarStore.all(act).map { it.first }
+        KeyboardAi.SWIPES.forEach { (label, key, default) ->
+            choice(act, into, label, swipes, int(act, key, default) + 1) { set(act, key, it - 1) }
+        }
+        check(act, into, "کشیدن ✨ به پایین = برگرداندن آخرین تغییر", "starSwipeDown", true)
     }
+
+    /** فقط گزینه‌های ✨؛ دستورها، زنجیره‌ها، کلمه‌های محافظت‌شده و تاریخچه می‌مانند. */
+    private fun resetStar(c: Context) = prefs(c).edit().apply {
+        listOf("starMode", "apply", "starAutoSend", "starVibrate", "starHighlight", "starTimeout", "starLang",
+            "starQuiet", "starPreview", "starReport", "starQuietUndo", "starDefault", "starDoubleTap", "starSwipeDown")
+            .forEach { remove(it) }
+        KeyboardAi.SWIPES.forEach { remove(it.second) }
+    }.apply()
 
     fun star(act: Activity) {
         val box = box(act)
         starSection(act, box)
         AlertDialog.Builder(act).setTitle("تنظیمات ✨").setView(ScrollView(act).apply { addView(box) })
-            .setPositiveButton("بستن", null).show()
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("↺ بازنشانی") { _, _ ->
+                AlertDialog.Builder(act).setMessage("تنظیمات ✨ به حالت اول برگردد؟ دستورها و کلمه‌های شما پاک نمی‌شوند.")
+                    .setPositiveButton("بازنشانی") { _, _ -> resetStar(act); star(act) }
+                    .setNegativeButton("لغو", null).show()
+            }.show()
     }
 
     fun show(act: Activity, removeFile: () -> Unit, changed: () -> Unit) {

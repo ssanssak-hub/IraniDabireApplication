@@ -362,6 +362,37 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
                 contentDescription = "دستیار نوشتن"
                 setOnClickListener { act.showKeyboardAi(it) }
                 setOnLongClickListener { act.showKeyboardAiMenu(it); true }
+                var downX = 0f
+                var downY = 0f
+                var swiped = false
+                setOnTouchListener { v, e ->
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            downX = e.rawX; downY = e.rawY; swiped = false
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                            false
+                        }
+                        android.view.MotionEvent.ACTION_MOVE -> {
+                            if (!swiped && maxOf(Math.abs(dx), Math.abs(dy)) > 24 * dp) {
+                                swiped = true
+                                v.cancelLongPress()
+                                v.isPressed = false
+                            }
+                            swiped
+                        }
+                        android.view.MotionEvent.ACTION_UP -> {
+                            if (swiped) {
+                                val key = if (Math.abs(dx) > Math.abs(dy)) { if (dx < 0) "swipeLeft" else "swipeRight" }
+                                    else if (dy < 0) "swipeUp" else "swipeDown"
+                                act.swipeKeyboardAi(key)
+                            }
+                            swiped
+                        }
+                        else -> swiped
+                    }
+                }
             }
             row.addView(ai, row.indexOfChild(mic) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
         }

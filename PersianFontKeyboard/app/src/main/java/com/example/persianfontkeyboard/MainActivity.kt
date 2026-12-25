@@ -3099,6 +3099,9 @@ R.id.nav_backup ->
     fun showKeyboardAi(anchor: android.view.View) =
         com.example.persianfontkeyboard.assistant.KeyboardAi.tap(this, editText, anchor, openAiChat)
 
+    fun swipeKeyboardAi(key: String) =
+        com.example.persianfontkeyboard.assistant.KeyboardAi.swipe(this, editText, key, openAiChat)
+
     fun showKeyboardAiMenu(anchor: android.view.View) =
         com.example.persianfontkeyboard.assistant.KeyboardAi.menu(this, editText, anchor, openAiChat)
 
@@ -3109,8 +3112,7 @@ R.id.nav_backup ->
             val undo = com.example.persianfontkeyboard.assistant.KeyboardAi.apply(
                 editText, from, to, old, answer, r.data?.getBooleanExtra("keep", false) == true)
             com.example.persianfontkeyboard.assistant.StarStore.record(this, old, answer)
-            android.app.AlertDialog.Builder(this).setMessage("پاسخ در ویرایشگر نوشته شد.")
-                .setPositiveButton("خوب", null).setNegativeButton("↩ بازگرداندن") { _, _ -> undo() }.show()
+            com.example.persianfontkeyboard.assistant.KeyboardAi.applied(this, undo, "پاسخ در ویرایشگر نوشته شد.")
         }
     }
 
