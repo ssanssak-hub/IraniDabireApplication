@@ -44,6 +44,7 @@ object ChatCards {
             }
         }
         fun title(t: String) { title = t; header.text = "$t  ${if (content.visibility == View.GONE) "◂" else "▾"}" }
+        fun open() { content.visibility = View.VISIBLE; title(title) }
         fun add(text: String, url: String? = null) {
             val row = context.label(text, ink, 13f)
             if (url != null) row.setOnClickListener {
@@ -57,6 +58,34 @@ object ChatCards {
         title("🔗 ${list.size} منبع")
         list.forEachIndexed { i, (name, url) -> add("[${i + 1}] $name\n${Uri.parse(url).host.orEmpty()} ↗", url) }
     }.view
+
+    /** بلوک قابل کپی (پرامپت، کد، نامه، جدول) با اسکرول دوطرفه. */
+    fun block(context: Context, ink: Int, surface: Int, label: String, body: String, actions: List<Pair<String, () -> Unit>>) =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = context.dp(14).toFloat() }
+            setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(8))
+            val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+            head.addView(context.label(label, ink, 12f), LinearLayout.LayoutParams(0, -2, 1f))
+            actions.forEach { (name, run) -> head.addView(context.label(name, ink, 13f).apply { setOnClickListener { run() } }) }
+            addView(head)
+            val code = context.label(body, ink, 13f).apply {
+                typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true); setHorizontallyScrolling(true)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            }
+            val wide = android.widget.HorizontalScrollView(context).apply { addView(code) }
+            val tall = object : android.widget.ScrollView(context) {
+                override fun onMeasure(w: Int, h: Int) =
+                    super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(context.dp(260), View.MeasureSpec.AT_MOST))
+                override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+                    // اسکرول داخل بلوک را صفحهٔ گفت‌وگو نگیرد
+                    if (canScrollVertically(1) || canScrollVertically(-1)) parent.requestDisallowInterceptTouchEvent(true)
+                    return super.onInterceptTouchEvent(e)
+                }
+            }
+            tall.addView(wide)
+            addView(tall)
+        }
 
     fun file(context: Context, ink: Int, surface: Int, name: String, image: String?, open: () -> Unit) =
         LinearLayout(context).apply {

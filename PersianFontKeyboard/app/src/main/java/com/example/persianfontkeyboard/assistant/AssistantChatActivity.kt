@@ -68,22 +68,40 @@ class AssistantChatActivity : ComponentActivity() {
         }.show()
     }
 
-    private fun suggest(answer: String) {
-        if (!AiModel.file(this).exists()) { status.text = "اول یک مدل نصب کنید"; return }
+    private fun followRow(items: List<String>) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = FOLLOW }
+        row.addView(TextView(this).apply { text = "پیشنهاد بعدی:"; textSize = 12f; setTextColor(faded) })
+        items.forEach { q ->
+            row.addView(pill("↩ $q") { if (working == null) ask(q) },
+                LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, px(3), 0, px(3)) })
+        }
+        clearFollowUps()
+        log.addView(row)
+        toBottom()
+    }
+
+    private fun clearFollowUps() {
+        for (i in log.childCount - 1 downTo 0) if (log.getChildAt(i).tag == FOLLOW) log.removeViewAt(i)
+    }
+
+    private fun suggest(question: String, answer: String) {
+        if (!AiOnline.ready(this)) { followRow(ChatBlocks.followUps(question)); return }
         val chat = ChatStore.current
+        val size = chat.turns.size
         status.text = "در حال ساختن پیشنهادها…"
         AiRuntime.executor.execute {
             val lines = runCatching {
-                ChatLogic.clean(AiRuntime.ask(applicationContext, ChatLogic.SYSTEM, "سه پرسش کوتاه بعدی دربارهٔ این متن بنویس، هر کدام در یک خط و بدون شماره:\n" + answer.take(1200)))
+                ChatLogic.clean(AiOnline.ask(applicationContext, ChatLogic.SYSTEM,
+                    "کاربر پرسید: ${question.take(300)}\nسه درخواست کوتاه بعدی که به کار او می‌آید بنویس، هر کدام در یک خط و بدون شماره.\nپاسخ قبلی:\n" + answer.take(900)))
             }.getOrDefault("").lines().map { it.trim().trimStart('-', '•', '*', ' ') }.filter { it.length > 5 }.take(3)
             runOnUiThread {
-                if (isDestroyed || chat !== ChatStore.current) return@runOnUiThread
-                status.text = if (lines.isEmpty()) "پیشنهادی ساخته نشد" else ""
-                lines.forEach { q -> log.addView(pill(q) { if (working == null) ask(q) }) }
-                toBottom()
+                if (isDestroyed || chat !== ChatStore.current || chat.turns.size != size || working != null) return@runOnUiThread
+                status.text = ""
+                followRow(lines.ifEmpty { ChatBlocks.followUps(question) })
             }
         }
     }
+
     private val meeting = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { attach(listOf(it), "از این ضبط یک خلاصهٔ کوتاه، سپس نکته‌های مهم، تصمیم‌ها و فهرست کارها (با مسئول و مهلت، اگر گفته شده) را بنویس. چیزی از خودت اضافه نکن.") }
     }
@@ -100,6 +118,10 @@ class AssistantChatActivity : ComponentActivity() {
     }
 
     private val MINE = Any()
+    private val FOLLOW = Any()
+    /** درخواست ویرایشگر است و پاسخش باید خودکار برگردد. */
+    private var autoReturn = false
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var log: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var status: TextView
@@ -108,9 +130,13 @@ class AssistantChatActivity : ComponentActivity() {
     private lateinit var modelPill: TextView
     private lateinit var greeting: LinearLayout
     private lateinit var fileChip: TextView
-    private var web = false
+    private var web: Boolean
+        get() = ChatSettings.flag(this, "web", false)
+        set(value) = ChatSettings.set(this, "web", value)
     private var whole = false
-    private var actions = true
+    private var actions: Boolean
+        get() = ChatSettings.flag(this, "actions", true)
+        set(value) = ChatSettings.set(this, "actions", value)
     /** پاسخی که در حال ساخت است؛ null یعنی مدل آزاد است. */
     private var working: AtomicBoolean? = null
 
@@ -133,7 +159,11 @@ class AssistantChatActivity : ComponentActivity() {
         val order = intent.getStringExtra("editor_order").orEmpty()
         ChatStore.new(); show()
         if (order.isEmpty()) { input.setText("\n\n$text"); input.setSelection(0); input.requestFocus() }
-        else if (working == null) ask("$order فقط متن نهایی را بده:\n$text")
+        else if (!ChatSettings.flag(this, "starAutoSend", true)) { input.setText("$order\n$text"); input.requestFocus() }
+        else if (working == null) {
+            autoReturn = ChatSettings.int(this, "apply", ChatSettings.APPLY_ASK) != ChatSettings.APPLY_ASK
+            ask("$order فقط متن نهایی را بده:\n$text")
+        }
     }
 
     private fun prompts() = getSharedPreferences("assistant_prompts", MODE_PRIVATE).getStringSet("list", null)?.sorted()
@@ -247,7 +277,7 @@ class AssistantChatActivity : ComponentActivity() {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val hello = when (hour) { in 5..11 -> "صبح بخیر"; in 12..16 -> "ظهر بخیر"; in 17..20 -> "عصر بخیر"; else -> "شب بخیر" }
         greeting.addView(TextView(this).apply {
-            text = "$hello\nچطور کمکتان کنم؟"; textSize = 28f; setTextColor(ink); gravity = Gravity.CENTER
+            text = "$hello ${ChatSettings.name(this@AssistantChatActivity)}\nچطور کمکتان کنم؟"; textSize = 28f; setTextColor(ink); gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.SERIF
             setPadding(0, 0, 0, px(20))
         })
@@ -255,7 +285,9 @@ class AssistantChatActivity : ComponentActivity() {
             "✍️ کمک در نوشتن" to "کمکم کن یک متن بنویسم دربارهٔ ",
             "🌐 ترجمه" to "این متن را به انگلیسی ترجمه کن: ",
             "💡 ایده‌پردازی" to "چند ایده بده برای ",
-            "📄 خلاصهٔ فایل" to ""
+            "📄 خلاصهٔ فایل" to "",
+            "🪄 ساخت پرامپت" to "یک پرامپت حرفه‌ای و کامل، آمادهٔ کپی، بنویس برای: ",
+            "📋 برنامه‌ریزی" to "یک برنامهٔ مرحله‌به‌مرحله بده برای: "
         ).chunked(2).forEach { pair ->
             val line = LinearLayout(this)
             greeting.addView(line)
@@ -322,6 +354,13 @@ class AssistantChatActivity : ComponentActivity() {
         val auto = pendingPrompt; pendingPrompt = null
         if (savedInstanceState == null && auto != null) { ChatStore.new(); show(); ask(auto) }
         if (savedInstanceState == null) { shared(); editorRequest(); if (intent.getBooleanExtra("start_voice", false)) send.post { voice.toggle() } }
+        send.post { if (ChatSettings.name(this).isBlank()) ChatSettings.requireName(this) { refreshGreeting() } }
+    }
+
+    private fun refreshGreeting() {
+        (greeting.getChildAt(0) as? TextView)?.let {
+            it.text = "${it.text.toString().substringBefore('\n').trim()} ${ChatSettings.name(this)}\nچطور کمکتان کنم؟"
+        }
     }
 
     override fun onResume() {
@@ -369,6 +408,8 @@ class AssistantChatActivity : ComponentActivity() {
         item("اجرای دستورها", actions) { actions = !actions }
         item("خواندن کل فایل", whole) { whole = !whole }
         item("مدل‌های هوش مصنوعی") { AiModelUi.show(this) }
+        item("☁ مدل آنلاین (کلید شخصی)", AiOnline.enabled(this)) { AiOnline.settings(this) }
+        item("🪄 ساخت پرامپت حرفه‌ای") { input.setText("یک پرامپت حرفه‌ای و کامل، آمادهٔ کپی، بنویس برای: "); input.setSelection(input.text.length) }
         item("تنظیمات گفت‌وگو") { options() }
         menu.show()
     }
@@ -421,8 +462,9 @@ class AssistantChatActivity : ComponentActivity() {
 
     private fun bubble(text: String, mine: Boolean): TextView {
         greeting.visibility = View.GONE
+        if (mine) clearFollowUps()
         val view = TextView(this).apply {
-            this.text = if (mine) text else styled(text); tag = text; textSize = 16f; setTextColor(ink); setLineSpacing(0f, 1.25f)
+            this.text = if (mine) text else styled(text); tag = text; textSize = chatSize(); setTextColor(ink); setLineSpacing(0f, 1.25f)
             setLinkTextColor(accent)
             Linkify.addLinks(this, Linkify.WEB_URLS)
             if (mine) {
@@ -535,20 +577,69 @@ class AssistantChatActivity : ComponentActivity() {
         }.onFailure { status.text = "فایل باز نشد؛ دوباره پیوستش کنید" }
     }
 
+    private fun chatSize() = listOf(14f, 16f, 19f)[ChatSettings.int(this, "textSize", 1).coerceIn(0, 2)]
+
+    /** متن ساده و تمیز پاسخ، بدون منابع و مراحل. */
+    private fun plain(full: String) = Markdown.parse(ChatCards.parse(full).body).text.trim()
+
     /** بدنهٔ پاسخ دیده می‌شود؛ مراحل و منابع جمع‌شده می‌مانند. */
     private fun answer(reply: TextView, full: String) {
         val a = ChatCards.parse(full)
         reply.tag = full
-        reply.text = styled(a.body)
+        val segments = ChatBlocks.split(a.body)
+        val first = segments.firstOrNull()?.takeIf { !it.isBlock }
+        reply.text = styled(first?.text ?: if (segments.isEmpty()) a.body else "")
+        reply.visibility = if (first == null && segments.isNotEmpty()) View.GONE else View.VISIBLE
         Linkify.addLinks(reply, Linkify.WEB_URLS)
-        if (a.steps.isNotEmpty()) {
+        cite(reply, a.sources)
+        if (a.steps.isNotEmpty() && ChatSettings.flag(this, "showSteps", true)) {
             val panel = ChatCards.Panel(this, ink)
             panel.title("✓ ${a.steps.size} مرحله")
             a.steps.forEach { panel.add(it) }
             log.addView(panel.view, log.indexOfChild(reply))
         }
+        segments.drop(if (first == null) 0 else 1).forEach { s ->
+            val view = if (s.isBlock) ChatCards.block(this, ink, surface, s.label, s.text, listOf<Pair<String, () -> Unit>>(
+                "📋 کپی" to { copy(s.text) }, "📝 به ویرایشگر" to { toEditor(s.text) }))
+            else TextView(this).apply {
+                text = styled(s.text); textSize = chatSize(); setTextColor(ink); setTextIsSelectable(true)
+                setLinkTextColor(accent); Linkify.addLinks(this, Linkify.WEB_URLS); setPadding(px(6), px(6), px(6), px(4))
+                cite(this, a.sources)
+            }
+            log.addView(view, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, px(4), 0, px(4)) })
+        }
         if (a.sources.isNotEmpty()) log.addView(ChatCards.sources(this, ink, a.sources))
         answerActions(reply)
+    }
+
+    /** شمارهٔ [n] در متن، منبع همان شماره را باز می‌کند. */
+    private fun cite(view: TextView, sources: List<Pair<String, String>>) {
+        val text = android.text.SpannableString(view.text)
+        var any = false
+        Regex("\\[([0-9۰-۹]{1,2})]").findAll(text).forEach { m ->
+            val n = m.groupValues[1].map { Character.digit(it, 10) }.fold(0) { all, d -> all * 10 + d }
+            val url = sources.getOrNull(n - 1)?.second ?: return@forEach
+            text.setSpan(android.text.style.URLSpan(url), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            any = true
+        }
+        if (!any) return
+        view.text = text
+        view.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+    }
+
+    private fun sendBack(text: String, keep: Boolean) {
+        setResult(RESULT_OK, android.content.Intent().putExtra("result", text).putExtra("keep", keep))
+        finish()
+    }
+
+    /** ارسال پاسخ به ویرایشگر اصلی برنامه. */
+    private fun toEditor(text: String) {
+        voice.stop()
+        val names = if (fromEditor) arrayOf("جایگزین متن من", "متن من بماند و زیر آن اضافه شود")
+            else arrayOf("در جای مکان‌نما", "به انتهای متن", "جایگزین کل متن")
+        dialog().setTitle("ارسال به ویرایشگر اصلی").setItems(names) { _, i ->
+            if (fromEditor) sendBack(text, i == 1) else KeyboardAi.send(this, i, text)
+        }.show()
     }
 
     private fun toBottom() = scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
@@ -556,11 +647,19 @@ class AssistantChatActivity : ComponentActivity() {
     private fun answerActions(reply: TextView) {
         val row = LinearLayout(this)
         fun small(res: Int, description: String, action: () -> Unit) = row.addView(icon(res, description, size = 38, action = action))
-        small(R.drawable.ic_ai_edit, "بگذار در متن") {
-            AssistantHost.runOnMain(this, null, reply.text.toString().substringBefore("\n\nمنابع:"))
-        }
-        fun answerText() = reply.text.toString().substringBefore("\n\nمنابع:")
+        fun answerText() = plain(reply.tag as? String ?: "")
+        small(R.drawable.ic_ai_edit, "ارسال به ویرایشگر") { toEditor(answerText()) }
         val extras = LinearLayout(this)
+        extras.addView(pill("📝 ارسال به ویرایشگر") { toEditor(answerText()) })
+        extras.addView(pill("🏺 خط باستانی") {
+            voice.stop()
+            AncientWrite.show(this, answerText(), listOf("📝 ارسال به ویرایشگر" to { r: String -> toEditor(r) }))
+        })
+        if (fromEditor) extras.addView(pill("🔍 تغییرها") {
+            val changes = KeyboardAi.colored(intent.getStringExtra("editor_text").orEmpty(), answerText())
+            dialog().setTitle("تغییرها نسبت به متن شما").setMessage(changes ?: "متن برای مقایسه بلند است")
+                .setPositiveButton("بستن", null).show()
+        })
         extras.addView(pill("📌 سنجاق") { ChatPrefs.pin(this, answerText(), true); status.text = "سنجاق شد" })
         extras.addView(pill("📖 خواندن و نقل‌قول") {
             voice.stop()
@@ -579,26 +678,24 @@ class AssistantChatActivity : ComponentActivity() {
                 show(); ask(last.first)
             }
         })
-        extras.addView(pill("💡 پرسش بعدی") { if (working == null) suggest(answerText()) })
+        extras.addView(pill("💡 پرسش بعدی") {
+            if (working == null) suggest(ChatStore.current.turns.lastOrNull()?.first.orEmpty(), answerText())
+        })
         log.addView(HorizontalScrollView(this).apply { addView(extras) })
         // مدل یک بار دیگر جواب خودش را می‌سنجد و بهترش می‌کند
         row.addView(pill("🔍 بازبینی") {
             if (working == null) ask("پاسخ قبلی‌ات را با دقت بازبینی کن؛ اشتباه‌ها و کمبودهایش را درست کن و فقط پاسخ بهترشده را بنویس.")
         })
-        if (fromEditor) row.addView(pill("⤵ درج در ویرایشگر") {
-            setResult(RESULT_OK, android.content.Intent().putExtra("result", answerText()))
-            finish()
-        })
         small(R.drawable.ic_ai_pdf, "PDF کن") { AnswerExport.pdf(this, answerText()) }
         small(R.drawable.ic_ai_image, "عکس‌نوشته بساز") { AnswerExport.card(this, answerText()) }
         small(R.drawable.ic_ai_copy, "کپی پاسخ") {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("answer", reply.text))
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("answer", answerText()))
             Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
         }
         val code = Markdown.codeBlocks(reply.tag as? String ?: "")
         if (code.isNotEmpty()) small(R.drawable.ic_ai_code, "کپی کد") { copy(code) }
-        small(R.drawable.ic_ai_share, "اشتراک پاسخ") { share(reply.text.toString()) }
-        small(R.drawable.ic_ai_speak, "خواندن پاسخ") { SpeechQuick.speak(this, reply.text.toString()) }
+        small(R.drawable.ic_ai_share, "اشتراک پاسخ") { share(answerText()) }
+        small(R.drawable.ic_ai_speak, "خواندن پاسخ") { SpeechQuick.speak(this, answerText()) }
         small(R.drawable.ic_ai_stop, "قطع خواندن") { SpeechQuick.stop() }
         small(R.drawable.ic_ai_retry, "پاسخ دوبارهٔ آخرین پرسش") {
             if (working == null) ChatStore.current.turns.lastOrNull()?.first?.let { q ->
@@ -608,6 +705,8 @@ class AssistantChatActivity : ComponentActivity() {
             }
         }
         log.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false })
+        val last = ChatStore.current.turns.lastOrNull()
+        if (ChatSettings.int(this, "suggest", 1) != 0 && last != null && last.second == reply.tag) followRow(ChatBlocks.followUps(last.first))
         toBottom()
     }
 
@@ -632,12 +731,17 @@ class AssistantChatActivity : ComponentActivity() {
         if (reading) { status.text = "فایل هنوز در حال خواندن است…"; return }
         val pending = ChatStore.current.pending
         if (question.isEmpty() && !pending) return
+        if (ChatSettings.name(this).isBlank()) {
+            input.setText(question)
+            ChatSettings.requireName(this) { refreshGreeting(); submit(question) }
+            return
+        }
         input.setText("")
         // پیام همراه فایل همیشه به مدل می‌رود
         if (pending) { ask(question.ifEmpty { "این فایل را بررسی کن و خلاصه‌اش را بگو." }); return }
         if (tutor != null) { ask(question); return }
         DabirehWrite.handle(applicationContext, question)?.let { local(question, it.message); return }
-        ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second)?.let {
+        ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second?.let { ChatCards.parse(it).body })?.let {
             local(question, it)
             return
         }
@@ -744,12 +848,14 @@ class AssistantChatActivity : ComponentActivity() {
         return true
     }
 
-    private var deep = false
+    private var deep: Boolean
+        get() = ChatSettings.flag(this, "deep", false)
+        set(value) = ChatSettings.set(this, "deep", value)
 
     /** پرسش را به چند گام می‌شکند و برای هر گام یادداشت می‌سازد (از وب یا خود مدل). فقط روی نخ مدل. */
     private fun research(app: android.content.Context, question: String, useWeb: Boolean, stopped: () -> Boolean,
                          sources: MutableList<String>, progress: (String) -> Unit): String {
-        fun model(prompt: String) = ChatLogic.clean(AiRuntime.ask(app, ChatLogic.SYSTEM, prompt, stopped))
+        fun model(prompt: String) = ChatLogic.clean(AiOnline.ask(app, ChatLogic.SYSTEM, prompt, stopped))
         progress("🧠 برنامه‌ریزی…")
         val steps = model("برای پاسخ به این پرسش سه زیرپرسش کوتاه بنویس، هر کدام در یک خط و بدون توضیح:\n${question.take(500)}")
             .lines().map { it.trim().trimStart('-', '•', '*', '.', ')', ' ', '1', '2', '3', '۱', '۲', '۳').trim() }
@@ -758,7 +864,7 @@ class AssistantChatActivity : ComponentActivity() {
         steps.forEachIndexed { i, step ->
             if (stopped()) return notes.toString()
             progress("🔎 گام ${i + 1} از ${steps.size}: $step")
-            val hits = if (useWeb) runCatching { search(step).take(2) }.getOrDefault(emptyList()) else emptyList()
+            val hits = if (useWeb) runCatching { search(step).take(4) }.getOrDefault(emptyList()) else emptyList()
             hits.forEach { sources.add("${it.title}\n${it.url}") }
             val note = if (hits.isNotEmpty()) hits.joinToString(" ") { it.snippet.take(150) }
                 else model("در حداکثر سه جمله پاسخ بده:\n$step")
@@ -768,6 +874,13 @@ class AssistantChatActivity : ComponentActivity() {
     }
 
     private fun ask(question: String) {
+        if (ChatSettings.name(this).isBlank()) {
+            input.setText(question)
+            ChatSettings.requireName(this, cancelled = { autoReturn = false }) { input.setText(""); refreshGreeting(); ask(question) }
+            return
+        }
+        val returning = autoReturn
+        autoReturn = false
         val app = applicationContext
         val chat = ChatStore.current
         val cancel = AtomicBoolean(false)
@@ -788,7 +901,8 @@ class AssistantChatActivity : ComponentActivity() {
             steps.add(text.replace('\n', ' '))
             runOnUiThread {
                 if (isDestroyed || reply.parent !== log) return@runOnUiThread
-                val panel = live ?: ChatCards.Panel(this, ink).also { live = it; log.addView(it.view, log.indexOfChild(reply)) }
+                if (!ChatSettings.flag(app, "showSteps", true)) return@runOnUiThread
+                val panel = live ?: ChatCards.Panel(this, ink).also { live = it; log.addView(it.view, log.indexOfChild(reply)); it.open() }
                 panel.title("⏳ $text"); panel.add(text); toBottom()
             }
         }
@@ -796,6 +910,18 @@ class AssistantChatActivity : ComponentActivity() {
             duration = 650; repeatCount = android.animation.ValueAnimator.INFINITE
             repeatMode = android.animation.ValueAnimator.REVERSE; start()
         }
+        val begun = android.os.SystemClock.elapsedRealtime()
+        fun seconds() = (android.os.SystemClock.elapsedRealtime() - begun) / 1000
+        ticker.post(object : Runnable {
+            override fun run() {
+                if (working !== cancel || isDestroyed) return
+                status.text = "⏱ ${seconds()} ثانیه"
+                ticker.postDelayed(this, 1000)
+            }
+        })
+        step("📩 پیام شما دریافت شد")
+        step("🧩 بررسی درخواست و سابقهٔ گفت‌وگو")
+        if (AiOnline.enabled(app)) step("☁ مدل آنلاین: ${AiOnline.host(app)}")
         val past = chat.turns.map { it.first to it.second.substringBefore("\n\nمنابع:") }
         val attached = chat.file
         val image = chat.image
@@ -806,25 +932,26 @@ class AssistantChatActivity : ComponentActivity() {
         val useWeb = web && tutor == null
         val readWhole = whole
         val useDeep = deep
-        val budget = AiModel.contextChars(app) * listOf(2, 3, 4)[ChatStore.memoryLevel(app).coerceIn(0, 2)] / 4
+        val online = AiOnline.enabled(app) && !sees
+        val budget = if (online) 24_000 else AiModel.contextChars(app) * listOf(2, 3, 4)[ChatStore.memoryLevel(app).coerceIn(0, 2)] / 4
         val memory = ChatStore.memory(app)
-        val system = ChatLogic.SYSTEM + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)]
+        val system = ChatLogic.SYSTEM + ChatSettings.system(app) + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)]
         // جستجو روی نخ جدا، تا صف مدل معطل اینترنت نماند
         Thread {
             var note = ""
             if (fresh) step("📎 خواندن فایل پیوست")
-            if (useWeb) step("🌐 جستجوی وب و خواندن صفحه‌ها")
+            if (useWeb) step("🌐 جستجوی وب: ${ChatLogic.searchQuery(question, past.lastOrNull()?.first).take(80)}")
             val hits = if (!useWeb) emptyList() else try { search(ChatLogic.searchQuery(question, past.lastOrNull()?.first)) } catch (_: Exception) { note = "\n(جستجوی وب ممکن نشد؛ اینترنت گوشی را بررسی کنید)"; emptyList() }
             val sources = if (hits.isEmpty()) "" else "\n\nمنابع:\n" + hits.withIndex().joinToString("\n") { "[${it.index + 1}] ${it.value.title}\n${it.value.url}" }
             if (hits.isNotEmpty()) step("📚 ${hits.size} منبع بررسی شد")
             AiRuntime.executor.execute {
-                val start = System.currentTimeMillis()
                 var partial = ""
+                var good = false
                 val extra = mutableListOf<String>()
                 fun progress(text: String) {
                     runOnUiThread { if (!isDestroyed) { thinking.cancel(); reply.alpha = 1f; reply.text = styled(text); toBottom() } }
                 }
-                val answer = if (!AiModel.file(app).exists()) {
+                val answer = if (!AiOnline.ready(app)) {
                     // بدون مدل هم راهنمای برنامه و نتایج وب دیده می‌شود
                     Guide.answer(AssistantCore.normalize(question), "")
                         ?: if (hits.isEmpty()) "مدلی نصب نیست؛ دکمهٔ «مدل‌ها» را بزنید."
@@ -832,15 +959,16 @@ class AssistantChatActivity : ComponentActivity() {
                 } else try {
                     val material = if (!readWhole || attached == null) attached else ChatLogic.condense(attached, { cancel.get() }) { part, i, n ->
                         step("📄 خواندن فایل: بخش $i از $n")
-                        ChatLogic.clean(AiRuntime.ask(app, ChatLogic.SYSTEM, "نکته‌های مهم این متن را برای پرسش «${question.take(300)}» در چند خط کوتاه بنویس:\n$part"))
+                        ChatLogic.clean(AiOnline.ask(app, ChatLogic.SYSTEM, "نکته‌های مهم این متن را برای پرسش «${question.take(300)}» در چند خط کوتاه بنویس:\n$part"))
                     }
                     val notes = if (!useDeep) "" else research(app, question, useWeb, { cancel.get() }, extra, ::step)
                     val base = if (notes.isEmpty()) material else "یادداشت‌های پژوهش:\n$notes\n${material.orEmpty()}"
                     val known = if (tutor != null) null else runCatching { Knowledge.find(app, question) }.getOrNull()
                     if (known != null) note += "\n(از پوشهٔ دانش: ${known.first.joinToString("، ")})"
                     val context = if (known == null) base else "${known.second}\n${base.orEmpty()}"
-                    if (steps.isNotEmpty()) step("✍️ نوشتن پاسخ")
-                    fun generate(limit: Int) = ChatLogic.clean(AiRuntime.ask(app, system,
+                    if (known != null) step("📚 استفاده از پوشهٔ دانش")
+                    step("✍️ نوشتن پاسخ")
+                    fun generate(limit: Int) = ChatLogic.clean(AiOnline.ask(app, system,
                         ChatLogic.prompt(past, question, context, hits, memory, limit), { cancel.get() }, {
                         partial = ChatLogic.clean(it)
                         progress(partial)
@@ -850,11 +978,12 @@ class AssistantChatActivity : ComponentActivity() {
                         if (partial.isNotEmpty() || cancel.get()) throw t
                         generate(budget / 2)
                     }
+                    good = text.isNotEmpty() && !cancel.get()
                     text.ifEmpty { if (cancel.get()) "متوقف شد" else "مدل جوابی نداد." }
                 } catch (t: Throwable) { partial.ifEmpty { "خطا: ${t.message}\nاز «مدل‌ها ← عیب‌یابی» بررسی کنید." } }
                 val more = extra.distinct().filter { it !in sources }
                 val list = listOf(sources.removePrefix("\n\nمنابع:\n"), more.joinToString("\n")).filter { it.isNotEmpty() }.joinToString("\n")
-                val done = synchronized(steps) { steps.toList() }
+                val done = synchronized(steps) { steps.toList() } + "✅ آماده شد در ${seconds()} ثانیه"
                 val full = "$answer$note" + if (list.isEmpty() && done.isEmpty()) "" else
                     "\n\nمنابع:\n$list" + if (done.isEmpty()) "" else "\n\nمراحل:\n" + done.joinToString("\n")
                 runOnUiThread {
@@ -865,7 +994,10 @@ class AssistantChatActivity : ComponentActivity() {
                     if (reply.parent === log) {
                         live?.let { log.removeView(it.view) }
                         answer(reply, full)
-                        status.text = "زمان پاسخ: ${(System.currentTimeMillis() - start) / 1000} ثانیه"
+                        status.text = "زمان پاسخ: ${seconds()} ثانیه"
+                        if (returning && good && chat === ChatStore.current && fromEditor)
+                            sendBack(plain(full), ChatSettings.int(app, "apply", 0) == ChatSettings.APPLY_KEEP)
+                        else if (good && ChatSettings.int(app, "suggest", 1) == 2) suggest(question, plain(full))
                     }
                 }
             }
@@ -900,7 +1032,7 @@ class AssistantChatActivity : ComponentActivity() {
                     setOnLongClickListener {
                         val menu = PopupMenu(this@AssistantChatActivity, this)
                         menu.menu.add("اشتراک").setOnMenuItemClickListener {
-                            share(chat.turns.joinToString("\n\n") { "🧑 ${it.first}\n🤖 ${it.second}" }); true
+                            share(chat.turns.joinToString("\n\n") { "🧑 ${it.first}\n🤖 ${plain(it.second)}" }); true
                         }
                         menu.menu.add("حذف").setOnMenuItemClickListener {
                             val current = chat === ChatStore.current
@@ -947,35 +1079,11 @@ class AssistantChatActivity : ComponentActivity() {
         }
     }
 
-    private fun options() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
-        fun choice(title: String, names: List<String>, selected: Int, save: (Int) -> Unit) {
-            box.addView(TextView(this).apply { text = title; setPadding(0, 24, 0, 0) })
-            val group = RadioGroup(this).apply { orientation = LinearLayout.HORIZONTAL }
-            names.forEachIndexed { i, name ->
-                val radio = RadioButton(this).apply { text = name; id = View.generateViewId(); setOnClickListener { save(i) } }
-                group.addView(radio)
-                if (i == selected) group.check(radio.id)
-            }
-            box.addView(group)
-        }
-        choice("حافظهٔ گفت‌وگو (بیشتر = کندتر)", listOf("کم", "متوسط", "زیاد"), ChatStore.memoryLevel(this)) { ChatStore.setMemoryLevel(applicationContext, it) }
-        choice("طول پاسخ", listOf("کوتاه", "معمولی", "کامل"), ChatStore.style(this)) { ChatStore.setStyle(applicationContext, it) }
-        box.addView(TextView(this).apply { text = "حافظهٔ ماندگار (در همهٔ گفت‌وگوها):"; setPadding(0, 24, 0, 0) })
-        val memory = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            hint = "مثلاً: اسم من سارا است"
-            setText(ChatStore.memory(this@AssistantChatActivity))
-        }
-        box.addView(memory)
-        box.addView(Button(this).apply {
-            text = "برداشتن فایل پیوست"
-            setOnClickListener { ChatStore.current.file = null; ChatStore.current.image = null; ChatStore.save(applicationContext); showFile() }
-        })
-        AlertDialog.Builder(this).setTitle("تنظیمات گفت‌وگو").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("ذخیره") { _, _ -> ChatStore.setMemory(applicationContext, memory.text.toString().trim()) }
-            .setNegativeButton("بستن", null).show()
+    private fun options() = ChatSettings.show(this, removeFile = {
+        ChatStore.current.file = null; ChatStore.current.image = null; ChatStore.save(applicationContext); showFile()
+    }) {
+        refreshGreeting()
+        if (working == null && !isDestroyed && ChatStore.current.turns.isNotEmpty()) show()
     }
 
     private fun download(url: String): String {
@@ -988,7 +1096,7 @@ class AssistantChatActivity : ComponentActivity() {
     /** خود گوشی سه نتیجهٔ اول را باز می‌کند و بخش مرتبط متن صفحه را برمی‌دارد، نه فقط خلاصهٔ موتور جستجو. */
     private fun readPages(hits: List<ChatLogic.Hit>, query: String): List<ChatLogic.Hit> {
         val pages = java.util.concurrent.ConcurrentHashMap<Int, String>()
-        val threads = hits.take(8).mapIndexed { i, hit ->
+        val threads = hits.take(if (hits.size > 20) 12 else 8).mapIndexed { i, hit ->
             Thread {
                 runCatching {
                     // صفحه‌های این سه منبع متن مفیدی ندارند؛ همان خلاصه می‌ماند
@@ -1016,10 +1124,12 @@ class AssistantChatActivity : ComponentActivity() {
     private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<ChatLogic.Hit>>>()
 
     private fun search(query: String): List<ChatLogic.Hit> {
-        searchCache[query]?.let { if (System.currentTimeMillis() - it.first < 300_000) return it.second }
+        val limit = ChatSettings.sources(this)
+        val key = "$limit|$query"
+        searchCache[key]?.let { if (System.currentTimeMillis() - it.first < 300_000) return it.second }
         val q = URLEncoder.encode(query.take(200), "UTF-8")
         fun wiki(lang: String): List<ChatLogic.Hit> {
-            val found = org.json.JSONObject(download("https://$lang.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=6&srsearch=$q"))
+            val found = org.json.JSONObject(download("https://$lang.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=10&srsearch=$q"))
                 .getJSONObject("query").getJSONArray("search")
             return (0 until found.length()).map {
                 val o = found.getJSONObject(it)
@@ -1054,11 +1164,26 @@ class AssistantChatActivity : ComponentActivity() {
                     "دانلود: ${o.optInt("downloads")}. نوع: ${o.optString("pipeline_tag")}")
             }
         }
+        // مقاله‌های علمی؛ فقط برای واژه‌های لاتین
+        fun crossref(): List<ChatLogic.Hit> {
+            if (latin.isEmpty()) return emptyList()
+            val term = URLEncoder.encode(latin.joinToString(" "), "UTF-8")
+            val items = org.json.JSONObject(download("https://api.crossref.org/works?rows=5&select=title,URL&query=$term"))
+                .getJSONObject("message").getJSONArray("items")
+            return (0 until items.length()).mapNotNull {
+                val o = items.getJSONObject(it)
+                val title = o.optJSONArray("title")?.optString(0).orEmpty()
+                if (title.isEmpty()) null else ChatLogic.Hit("مقاله: $title", o.getString("URL"), title)
+            }
+        }
         // هر منبع هم‌زمان؛ خرابی یکی جلوی بقیه را نمی‌گیرد
         val sources = listOf<() -> List<ChatLogic.Hit>>(
             { ChatLogic.parseDuckDuckGo(download("https://html.duckduckgo.com/html/?q=$q")) },
             { ChatLogic.parseBing(download("https://www.bing.com/search?format=rss&q=$q")) },
-            { wiki("fa") }, { wiki("en") }, ::github, ::huggingFace,
+            { wiki("fa") }, { wiki("en") }, ::github, ::huggingFace, ::crossref,
+            { ChatLogic.parseBing(download("https://www.bing.com/search?format=rss&first=11&q=$q")) },
+            { ChatLogic.parseBing(download("https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=$q"))
+                .map { ChatLogic.Hit(it.title, it.url, it.title) } },
             { ChatLogic.parseBing(download("https://news.google.com/rss/search?hl=fa&gl=IR&ceid=IR:fa&q=$q"))
                 .map { ChatLogic.Hit(it.title, it.url, it.title) } }
         )
@@ -1078,9 +1203,9 @@ class AssistantChatActivity : ComponentActivity() {
                 words.count { (hit.title + " " + hit.snippet).contains(it, ignoreCase = true) } * 3 +
                     same.size * 4 - same.minOf { it.first } +
                     if (hit.title.startsWith("GitHub: ") || hit.title.startsWith("Hugging Face: ")) 100 else 0
-            }.take(15).map { it.first().second }
+            }.take(limit).map { it.first().second }
         if (best.isEmpty()) failures.peek()?.let { throw it }
-        return readPages(best, query).also { if (it.isNotEmpty()) searchCache[query] = System.currentTimeMillis() to it }
+        return readPages(best, query).also { if (it.isNotEmpty()) searchCache[key] = System.currentTimeMillis() to it }
     }
 
     /** فایل یا متنی که از برنامهٔ دیگر فرستاده شده؛ چیزی خودکار ارسال نمی‌شود. */

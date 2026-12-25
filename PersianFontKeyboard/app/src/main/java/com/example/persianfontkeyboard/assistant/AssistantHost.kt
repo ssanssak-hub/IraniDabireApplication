@@ -354,6 +354,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
                 tag = "keyboard_ai"; text = "✨"; textSize = 18f; gravity = Gravity.CENTER
                 contentDescription = "دستیار نوشتن"
                 setOnClickListener { act.showKeyboardAi(it) }
+                setOnLongClickListener { act.showKeyboardAiMenu(it); true }
             }
             row.addView(ai, row.indexOfChild(mic) + 1, LinearLayout.LayoutParams((34 * dp).toInt(), (34 * dp).toInt()))
         }
