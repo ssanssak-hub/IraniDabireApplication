@@ -306,6 +306,32 @@ internal object VrSceneBuilder {
     private fun persepolisDecor(plain: VrMeshBuilder, theme: VrTheme) {
         // نشان فروهرِ بالای لوح بزرگ و بالای در خروج دیگر مش سه‌بعدی نیست: حرفِ فونت برنامه است (VrPainter.sigil)
 
+        // کوه رحمت پشت کاخ، دو لایه
+        for ((z, shade, top) in listOf(Triple(-34f, 0.42f, 15f), Triple(-28f, 0.55f, 11f))) {
+            var x = -34f; var h = top * 0.6f
+            for (i in 0 until 17) {
+                val next = top * (0.6f + 0.4f * abs(sin(i * 2.3f + z)))
+                plain.tri(floatArrayOf(x, 0f, z), floatArrayOf(x + 4f, 0f, z), floatArrayOf(x + 4f, next, z), shade, shade * 0.85f, shade * 0.72f)
+                plain.tri(floatArrayOf(x, 0f, z), floatArrayOf(x + 4f, next, z), floatArrayOf(x, h, z), shade, shade * 0.85f, shade * 0.72f)
+                x += 4f; h = next
+            }
+        }
+        // درز سنگ‌فرش بزرگ کف
+        for (i in -13..13 step 2) plain.box(0f, 0.003f, i.toFloat(), HX * 2 - 0.3f, 0.006f, 0.025f, 0.34f, 0.30f, 0.25f, 1f)
+        for (i in -6..6 step 2) plain.box(i.toFloat(), 0.003f, 0f, 0.025f, 0.006f, HZ * 2 - 0.3f, 0.34f, 0.30f, 0.25f, 1f)
+        // آتشدان‌های پلکانی با شعله
+        for (a in VrCharacters.ALTARS) {
+            val x = a[0]; val z = a[1]
+            for (k in 0 until 3) plain.box(x, 0.06f + k * 0.11f, z, 0.7f - k * 0.14f, 0.11f, 0.7f - k * 0.14f, 0.78f, 0.73f, 0.64f, 1f)
+            plain.box(x, 0.65f, z, 0.24f, 0.7f, 0.24f, 0.74f, 0.69f, 0.60f, 1f)
+            for (k in 0 until 3) plain.box(x, 1.05f + k * 0.09f, z, 0.34f + k * 0.14f, 0.09f, 0.34f + k * 0.14f, 0.80f, 0.75f, 0.66f, 1f)
+            for (k in 0 until 7) {
+                val dx = (k - 3) * 0.065f
+                plain.tri(floatArrayOf(x + dx - 0.08f, 1.27f, z), floatArrayOf(x + dx + 0.08f, 1.27f, z),
+                    floatArrayOf(x + dx * 0.6f, 1.75f - abs(dx) * 1.4f - (k % 2) * 0.1f, z), 1f, 0.45f + (k % 2) * 0.3f, 0.08f)
+            }
+        }
+
         val gr = rgbF(theme.carpetTrim, 0); val gg = rgbF(theme.carpetTrim, 1); val gb = rgbF(theme.carpetTrim, 2)
         val cr = 0.80f; val cg = 0.75f; val cb = 0.66f
         for (side in floatArrayOf(-1f, 1f)) {

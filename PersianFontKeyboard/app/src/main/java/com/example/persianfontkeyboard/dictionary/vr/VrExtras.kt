@@ -28,6 +28,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     private val prefs = act.getSharedPreferences("vr_extras", 0)
     private var helper: AudioHelper? = null
     var more: VrMore? = null
+    private val extraFun by lazy { VrFun(act, r, this) }
     private var shift = 1.0
     fun musicShift(k: Double) { shift = k; music?.release(); music = null; if (!muted) startMusic() }
     private var system: TextToSpeech? = null
@@ -38,7 +39,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     private var lastZ = 0f
     private var muted = prefs.getBoolean("muted", false)
 
-    private val intros = listOf(
+    val intros = listOf(
         "من کوروش، بنیادگذار شاهنشاهی هخامنشی هستم. در سال ۵۳۹ پیش از میلاد به بابل درآمدم.",
         "من داریوش هخامنشی هستم. راه شاهی را سامان دادم و ساخت تخت جمشید را آغاز کردم.",
         "من سورنا، سردار اشکانی هستم. در سال ۵۳ پیش از میلاد سپاه کراسوس را در نبرد حران شکست دادم.",
@@ -57,7 +58,8 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
 
     fun pause() {
         handler.removeCallbacks(tick)
-        helper?.stop(); system?.stop()
+        typing?.let { handler.removeCallbacks(it) }; caption?.visibility = View.GONE
+        helper?.stop(); system?.stop(); extraFun.stop()
         music?.release(); music = null
     }
 
@@ -71,8 +73,8 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
             lastX = x; lastZ = z
             val near = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 1.5f }
             if (near != lastNear && near >= 0) {
-                Toast.makeText(act, intros[near], Toast.LENGTH_LONG).show()
-                speak(intros[near])
+                prefs.edit().putInt("seen", prefs.getInt("seen", 0) or (1 shl near)).apply()
+                say(near, greeting(near))
             }
             lastNear = near
             VrCharacters.TABLETS.forEachIndexed { i, t ->
@@ -82,8 +84,77 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                     info("کتیبه پیدا شد (${Integer.bitCount(r.found)} از ${words.size})", "${words[i].first}\n${words[i].second}")
                 }
             }
+            extraFun.tick()
             handler.postDelayed(this, 420)
         }
+    }
+
+    fun say(who: Int, text: String) {
+        r.speaker = who
+        r.speakUntil = android.os.SystemClock.uptimeMillis() + text.length * 80L
+        subtitle(VrHero.values()[who].title + ": ", text)
+        // صدای ضبط‌شدهٔ کاربر به‌جای معرفی ماشینی
+        val dubbed = if (!muted && text.startsWith(intros[who])) extraFun.playDub(who) else 0
+        if (dubbed > 0) r.speakUntil = android.os.SystemClock.uptimeMillis() + dubbed else speak(text)
+    }
+
+    private var caption: android.widget.TextView? = null
+    private var typing: Runnable? = null
+
+    /** زیرنویس پایین صفحه که هم‌پای گفتار پر می‌شود. */
+    private fun subtitle(name: String, text: String) {
+        val v = caption ?: android.widget.TextView(act).apply {
+            setTextColor(android.graphics.Color.WHITE); setBackgroundColor(0xB0000000.toInt())
+            textSize = 16f; setPadding(32, 20, 32, 20); gravity = android.view.Gravity.CENTER
+            act.addContentView(this, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
+        }.also { caption = it }
+        typing?.let { handler.removeCallbacks(it) }
+        v.visibility = View.VISIBLE
+        val start = android.os.SystemClock.uptimeMillis()
+        typing = object : Runnable {
+            override fun run() {
+                val n = ((android.os.SystemClock.uptimeMillis() - start) / 70L).toInt()
+                v.text = name + text.take(n)
+                if (n < text.length + 40) handler.postDelayed(this, 70) else v.visibility = View.GONE
+            }
+        }.also { handler.post(it) }
+    }
+
+    /** مأموریت هر شخصیت: لوح گمشده‌اش را پیدا کن تا داستان تازه‌ای بشنوی. */
+    private fun greeting(i: Int): String {
+        val hint = listOf("سمت راست، نزدیک ورودی", "سمت چپ، نزدیک ورودی", "سمت راست، میانهٔ تالار", "سمت چپ، انتهای تالار", "انتهای تالار، کنار گنج")
+        val story = listOf(
+            "آفرین! پس بشنو: پس از گشودن بابل، مردمانی را که دور از خانه بودند به سرزمین‌هایشان بازگرداندم.",
+            "آفرین! راه شاهی از شوش تا سارد کشیده شد و پیک‌ها آن را بسیار زود می‌پیمودند.",
+            "آفرین! در حران، شترها تیر تازه می‌رساندند و کمان‌داران من از تیر نمی‌ماندند.",
+            "آفرین! پیش از پادشاهی، سرداری بودم که اصفهان را از چنگ اشغالگران بازپس گرفت.",
+            "آفرین! راه‌آهن سراسری دریای خزر را به خلیج فارس پیوند داد.")
+        return intros[i] + if (r.found and (1 shl i) == 0) " مأموریت تو: لوح گمشده‌ام را پیدا کن. " + hint[i] + " را بگرد."
+            else " " + story[i]
+    }
+
+    private val answers = listOf(
+        "بابل را چگونه گرفتی؟" to "سپاه من بی‌جنگ بزرگی به بابل درآمد و پرستشگاه‌ها را پاس داشتم.",
+        "بیستون چیست؟" to "کتیبهٔ من بر کوه بیستون است، به سه زبان پارسی باستان، ایلامی و بابلی.",
+        "در حران چه کردی؟" to "سواران کمان‌دار و زره‌پوش من سپاه بزرگ‌تر روم را در هم شکستند.",
+        "هند چه شد؟" to "در سال ۱۷۳۹ میلادی در کرنال پیروز شدم و به دهلی رسیدم.",
+        "چه ساختی؟" to "راه‌آهن سراسری و دانشگاه تهران از کارهای روزگار من است.")
+
+    private fun talk() {
+        val x = r.playerX; val z = r.playerZ
+        val i = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 2f }
+        if (i < 0) return info("گفت‌وگو", "اول کنار یکی از تندیس‌ها بایستید.")
+        AlertDialog.Builder(act).setTitle(VrHero.values()[i].title)
+            .setItems(arrayOf("کیستی؟", answers[i].first)) { _, k -> say(i, if (k == 0) intros[i] else answers[i].second) }.show()
+    }
+
+    private fun journal() {
+        val seen = Integer.bitCount(prefs.getInt("seen", 0))
+        val found = Integer.bitCount(r.found)
+        val done = seen == intros.size && found == words.size
+        if (done) { r.crown = true; prefs.edit().putBoolean("crown", true).apply() }
+        info("دفترچهٔ کاوشگر", "شخصیت‌های دیده‌شده: $seen از ${intros.size}\nلوح‌های پیداشده: $found از ${words.size}\n" +
+            if (done) "آفرین! تاج زرین باز شد." else "همه را کامل کنید تا تاج زرین باز شود.")
     }
 
     /** اول مدلی که کاربر دانلود یا اضافه کرده، بعد صدای گوشی، بعد eSpeak NG. */
@@ -110,7 +181,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
 
     fun menu() {
         val items = arrayOf("🔎 شکار کتیبه", "✍️ نام من به خط میخی", "📷 حالت عکاسی", "❓ کوییز تاریخ",
-            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "👥 رفتن پیش شاهان", "➕ بیشتر")
+            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "💬 گفت‌وگو با تندیس", "➕ بیشتر", "📔 دفترچهٔ کاوشگر", "🏛 ویرانه / آبادی تخت جمشید", "🌙 شب تخت جمشید", "📸 عکس یادگاری", "🎉 سرگرمی‌ها")
         AlertDialog.Builder(act).setTitle("امکانات").setItems(items) { _, i ->
             when (i) {
                 0 -> info("کتیبه‌ها: ${Integer.bitCount(r.found)} از ${words.size}",
@@ -120,8 +191,18 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                 3 -> quiz(0, 0)
                 4 -> { muted = !muted; prefs.edit().putBoolean("muted", muted).apply(); pause(); resume() }
                 6 -> more?.menu()
-                5 -> info("شاهان", "تندیس‌ها در سمت چپ تالار ایستاده‌اند. نزدیک هرکدام بروید تا خودش را معرفی کند.")
+                5 -> talk()
+                7 -> journal()
+                9 -> r.festival = !r.festival
+                10 -> {
+                    val px = r.playerX; val pz = r.playerZ
+                    val s = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(px - it[0], pz - it[1]) < 2.5f }
+                    if (s < 0) info("عکس یادگاری", "اول کنار یکی از تندیس‌ها بایستید.") else photo("یادگاری با " + VrHero.values()[s].title)
+                }
+                11 -> extraFun.menu()
+                8 -> r.ruin = if (r.ruin > 0.5f) 0f else 1f
             }
+            Unit
         }.show()
     }
 
@@ -152,7 +233,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     }
 
     /** آوانگاری تقریبی؛ خط پارسی باستان همهٔ صداهای امروز را ندارد. */
-    private fun cuneiform(name: String): String {
+    fun cuneiform(name: String): String {
         val map = mapOf('ا' to 0x103A0, 'آ' to 0x103A0, 'ع' to 0x103A0, 'ی' to 0x103A1, 'و' to 0x103BA, 'ک' to 0x103A3,
             'ق' to 0x103A5, 'گ' to 0x103A5, 'غ' to 0x103A5, 'خ' to 0x103A7, 'چ' to 0x103A8, 'ج' to 0x103A9, 'ژ' to 0x103C0,
             'ت' to 0x103AB, 'ط' to 0x103AB, 'د' to 0x103AD, 'ث' to 0x103B0, 'پ' to 0x103B1, 'ب' to 0x103B2, 'ف' to 0x103B3,
@@ -161,7 +242,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         return name.mapNotNull { ch -> map[ch]?.let { String(Character.toChars(it)) } ?: if (ch == ' ') "𐏐" else null }.joinToString("")
     }
 
-    private fun share(b: Bitmap) {
+    fun share(b: Bitmap) {
         val f = File(act.cacheDir, "vr_share.png")
         f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val uri = FileProvider.getUriForFile(act, "${act.packageName}.fileprovider", f)
@@ -169,7 +250,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "ذخیره / ارسال"))
     }
 
-    private fun photo() {
+    private fun photo(title: String? = null) {
         hud.visibility = View.GONE
         Toast.makeText(act, "تا ۳ ثانیه دیگر عکس گرفته می‌شود", Toast.LENGTH_SHORT).show()
         handler.postDelayed({
@@ -177,7 +258,14 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
             val b = Bitmap.createBitmap(gl.width, gl.height, Bitmap.Config.ARGB_8888)
             PixelCopy.request(gl, b, { result ->
                 hud.visibility = View.VISIBLE
-                if (result == PixelCopy.SUCCESS) { more?.save(b); share(b) } else info("عکاسی", "گرفتن عکس ناموفق بود.")
+                if (result == PixelCopy.SUCCESS) {
+                    if (title != null) android.graphics.Canvas(b).drawText(title, b.width / 2f, b.height - b.height * 0.06f,
+                        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.WHITE; textSize = b.width * 0.05f
+                            textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(8f, 0f, 0f, android.graphics.Color.BLACK)
+                        })
+                    more?.save(b); share(b)
+                } else info("عکاسی", "گرفتن عکس ناموفق بود.")
             }, handler)
         }, 3000)
     }

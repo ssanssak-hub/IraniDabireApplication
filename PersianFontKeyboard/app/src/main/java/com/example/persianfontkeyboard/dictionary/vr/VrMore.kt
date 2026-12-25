@@ -39,7 +39,7 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
         Toast.makeText(act, "دورهٔ ${eras[i].first}", Toast.LENGTH_LONG).show()
     }
 
-    private val tour = listOf(
+    private val tour = VrCharacters.STATUES.map { floatArrayOf(it[0] + 1.3f, it[1]) to "" } + listOf(
         floatArrayOf(1.2f, 8f) to "این استوانهٔ کوروش است. نسخهٔ اصلی از گِل پخته و به خط میخی بابلی است و در موزهٔ بریتانیا نگهداری می‌شود.",
         floatArrayOf(-2f, 4f) to "این‌ها تندیس‌های نمادین فرمانروایان و سرداران ایران‌اند. چهره‌ها برداشت هنری‌اند.",
         floatArrayOf(2f, -4f) to "ستون‌ها و نقش‌های تالار از کاخ آپادانای تخت جمشید الهام گرفته‌اند.",
@@ -62,10 +62,12 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
         if (stop >= tour.size) { r.guideOn = false; return }
         if (hypot(r.playerX - r.guideX, r.playerZ - r.guideZ) > 3.5f) return
         val (to, text) = tour[stop]
+        val statue = if (text.isEmpty()) stop else -1
         val dx = to[0] - r.guideX; val dz = to[1] - r.guideZ
         val d = hypot(dx, dz)
         if (d < 0.1f) {
-            Toast.makeText(act, text, Toast.LENGTH_LONG).show(); x.speak(text); waitTicks = 200
+            if (statue >= 0) x.say(statue, x.intros[statue]) else { Toast.makeText(act, text, Toast.LENGTH_LONG).show(); x.speak(text) }
+            waitTicks = 200
         } else {
             val step = minOf(d, 0.07f)
             r.guideX += dx / d * step; r.guideZ += dz / d * step

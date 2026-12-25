@@ -337,10 +337,25 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
     private fun resolvePos(x: Float, z: Float): FloatArray {
         val p = VrHallLayout.resolve(x, z, orbsActive())
-        return if (theme == VrTheme.PERSEPOLIS) VrCharacters.pushOutOfCase(p[0], p[1]) else p
+        val persepolis = theme == VrTheme.PERSEPOLIS
+        val people = VrCharacters.STATUES.toMutableList()
+        if (guideOn) people.add(floatArrayOf(guideX, guideZ))
+        if (System.currentTimeMillis() - peerSeen < 3000) people.add(floatArrayOf(peerX, peerZ))
+        if (persepolis) {
+            people.addAll(VrCharacters.ALTARS)
+            val sec = (SystemClock.uptimeMillis() % 600000L) / 1000f
+            for (i in 0 until crowd) people.add(VrCharacters.walker(i, sec))
+        }
+        val q = VrCharacters.pushOutOfPeople(p[0], p[1], people)
+        return if (persepolis) VrCharacters.pushOutOfCase(q[0], q[1]) else q
     }
     @Volatile var hero = 0
-    private val heroBatch = arrayOfNulls<Batch>(48)
+    @Volatile var speaker = -1
+    @Volatile var festival = false
+    @Volatile var crowd = 2
+    @Volatile var speakUntil = 0L
+    private val headTurn = FloatArray(10)
+    private val heroBatch = arrayOfNulls<Batch>(64)
     /** ۰ تا ۴ چهره‌ها، ۵ استوانه، ۶ متن دیوار. */
     @Volatile var art: List<Bitmap> = emptyList()
     private val artTex = IntArray(7)
@@ -438,6 +453,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     }
 
     private fun dayPhase(): Float {
+        if (festival) return 0f
         if (!envAuto) return timeFixed
         val el = (SystemClock.uptimeMillis() - envStart) / 1000f
         val p = startPhase + el / VrEnvMath.DAY_SECONDS
@@ -946,6 +962,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val p = resolvePos(posX + d[0], posZ + d[1])
             posX = p[0]; posZ = p[1]
         }
+
+        // آدم‌های در حال حرکت هم از بازیکنِ ایستاده رد نشوند
+        resolvePos(posX, posZ).let { posX = it[0]; posZ = it[1] }
 
         setAnchor(posX, EYE_Y, posZ, fwdX, fwdZ)
         trackSteps(posX, posZ, dt, if (gliding) VrStepMath.GLIDE_STRIDE else VrStepMath.WALK_STRIDE)
@@ -1698,6 +1717,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun limb(x: Float, y: Float, a: Float, len: Float, b: Float, upper: Int, lower: Int) {
             val m = root.copyOf()
             Matrix.translateM(m, 0, x, y, 0f)
+            if (upper == VrCharacters.ARM) Matrix.rotateM(m, 0, if (x < 0f) -6f else 6f, 0f, 0f, 1f)
             Matrix.rotateM(m, 0, a, 1f, 0f, 0f)
             mesh(upper, m)
             Matrix.translateM(m, 0, 0f, -len, 0f)
@@ -1717,18 +1737,51 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun mesh(part: Int, m: FloatArray) = drawMesh(h * 6 + part, if (part == VrCharacters.FACE) artTexture(h) else whiteTex, m) {
             VrCharacters.part(VrHero.values()[h], part, skin)
         }
+        val now = SystemClock.uptimeMillis()
+        val sec = (now % 600000L) / 1000f
+        val fixed = yaw == -90f   // تندیس ثابت (نه راهنما یا بازیکن دیگر)
+        val look = if (fixed) h else h + 5
+        val talking = fixed && speaker == h && now < speakUntil
+        // اگر بازیکن نزدیک است به او نگاه می‌کند، وگرنه دوروبر را می‌پاید
+        val dx = posX - x; val dz = posZ - z
+        val close = dx * dx + dz * dz < 25f
+        var want = sin(sec * 0.45f + h * 1.7f) * 35f
+        if (close) want = ((Math.toDegrees(atan2(-dx, -dz).toDouble()).toFloat() - yaw + 540f) % 360f) - 180f
+        headTurn[look] += (want.coerceIn(-100f, 100f) - headTurn[look]) * 0.06f
+        val bodyTurn = if (close) headTurn[look] * 0.45f else 0f
         val root = FloatArray(16)
         Matrix.setIdentityM(root, 0)
         Matrix.translateM(root, 0, x, 0f, z)
-        Matrix.rotateM(root, 0, yaw, 0f, 1f, 0f)
-        mesh(VrCharacters.BODY, root); mesh(VrCharacters.FACE, root)
+        Matrix.rotateM(root, 0, yaw + bodyTurn, 0f, 1f, 0f)
+        val hv = VrHero.values()[h]
+        drawMesh(54 + h, whiteTex, root) { VrCharacters.splitHead(hv, VrCharacters.part(hv, VrCharacters.BODY, skin), false) }
+        val neck = root.copyOf()
+        Matrix.translateM(neck, 0, 0f, 1.5f, 0f)
+        Matrix.rotateM(neck, 0, headTurn[look] - bodyTurn, 0f, 1f, 0f)
+        Matrix.rotateM(neck, 0, if (talking) 3f * sin(sec * 5f) else 0f, 1f, 0f, 0f)
+        Matrix.translateM(neck, 0, 0f, -1.5f, 0f)
+        drawMesh(48 + h, whiteTex, neck) { VrCharacters.splitHead(hv, VrCharacters.part(hv, VrCharacters.BODY, skin), true) }
+        mesh(VrCharacters.FACE, neck)
+        if (talking) {
+            val lips = neck.copyOf()
+            Matrix.translateM(lips, 0, 0f, 1.603f, -0.1195f)
+            Matrix.scaleM(lips, 0, 1f, 0.15f + abs(sin(sec * 11f) * sin(sec * 3.3f)), 1f)
+            drawMesh(53, whiteTex, lips) { VrCharacters.mouthMesh() }
+        }
         for (side in floatArrayOf(-1f, 1f)) {
             for ((upper, lower, at) in listOf(Triple(VrCharacters.THIGH, VrCharacters.SHIN, floatArrayOf(side * 0.095f, 0.91f, 0.43f)),
                 Triple(VrCharacters.ARM, VrCharacters.FOREARM, floatArrayOf(side * 0.27f, 1.4f, 0.29f)))) {
                 val m = root.copyOf()
-                Matrix.translateM(m, 0, at[0], at[1], 0f)
+                val arm = upper == VrCharacters.ARM
+                val breath = sin((SystemClock.uptimeMillis() % 4000L) / 4000f * 6.2832f + h)
+                Matrix.translateM(m, 0, at[0], at[1] + if (arm) 0.004f * breath else 0f, 0f)
+                Matrix.rotateM(m, 0, side * (if (arm) 7f + breath else 2f), 0f, 0f, 1f)
                 mesh(upper, m)
                 Matrix.translateM(m, 0, 0f, -at[2], 0f)
+                if (arm) {
+                    Matrix.rotateM(m, 0, -side * 3f, 0f, 0f, 1f)
+                    Matrix.rotateM(m, 0, if (talking && side > 0f) 60f + 20f * sin(sec * 2.5f) else 14f, 1f, 0f, 0f)
+                }
                 mesh(lower, m)
             }
         }
@@ -1853,6 +1906,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             }
             list.indices.forEach { i -> drawMesh(37 + i, photoTex[i]) { VrCharacters.frameMesh(i) } }
             if (chest) drawMesh(43, whiteTex) { VrCharacters.chestMesh() }
+            if (festival) drawMesh(61, whiteTex) { VrCharacters.torchPole() }
+            if (builtTheme == VrTheme.PERSEPOLIS) drawWalkers()
             if (System.currentTimeMillis() - peerSeen < 3000) drawStatue(peerHero, peerX, peerZ, peerYaw)
             bindSceneVbo(quadVbo)
         }
@@ -2013,6 +2068,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             drawParticleSet(VrParticleKind.STAR, 50, 0xDCE8FF, ((env.night - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.9f, t)
         }
         drawWeather(t, th)
+        if (festival) drawNightLights(t)
         drawLightningBolt(th)
         drawSunShafts(t, th)
         drawHud(t)
@@ -2168,15 +2224,59 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     }
 
     /** باران/برف (فقط زیر سقف باز). زیر سقف چوبی فقط تاریکی و رعد در روشنایی دیده می‌شود. */
+    private fun drawWalkers() {
+        val sec = (SystemClock.uptimeMillis() % 600000L) / 1000f
+        for (i in 0 until crowd) {
+            val w = VrCharacters.walker(i, sec)
+            val root = FloatArray(16)
+            Matrix.setIdentityM(root, 0)
+            Matrix.translateM(root, 0, w[0], abs(sin(sec * 4f + i)) * 0.03f, w[1])
+            Matrix.rotateM(root, 0, w[2], 0f, 1f, 0f)
+            val kind = i % 3
+            drawMesh(if (kind == 0) 59 else 61 + kind, whiteTex, root) { VrCharacters.walkerMesh(intArrayOf(0x8A6A3C, 0x2E5E4E, 0x7A2E3A)[kind]) }
+            for (side in floatArrayOf(-1f, 1f)) {
+                val leg = root.copyOf()
+                Matrix.translateM(leg, 0, side * 0.1f, 0.93f, 0f)
+                Matrix.rotateM(leg, 0, side * 25f * sin(sec * 4f + i), 1f, 0f, 0f)
+                drawMesh(60, whiteTex, leg) { VrCharacters.walkerLeg() }
+            }
+        }
+    }
+
+    /** ستاره‌ها و شعلهٔ لرزان مشعل‌ها در شب تخت جمشید. */
+    private fun drawNightLights(t: Float) {
+        if (dotTex == 0) return
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        bindTexture(dotTex)
+        fun dot(x: Float, y: Float, z: Float, s: Float, r: Float, g: Float, b: Float, a: Float) {
+            setLook(r, g, b, a, 0f, true)
+            setModel(view[0] * s, view[4] * s, view[8] * s, view[1] * s, view[5] * s, view[9] * s, 0f, 0f, 1f, x, y, z)
+            drawUnitQuad()
+        }
+        for (i in 0 until 70) {
+            val twinkle = 0.6f + 0.4f * sin(t * 2f + i * 1.9f)
+            dot((i * 37 % 61) - 30f, 9f + (i * 13 % 17), (i * 53 % 67) - 33f, 0.16f, 0.9f, 0.93f, 1f, twinkle)
+        }
+        var k = 0
+        for (x in floatArrayOf(-7.3f, 7.3f)) for (z in floatArrayOf(-8f, 0f, 8f)) {
+            val f = 1f + 0.18f * sin(t * 13f + k) * sin(t * 7f + k * 2)
+            dot(x, 2.68f, z, 0.35f * f, 1f, 0.65f, 0.2f, 0.95f)
+            dot(x, 2.6f, z, 2.2f * f, 1f, 0.45f, 0.1f, 0.22f)
+            k++
+        }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    }
+
     private fun drawWeather(t: Float, th: VrTheme) {
         val w = weather
         val sky = th.ceiling == VrCeiling.SKY
         when (w) {
-            VrWeather.RAIN, VrWeather.STORM, VrWeather.THUNDER, VrWeather.SNOW -> if (!sky) return
+            VrWeather.RAIN, VrWeather.STORM, VrWeather.THUNDER, VrWeather.SNOW,
             VrWeather.WIND, VrWeather.SANDSTORM -> {}
+            VrWeather.FOG -> {}
             else -> return
         }
-        if (dotTex == 0) return
+        if (dotTex == 0 || w == VrWeather.FOG) return
         if (w == VrWeather.WIND || w == VrWeather.SANDSTORM) {
             drawWindParticles(t, w, !sky)
             return

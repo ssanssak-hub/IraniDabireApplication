@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -11,7 +12,7 @@ internal enum class VrHero(val title: String, val robe: Int, val trim: Int, val 
     DARIUS("داریوش", 0x1F3A7A, 0xD4AF37, 0x17110D, 0.34f),
     SURENA("سورنا", 0x7A4A32, 0xB58B45, 0x1C130E, 0.10f),
     NADER("نادرشاه", 0x8E1F1F, 0xD4AF37, 0x120D0A, 0.30f),
-    REZA("رضا شاه", 0x5C5B3C, 0xB09A55, 0x55504A, 0f);
+    REZA("رضا شاه", 0x5C5B3C, 0xB09A55, 0x8A857E, 0f);
 }
 
 internal object VrCharacters {
@@ -27,6 +28,23 @@ internal object VrCharacters {
             else -> floatArrayOf(x, z1)
         }
     }
+
+    const val BODY_RADIUS = 0.55f
+
+    /** بازیکن از داخل دایرهٔ هر مانع (x, z) به لبهٔ آن رانده می‌شود تا از آدم‌ها رد نشود. */
+    fun pushOutOfPeople(x: Float, z: Float, people: List<FloatArray>, radius: Float = BODY_RADIUS): FloatArray {
+        var px = x; var pz = z
+        for (c in people) {
+            val dx = px - c[0]; val dz = pz - c[1]
+            val d = kotlin.math.sqrt(dx * dx + dz * dz)
+            if (d >= radius) continue
+            if (d < 1e-4f) px = c[0] + radius else { px = c[0] + dx / d * radius; pz = c[1] + dz / d * radius }
+        }
+        return floatArrayOf(px, pz)
+    }
+
+    /** آتشدان‌های تخت جمشید (x, z). */
+    val ALTARS = arrayOf(floatArrayOf(-2.6f, -9.5f), floatArrayOf(2.6f, -9.5f))
 
     const val BODY = 0; const val THIGH = 1; const val SHIN = 2; const val ARM = 3; const val FOREARM = 4; const val FACE = 5
 
@@ -69,16 +87,40 @@ internal object VrCharacters {
 
     /** صورت: پوستهٔ جلوی سر با بافت عکس و برجستگی بینی. */
     private fun face(m: VrMeshBuilder) {
+        val n = 40
+        fun bump(x: Float, y: Float, cy: Float, sx: Float, sy: Float) = exp(-(x * x / (sx * sx) + (y - cy) * (y - cy) / (sy * sy)))
         fun put(i: Int, j: Int) {
-            val la = ((-58 + 108 * i / 16f) * PI / 180).toFloat(); val a = ((-68 + 136 * j / 16f) * PI / 180).toFloat()
+            val la = ((-58 + 108f * i / n) * PI / 180).toFloat(); val a = ((-68 + 136f * j / n) * PI / 180).toFloat()
             val nx = cos(la) * sin(a); val ny = sin(la); val nz = -cos(la) * cos(a)
             val x = 0.117f * nx; val y = 0.147f * ny
-            val nose = 0.022f * exp(-(x * x / 0.0004f + (y + 0.012f) * (y + 0.012f) / 0.0009f))
-            m.p(x, 1.66f + y, 0.122f * nz - nose, nx, ny, nz, 0.5f - x / 0.21f, 0.5f - y / 0.26f, 0xFFFFFF)
+            // بینی، ابرو، کاسهٔ چشم، لب و چانه
+            val relief = 0.022f * bump(x, y, -0.014f, 0.015f, 0.022f) + 0.008f * bump(x, y, 0.008f, 0.009f, 0.03f) +
+                0.004f * bump(abs(x) - 0.031f, y, 0.031f, 0.024f, 0.009f) - 0.0022f * bump(abs(x) - 0.031f, y, 0.012f, 0.016f, 0.009f) +
+                0.004f * bump(x, y, -0.056f, 0.022f, 0.009f) + 0.005f * bump(x, y, -0.092f, 0.025f, 0.018f)
+            m.p(x, 1.66f + y, 0.122f * nz - relief, nx, ny, nz, 0.5f - x / 0.21f, 0.5f - y / 0.26f, 0xFFFFFF)
         }
-        for (i in 0 until 16) for (j in 0 until 16) {
+        for (i in 0 until n) for (j in 0 until n) {
             put(i, j); put(i + 1, j); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i, j + 1)
         }
+    }
+
+    /** سر (با مو و ریش و کلاه) را از تن جدا می‌کند تا بتواند بچرخد. */
+    fun splitHead(h: VrHero, body: FloatArray, head: Boolean): FloatArray {
+        val st = VrMeshBuilder.STRIDE_FLOATS
+        val out = ArrayList<Float>(body.size)
+        for (t in body.indices step st * 3) {
+            val y = (body[t + 1] + body[t + st + 1] + body[t + 2 * st + 1]) / 3f
+            val hairy = abs(body[t + 8] - rgbF(h.hair, 0)) < 0.05f && abs(body[t + 9] - rgbF(h.hair, 1)) < 0.05f
+            if ((y > 1.48f || (hairy && y > 1.29f && body[t + 2] < -0.08f)) == head) for (i in t until t + st * 3) out.add(body[i])
+        }
+        return out.toFloatArray()
+    }
+
+    /** دهان باز هنگام حرف زدن (مرکز روی مبدأ). */
+    fun mouthMesh(): FloatArray {
+        val m = VrMeshBuilder()
+        m.ball(0x2A0D0A, 0f, 0.021f, 0.009f, 0.006f)
+        return m.toArray()
     }
 
     fun part(h: VrHero, part: Int, skin: Int): FloatArray {
@@ -88,17 +130,20 @@ internal object VrCharacters {
         val boot = if (h == VrHero.REZA) 0x1A120C else 0x4A3020
         when (part) {
             FACE -> face(m)
-            THIGH -> m.loft(leg, e(0.02f, 0.095f), e(-0.15f, 0.088f), e(-0.43f, 0.058f))
+            THIGH -> m.loft(leg, e(0.02f, 0.09f), e(-0.08f, 0.094f), e(-0.2f, 0.083f), e(-0.34f, 0.064f), e(-0.43f, 0.058f))
             SHIN -> {
                 m.ball(leg, 0f, 0.06f, 0.06f, 0.06f)
-                m.loft(boot, e(0f, 0.058f), e(-0.12f, 0.068f), e(-0.38f, 0.042f))
+                m.loft(boot, e(0f, 0.058f), e(-0.05f, 0.062f), e(-0.12f, 0.069f, 0.074f), e(-0.24f, 0.052f), e(-0.34f, 0.037f), e(-0.39f, 0.042f))
                 m.ball(boot, -0.41f, 0.062f, 0.045f, 0.13f, z = -0.05f)
+                m.ball(boot, -0.405f, 0.056f, 0.052f, 0.065f, z = 0.025f)
+                m.ball(0x1A120C, -0.447f, 0.064f, 0.012f, 0.135f, z = -0.045f)
             }
-            ARM -> { m.ball(h.robe, 0f, 0.075f, 0.075f, 0.075f); m.loft(h.robe, e(0f, 0.072f), e(-0.29f, 0.047f)) }
+            ARM -> { m.ball(h.robe, -0.025f, 0.078f, 0.095f, 0.082f); m.loft(h.robe, e(0f, 0.072f), e(-0.07f, 0.064f), e(-0.14f, 0.062f), e(-0.24f, 0.048f), e(-0.29f, 0.047f)) }
             FOREARM -> {
                 m.ball(h.robe, 0f, 0.047f, 0.047f, 0.047f)
                 m.loft(h.robe, e(0f, 0.047f), e(-0.22f, if (royal) 0.06f else 0.036f))
                 m.loft(h.trim, e(-0.2f, 0.062f), e(-0.23f, 0.062f))
+                m.loft(skin, e(-0.22f, 0.03f, 0.034f), e(-0.26f, 0.022f, 0.03f))
                 m.ball(skin, -0.275f, 0.027f, 0.042f, 0.042f)
                 for (f in 0 until 4) {
                     val fz = -0.028f + f * 0.019f
@@ -107,13 +152,14 @@ internal object VrCharacters {
                 m.ball(skin, -0.29f, 0.011f, 0.03f, 0.011f, z = -0.047f)
             }
             else -> {
-                m.loft(h.robe, e(0.94f, 0.165f, 0.115f), e(1.08f, 0.15f, 0.1f), e(1.3f, 0.21f, 0.135f), e(1.42f, 0.225f, 0.11f), e(1.49f, 0.07f))
+                m.loft(h.robe, e(0.94f, 0.165f, 0.115f), e(1.02f, 0.148f, 0.103f), e(1.1f, 0.152f, 0.106f), e(1.2f, 0.185f, 0.128f),
+                    e(1.3f, 0.212f, 0.142f), e(1.37f, 0.228f, 0.128f), e(1.42f, 0.232f, 0.108f), e(1.455f, 0.185f, 0.09f), e(1.48f, 0.11f, 0.075f), e(1.495f, 0.065f))
                 val hem = if (royal) 0.42f else 0.74f
                 m.loft(h.robe, e(hem, if (royal) 0.27f else 0.2f, if (royal) 0.21f else 0.15f), e(0.7f, if (royal) 0.215f else 0.19f, if (royal) 0.165f else 0.14f), e(0.96f, 0.168f, 0.118f), fold = if (royal) 0.06f else 0.02f)
                 m.loft(h.trim, e(hem, if (royal) 0.275f else 0.203f, if (royal) 0.215f else 0.153f), e(hem + 0.05f, if (royal) 0.268f else 0.2f, if (royal) 0.209f else 0.151f))
                 m.loft(if (h == VrHero.REZA) 0x2A1C10 else h.trim, e(0.95f, 0.175f, 0.125f), e(1.01f, 0.168f, 0.118f))
                 if (h != VrHero.SURENA) m.loft(h.trim, e(0.45f, 0.33f, 0.27f), e(1.0f, 0.22f, 0.16f), e(1.43f, 0.23f, 0.125f), from = 110f, to = 250f, fold = 0.05f)
-                m.loft(skin, e(1.44f, 0.062f), e(1.57f, 0.058f))
+                m.loft(skin, e(1.44f, 0.072f), e(1.49f, 0.058f), e(1.57f, 0.058f))
                 m.ball(skin, 1.66f, 0.114f, 0.144f, 0.119f)
                 for (s in floatArrayOf(-0.114f, 0.114f)) m.ball(skin, 1.65f, 0.018f, 0.033f, 0.022f, x = s)
                 if (h != VrHero.REZA) m.loft(h.hair, e(1.50f, 0.15f, 0.14f), e(1.6f, 0.17f, 0.15f), e(1.72f, 0.125f, 0.132f), from = 80f, to = 280f)
@@ -122,6 +168,14 @@ internal object VrCharacters {
                     val low = if (h == VrHero.CYRUS) 1.44f else 1.3f
                     m.loft(h.hair, e(low, 0.045f, 0.03f), e(1.5f, 0.085f, 0.11f), e(1.575f, 0.098f, 0.128f), from = -100f, to = 100f)
                 }
+                // شیب شانه تا گردن، شال آویزان کمر و شمشیر کنار ران
+                for (s in floatArrayOf(-1f, 1f)) m.ball(h.robe, 1.425f, 0.11f, 0.055f, 0.085f, x = s * 0.125f)
+                val hip = if (royal) -0.285f else -0.215f
+                m.loft(0x3A2416, e(0.42f, 0.014f, 0.028f), e(0.9f, 0.022f, 0.035f), x = hip, z = 0.03f)
+                m.loft(0xD4AF37, e(0.9f, 0.02f, 0.02f), e(1.0f, 0.018f, 0.018f), x = hip + 0.03f, z = 0.03f)
+                m.ball(0xD4AF37, 0.9f, 0.055f, 0.012f, 0.02f, x = hip, z = 0.03f)
+                m.ball(0xD4AF37, 0.42f, 0.018f, 0.025f, 0.03f, x = hip, z = 0.03f)
+                if (royal) for (k in 0 until 2) m.loft(h.trim, e(0.62f - k * 0.07f, 0.034f, 0.008f), e(0.96f, 0.022f, 0.008f), x = 0.03f + k * 0.055f, z = -0.19f + k * 0.01f)
                 details(m, h)
                 when (h) {
                     VrHero.CYRUS -> { m.loft(0xB9A27A, e(1.73f, 0.128f, 0.134f), e(1.83f, 0.11f), e(1.87f, 0.01f)); m.loft(0xD4AF37, e(1.73f, 0.132f, 0.138f), e(1.765f, 0.13f, 0.136f)) }
@@ -218,6 +272,44 @@ internal object VrCharacters {
     /** جای تندیس‌ها (x, z) به ترتیب شخصیت‌ها، و لوح‌های پنهان. */
     val STATUES = Array(5) { floatArrayOf(-3.2f, 6f - it * 3.8f) }
     val TABLETS = arrayOf(floatArrayOf(6.3f, 11.5f), floatArrayOf(-6.3f, 8f), floatArrayOf(6.3f, -3f), floatArrayOf(-6.3f, -10f), floatArrayOf(2f, -11.5f))
+
+    /** جای نگهبان و پیشکش‌آور (x, z, زاویه) در ثانیهٔ [sec]؛ رفت‌وبرگشت در سمت راست تالار. */
+    fun walker(i: Int, sec: Float): FloatArray {
+        val p = (sec * 0.8f / 28f + i * 0.37f) % 1f
+        val forward = p < 0.5f
+        val z = if (forward) 7f - p * 28f else -7f + (p - 0.5f) * 28f
+        return floatArrayOf(4.6f + (i % 2) * 0.9f, z, if (forward) 0f else 180f)
+    }
+
+    /** تن نگهبان یا پیشکش‌آور (بدون پا). */
+    fun walkerMesh(robe: Int): FloatArray {
+        val m = VrMeshBuilder()
+        m.loft(robe, e(0.5f, 0.24f, 0.18f), e(0.95f, 0.16f, 0.12f), e(1.35f, 0.21f, 0.13f), e(1.47f, 0.07f), fold = 0.05f)
+        m.ball(0xB07C58, 1.62f, 0.11f, 0.14f, 0.115f)
+        m.ball(0x1C130E, 1.55f, 0.085f, 0.09f, 0.07f, z = -0.07f)
+        m.loft(0x6B2A20, e(1.68f, 0.12f), e(1.8f, 0.115f), e(1.81f, 0.01f))
+        for (s in floatArrayOf(-0.25f, 0.25f)) m.loft(robe, e(1.38f, 0.06f), e(0.95f, 0.04f), x = s, z = -0.04f)
+        m.loft(0x4A3020, e(0.1f, 0.016f), e(2.0f, 0.016f), x = 0.29f, z = -0.08f)
+        m.ball(0xD4AF37, 2.04f, 0.035f, 0.08f, 0.012f, x = 0.29f, z = -0.08f)
+        m.ball(0xD4AF37, 1.0f, 0.13f, 0.05f, 0.1f, x = -0.2f, z = -0.17f)
+        return m.toArray()
+    }
+
+    fun walkerLeg(): FloatArray {
+        val m = VrMeshBuilder()
+        m.loft(0x5A4030, e(0f, 0.075f), e(-0.45f, 0.055f), e(-0.88f, 0.042f))
+        m.ball(0x2A1C10, -0.9f, 0.06f, 0.045f, 0.12f, z = -0.04f)
+        return m.toArray()
+    }
+
+    fun torchPole(): FloatArray {
+        val m = VrMeshBuilder()
+        for (s in floatArrayOf(-7.3f, 7.3f)) for (z in floatArrayOf(-8f, 0f, 8f)) {
+            m.box(s, 1.2f, z, 0.08f, 2.4f, 0.08f, 0.3f, 0.2f, 0.1f)
+            m.box(s, 2.45f, z, 0.22f, 0.14f, 0.22f, 0.83f, 0.69f, 0.22f)
+        }
+        return m.toArray()
+    }
 
     fun tabletMesh(): FloatArray {
         val m = VrMeshBuilder()
