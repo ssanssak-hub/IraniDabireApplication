@@ -138,6 +138,7 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var captionView: TextView
     private lateinit var loading: ProgressBar
+    private lateinit var radioView: TextView
     private lateinit var errorBox: LinearLayout
     private lateinit var errorText: TextView
     private lateinit var fixRow: LinearLayout
@@ -291,14 +292,51 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
     override fun onStop() {
         wasPlaying = player?.playWhenReady ?: false
         // بستن پنجرهٔ تصویر در تصویر هم onStop را صدا می‌زند؛ آن‌جا باید پخش (و اتصال کانال) تمام شود
-        if (inPip) finish() else if (!audioOnly) player?.pause()
+        if (inPip) finish() else if (isRadio()) handOffRadio() else if (!audioOnly) player?.pause()
         SatAdultPrivacy.onStop(this)
         super.onStop()
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (player?.isPlaying == true && Build.VERSION.SDK_INT >= 26 && !locked && autoMini()) enterPip()
+        // باز شدن انتخاب‌گر فایل یا تنظیمات از خود پخش‌کننده «ترک برنامه» نیست؛ نباید مینی‌پلیر شود
+        if (openingScreen) return
+        if (player?.isPlaying == true && Build.VERSION.SDK_INT >= 26 && !locked && !isRadio() && autoMini()) enterPip()
+    }
+
+    private var openingScreen = false
+    private var handedOff = false
+
+    /** بیرون از برنامه، پخش رادیو به سرویس دارای اعلان سپرده می‌شود. */
+    private fun handOffRadio() {
+        val item = cur ?: return
+        if (isFinishing || isChangingConfigurations || player?.playWhenReady != true) return
+        try {
+            val mine = RadioStore.get(this, "mine").filterNot { it.name == item.name }
+            RadioStore.play(this, listOf(item.toStation()) + mine, 0)
+            player?.pause()
+            handedOff = true
+        } catch (_: Exception) {
+            // اجازهٔ شروع سرویس نبود: همین پخش‌کننده ادامه می‌دهد
+        }
+    }
+
+    /** رادیوی صوتی تصویر ندارد: با خاموش شدن صفحه یا رفتن به پس‌زمینه هم پخش ادامه دارد. */
+    private fun isRadio() = cur?.info?.category == SatCategory.RADIO
+
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        openingScreen = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        openingScreen = false
+        if (handedOff) {
+            handedOff = false
+            stopService(Intent(this, SatRadioService::class.java))
+            player?.play()
+        }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -386,6 +424,16 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
             leftMargin = dp(16)
             rightMargin = dp(16)
         })
+
+        // رادیوی صوتی تصویر ندارد؛ به‌جای صفحهٔ سیاه نام ایستگاه نشان داده می‌شود
+        radioView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setPadding(dp(24), 0, dp(24), dp(140))
+            visibility = View.GONE
+        }
+        root.addView(radioView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         loading = ProgressBar(this)
         root.addView(loading, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
@@ -825,6 +873,12 @@ class SatelliteTvPlayerActivity : AppCompatActivity() {
 
     private fun startChannel(item: SatItem, variant: Int) {
         cur = item
+        radioView.text = "📻\n" + item.name
+        radioView.visibility = if (isRadio()) View.VISIBLE else View.GONE
+        // برای رادیو صفحه می‌تواند خاموش شود (مصرف باتری کمتر)
+        if (isRadio()) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        player?.setWakeMode(if (isRadio()) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
         // لینک‌های امتحان‌شده فقط تا عوض‌شدن کانال نگه داشته می‌شوند (تعویض لینک همان کانال آن‌ها را نگه می‌دارد)
         if (triedFor != item.key) {
             triedUrls.clear()

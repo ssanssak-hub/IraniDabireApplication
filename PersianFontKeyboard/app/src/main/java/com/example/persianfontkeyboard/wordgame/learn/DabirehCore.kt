@@ -184,26 +184,28 @@ object DabirehCore {
     private fun isKeyVowel(c: Char?) = c != null && c in vowelKeys
 
     /** دبیره ایرانی ← لاتین. P پایانی ← کسرهٔ اضافه (-e / -ye)، P تنها ← o (واو عطف)، P میانی ← ’. */
-    fun keysToLatin(keys: String): String {
+    fun keysToLatin(keys: String, ezafe: Boolean = false): String {
         val sb = StringBuilder()
         var i = 0
         while (i < keys.length) {
             if (keys[i].isWhitespace()) { sb.append(keys[i]); i++; continue }
             var j = i
             while (j < keys.length && !keys[j].isWhitespace()) j++
-            sb.append(wordKeysToLatin(keys.substring(i, j)))
+            sb.append(wordKeysToLatin(keys.substring(i, j), ezafe))
             i = j
         }
         return sb.toString()
     }
 
-    private fun wordKeysToLatin(w: String): String {
+    private fun wordKeysToLatin(w: String, ezafe: Boolean): String {
         if (w == "P") return "o"
         val sb = StringBuilder()
         for ((idx, c) in w.withIndex()) {
             if (c == 'P') {
                 if (idx == w.length - 1 && idx > 0) {
-                    sb.append(if (isKeyVowel(w[idx - 1])) "-ye" else "-e")
+                    // با قاعدهٔ «ی» میانجی خط تیره نمی‌آید: xāneye ، kuye
+                    val end = if (isKeyVowel(w[idx - 1])) "ye" else "e"
+                    sb.append(if (ezafe) end else "-$end")
                 } else sb.append(APOS)
             } else sb.append(keyToLatin[c] ?: c.toString())
         }
@@ -290,23 +292,88 @@ object DabirehCore {
     /** فارسی ← دبیره ایرانی؛ بدون اعراب، مصوت‌های کوتاه حدس زده می‌شوند، پس نتیجه تقریبی است. */
     fun persianToKeys(
         persian: String, zalRule: Boolean = true, igiAll: Boolean = false,
-        uvDamma: Boolean = true, exceptions: Map<String, String> = emptyMap()
+        uvDamma: Boolean = true, exceptions: Map<String, String> = emptyMap(), ezafe: Boolean = false, shenase: Boolean = false
     ): String {
         val sb = StringBuilder()
         var i = 0
         // «خواجه گی» (با فاصله) مثل «خواجه‌گی» است: یک واژه با پسوند گی
         val s = persian.replace(Regex("ه[ \\t]+گی(?![\\u0600-\\u06FF])"), "ه\u200Cگی")
-        while (i < s.length) {
-            if (s[i].isWhitespace()) { sb.append(s[i]); i++; continue }
+        val text = (if (shenase) joinShenase(s) else s).let { if (ezafe) markEzafe(it) else it }
+        while (i < text.length) {
+            if (text[i].isWhitespace()) { sb.append(text[i]); i++; continue }
             var j = i
-            while (j < s.length && !s[j].isWhitespace()) j++
-            val token = s.substring(i, j)
+            while (j < text.length && !text[j].isWhitespace()) j++
+            val token = text.substring(i, j)
+            val base = token.removeSuffix(EZAFE.toString())
             // استثناهای شخصی کاربر بر همهٔ قاعده‌ها مقدم‌اند
-            val own = if (exceptions.isEmpty()) null else exceptions[canonPersian(token)]
-            sb.append(own ?: persianWordToKeys(token, zalRule, igiAll, uvDamma))
+            val own = if (exceptions.isEmpty()) null else exceptions[canonPersian(base)]
+            sb.append(withEzafe(own ?: wordWithShenase(base, shenase, zalRule, igiAll, uvDamma), token))
             i = j
         }
         return sb.toString()
+    }
+
+    const val EZAFE = '\uE002'
+    private const val LETTER = "[\u0622-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]"
+    private const val NEXT = "(?=[ \\t]+$LETTER)"
+    // «خانه ی / خانه‌ی» + واژهٔ بعد
+    private val heYe = Regex("ه(?:[ \\t]+|\u200C)[یي]$NEXT")
+    // مصوت + «ی» پایانی + واژهٔ بعد (بوی، جای، مِی)
+    private val vowelYe = Regex("((?:(?<=$LETTER)[اآو][\u064B-\u0652]*|[\u064E-\u0650])[یي])$NEXT")
+
+    /** قاعدهٔ «ی» میانجی: جای آن نشانه‌گذاری می‌شود؛ بدون واژهٔ بعد اجرا نمی‌شود. */
+    fun markEzafe(s: String): String = vowelYe.replace(heYe.replace(s, "ه$EZAFE"), "$1$EZAFE")
+
+    /** افزودن P به کلید واژهٔ نشانه‌دار («برای» و «های» خودشان پایان درست دارند). */
+    fun withEzafe(keys: String, word: String): String =
+        if (!word.endsWith(EZAFE) || keys.endsWith("P") || stripMarks(word.dropLast(1)) == "برای") keys else keys + "P"
+
+    /** واژه‌های پرکاربرد با اعراب درست، تا لازم نباشد کاربر اعراب بنویسد. */
+    val defaultKnown = mapOf(
+        "من" to "mAn", "شما" to "oUma", "تو" to "tU", "سخت" to "sAxt", "نه" to "nA", "بله" to "bAlI",
+        "بکن" to "bIkUn", "است" to "Ast", "هست" to "hAst", "کرد" to "KArd", "گفت" to "gUft", "از" to "Az",
+        "بست" to "bAst", "رفت" to "rAft", "آمد" to "amAd"
+    )
+    /** فهرست قابل ویرایش کاربر (واژه ← کلید). */
+    var userKnown: Map<String, String> = defaultKnown
+    private val miSpace = Regex("(?<!$LETTER)(ن?می)[ \\t]+(?=$LETTER)")
+    const val JOIN = '\uE003'
+    private val shenaseKeys = mapOf("ام" to "Am", "ای" to "i", "ایم" to "im", "اید" to "id", "اند" to "And")
+    private val split = Regex("ه(?:[ \\t]+|\u200C)(ایم|اید|اند|ام|ای)(?!$LETTER)")
+    private val anyMark = Regex("[\u064B-\u0652]")
+
+    /** «رفته ایم / رفته‌ایم» یک واژه می‌شود. */
+    fun joinShenase(s: String): String = split.replace(miSpace.replace(s, "$1\u200C"), "ه$JOIN$1")
+
+    /** کلید واژهٔ آشنا (یا واژهٔ آشنا + شناسه)؛ واژهٔ اعراب‌دار دست کاربر است. */
+    fun knownKeys(word: String, shenase: Boolean): String? {
+        if (anyMark.containsMatchIn(word)) return null
+        val w = normalizePersian(word)
+        userKnown[w]?.let { return it }
+        if (!shenase) return null
+        fun known(x: String) = userKnown[x] ?: DabirehVerbs.forms[x.replace("\u200C", "")]
+        known(w)?.let { return it }
+        if (JOIN in w) {
+            val suffix = shenaseKeys[w.substringAfter(JOIN)] ?: return null
+            return known(w.substringBefore(JOIN).dropLast(1))?.let { it + "I" + suffix }
+        }
+        if (w.endsWith("ند")) known(w.dropLast(2))?.let { return it + "And" }
+        if (w.endsWith("م")) known(w.dropLast(1))?.let { return it + "Am" }
+        return null
+    }
+
+    private fun wordWithShenase(w: String, shenase: Boolean, zalRule: Boolean, igiAll: Boolean, uvDamma: Boolean): String {
+        knownKeys(w, shenase)?.let { return it }
+        if (shenase && JOIN in w) {
+            val stem = persianWordToKeys(w.substringBefore(JOIN), zalRule, igiAll, uvDamma)
+            return stem + shenaseKeys[w.substringAfter(JOIN)].orEmpty()
+        }
+        val keys = persianWordToKeys(w, zalRule, igiAll, uvDamma)
+        if (!shenase) return keys
+        // «م» و «ند» پایانی پس از همخوان: Am و And (پس از مصوت دست نمی‌خورد: نام)
+        val n = when { keys.endsWith("nd") -> 2; keys.endsWith("m") -> 1; else -> return keys }
+        val before = keys.getOrNull(keys.length - n - 1) ?: return keys
+        return if (before in vowelKeys) keys else keys.dropLast(n) + "A" + keys.takeLast(n)
     }
 
     private const val ZWNJ = '\u200C'
@@ -338,6 +405,7 @@ object DabirehCore {
     private fun persianWordToKeys(raw: String, zalRule: Boolean, igiAll: Boolean = false, uvDamma: Boolean = true): String {
         if (raw == "و") return "P"
         val rawNorm = stripMarks(raw)
+        if (rawNorm == "برای") return "bArayI"
         val keepZal = !zalRule || zalStems.any { rawNorm.contains(it) }
         var w = normalizePersian(raw).replace("\u0640", "")
         w = shaddaFirst(taghyirRe.replace(w, TAGHYIR.toString()))

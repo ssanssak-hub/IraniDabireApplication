@@ -61,6 +61,9 @@ class AssistantCore(
     var routines: (String) -> Reply? = { null }
     /** نوشتن با دبیره ایرانی؛ null یعنی جمله مال آن نیست. */
     var dabireh: (String) -> Reply? = { null }
+    var dabirehUndo: () -> Reply? = { null }
+    var dabirehBusy: () -> Boolean = { false }
+    var dabirehReset: () -> Unit = {}
     /** نزدیک‌ترین دکمهٔ روی صفحه. */
     var closest: (String) -> VoiceCommand? = { null }
     /** حدس‌هایی که کاربر گفته «این نبود»: (جمله، شناسه). */
@@ -77,12 +80,13 @@ class AssistantCore(
     /** متنِ بعد از «بنویس»، اگر قدم نوشتن است. */
     fun writeStep(step: String): String? = write.find(unify(step))?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
-    fun writeText(text: String) = target.insert(text, true)
+    fun writeText(text: String, glue: Boolean = true) = target.insert(text, glue)
+    fun undoWrite() = target.undo()
     private var step = -1
     private val practice = listOf("farsi" to "خط کیبورد را فارسی کن", "write" to "بنویس امروز آفتابی است", "export" to "خروجی عکس با پس‌زمینهٔ فروهر")
 
     /** چیزی در جریان است و جملهٔ بعدی بدون بیدارباش هم مال دستیار است. */
-    val inConversation get() = dictating || pending != null || step >= 0 || choosing()
+    val inConversation get() = dictating || pending != null || step >= 0 || choosing() || dabirehBusy()
 
     fun dropPending() { pending = null }
 
@@ -105,7 +109,7 @@ class AssistantCore(
 
     fun register(screen: String, list: List<VoiceCommand>) { commands[screen] = list }
 
-    fun reset() { dictating = false; pending = null; step = -1 }
+    fun reset() { dictating = false; pending = null; step = -1; dabirehReset() }
 
     fun examples(): List<String> = visibleCommands().map { it.example } +
         listOf("سلام را به دبیره ایرانی بنویس", "بنویس امروز آفتابی است", "شروع نوشتن … پایان نوشتن", "نقطه / خط بعد", "آخری را پاک کن", "ذخیره را بزن", "… سپس …", "میانبر کار همیشگی یعنی … سپس …", "میانبرها را نشان بده", "دوباره", "لغو", "دیگه گوش نده")
@@ -124,6 +128,7 @@ class AssistantCore(
             if (!guessed || n == "نه" || n in CANCEL) return Reply("انجام نشد؛ لغو کردم", dictating)
         }
         if (n in CANCEL) { reset(); return Reply("لغو شد") }
+        if (n in UNDO) dabirehUndo()?.let { return it }
         if (n in UNDO) return Reply(if (target.undo()) "پاک شد" else "چیزی برای پاک کردن نیست", dictating)
         if (dictating) {
             if (n == "پایان نوشتن" || n == "تمام نوشتن") { dictating = false; return Reply("نوشتن تمام شد") }

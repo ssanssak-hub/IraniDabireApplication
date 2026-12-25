@@ -19,7 +19,11 @@ data class SatPreset(
     /** آدرس‌های جایگزین (آینه) وقتی آدرس اصلی باز نشد یا منقضی/جابه‌جا شده بود */
     val mirrors: List<String> = emptyList(),
     /** نسخهٔ فهرست منبع‌ها که این منبع در آن اضافه شد (برای روشن‌شدن خودکار منبع‌های تازهٔ پیش‌فرض‌روشن) */
-    val addedIn: Int = 1
+    val addedIn: Int = 1,
+    /** گروه ثابت همهٔ کانال‌های این منبع (مثلاً رادیو)؛ خالی = گروه خود پلی‌لیست */
+    val group: String = "",
+    /** کد کشور برای کانال‌هایی که خودشان کشور ندارند */
+    val country: String = ""
 ) {
     fun title(english: Boolean) = if (english) en else fa
 }
@@ -35,9 +39,39 @@ object SatPresets {
     private const val IR_CDN = "https://cdn.jsdelivr.net/gh/shayanline/iptv-iran@main/playlists/"
 
     /** هر بار منبع آماده‌ای اضافه شود این شماره بالا می‌رود. */
-    const val VERSION = 4
+    const val VERSION = 5
 
-    val all: List<SatPreset> = listOf(
+    // دایرکتوری آزاد و همگانی radio-browser.info (خروجی M3U)؛ چند سرور آینه دارد
+    private fun radioBrowser(id: String, fa: String, en: String, query: String, hint: SatOrigin?, on: Boolean, country: String = "", limit: Int = 500): SatPreset {
+        val tail = "/m3u/stations/$query?hidebroken=true&order=clickcount&reverse=true&limit=$limit"
+        return SatPreset(
+            id, fa, en, "https://de1.api.radio-browser.info$tail", hint, on,
+            mirrors = listOf("https://de2.api.radio-browser.info$tail", "https://fi1.api.radio-browser.info$tail"),
+            addedIn = 5, group = SatRadio.GROUP, country = country
+        )
+    }
+
+    private const val TW_RAW = "https://raw.githubusercontent.com/kgkaku/IRIB-Live-Channels-Playlist/main/irib.m3u"
+    private const val TW_CDN = "https://cdn.jsdelivr.net/gh/kgkaku/IRIB-Live-Channels-Playlist@main/irib.m3u"
+
+    private val radios: List<SatPreset> = listOf(
+        SatPreset("radio_irib", "📻 رادیوهای سراسری صداوسیما (تلوبیون)", "📻 IRIB national radios (Telewebion)", TW_RAW, SatOrigin.IRANIAN, true,
+            mirrors = listOf(TW_CDN), addedIn = 5, country = "ir"),
+        SatPreset("radio_seda", "📻 ایران‌صدا: سراسری، استانی و رادیو تصویری", "📻 Iranseda: national, provincial and visual radios",
+            SatRadio.IRANSEDA_URL, SatOrigin.IRANIAN, true, addedIn = 5, country = "ir"),
+        radioBrowser("radio_ir", "📻 رادیوهای ایران", "📻 Radios of Iran", "bycountrycodeexact/IR", SatOrigin.IRANIAN, true, "ir"),
+        radioBrowser("radio_fa", "📻 رادیوهای فارسی‌زبان جهان", "📻 Persian-language radios worldwide", "bylanguageexact/persian", SatOrigin.IRANIAN, true),
+        radioBrowser("radio_af", "📻 رادیوهای افغانستان", "📻 Radios of Afghanistan", "bycountrycodeexact/AF", SatOrigin.AFGHAN, true, "af"),
+        radioBrowser("radio_tj", "📻 رادیوهای تاجیکستان", "📻 Radios of Tajikistan", "bycountrycodeexact/TJ", SatOrigin.AFGHAN, true, "tj"),
+        radioBrowser("radio_tr", "📻 منطقه: ترکیه", "📻 Region: Türkiye", "bycountrycodeexact/TR", null, true, "tr", 150),
+        radioBrowser("radio_iq", "📻 منطقه: عراق", "📻 Region: Iraq", "bycountrycodeexact/IQ", null, true, "iq", 150),
+        radioBrowser("radio_az", "📻 منطقه: آذربایجان", "📻 Region: Azerbaijan", "bycountrycodeexact/AZ", null, true, "az", 150),
+        radioBrowser("radio_ar", "📻 رادیوهای عربی", "📻 Arabic radios", "bylanguageexact/arabic", null, true, limit = 200),
+        radioBrowser("radio_world", "📻 پرشنونده‌ترین رادیوهای جهان", "📻 Most played radios in the world", "topclick", null, true, limit = 300),
+        radioBrowser("radio_en", "📻 رادیوهای انگلیسی", "📻 English radios", "bylanguageexact/english", null, false, limit = 300)
+    )
+
+    val all: List<SatPreset> = radios + listOf(
         SatPreset("ir", "ایران (صداوسیما و …)", "Iran (IRIB and more)", BASE + "countries/ir.m3u", SatOrigin.IRANIAN, true),
         SatPreset(
             "fas", "فارسی‌زبان در سراسر جهان", "Persian-language worldwide", BASE + "languages/fas.m3u", SatOrigin.IRANIAN, true,

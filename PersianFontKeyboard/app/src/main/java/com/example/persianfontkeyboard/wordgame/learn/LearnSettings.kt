@@ -40,6 +40,40 @@ object LearnSettings {
     fun uvRule(c: Context) = p(c).getBoolean("uv_rule", true)
     fun setUvRule(c: Context, v: Boolean) = p(c).edit().putBoolean("uv_rule", v).apply()
 
+    /** «ی» میانجی ← P و e (پیش‌فرض خاموش). */
+    fun ezafeRule(c: Context) = p(c).getBoolean("ezafe_rule", false)
+    fun setEzafeRule(c: Context, v: Boolean) = p(c).edit().putBoolean("ezafe_rule", v).apply()
+
+    /** تشخیص شناسه: م، ند و «ه + ام/ای/ایم/اید/اند» (پیش‌فرض خاموش). */
+    fun shenaseRule(c: Context) = p(c).getBoolean("shenase_rule", false)
+    fun setShenaseRule(c: Context, v: Boolean) = p(c).edit().putBoolean("shenase_rule", v).apply()
+
+    fun knownText(c: Context): String = p(c).getString("known_words", null)
+        ?: DabirehCore.defaultKnown.entries.joinToString("\n") { "${it.key}=${it.value}" }
+    fun setKnownText(c: Context, v: String) { p(c).edit().putString("known_words", v).apply(); loadKnown(c) }
+    fun loadKnown(c: Context) {
+        DabirehCore.userKnown = knownText(c).lines().mapNotNull { line ->
+            val word = line.substringBefore('=', "").trim()
+            val v = line.substringAfter('=', "").trim()
+            if (word.isEmpty() || v.isEmpty()) null
+            else DabirehCore.normalizePersian(word) to (if (DabirehCore.isArabicScript(v)) DabirehCore.persianToKeys(v) else v)
+        }.toMap()
+    }
+
+    private fun voice(c: Context) = c.getSharedPreferences("dabireh_write", Context.MODE_PRIVATE)
+
+    /** همهٔ داده‌های کاربر در یک متن JSON. */
+    fun backup(c: Context): String = org.json.JSONObject()
+        .put("known_words", knownText(c)).put("user_exc", p(c).getString("user_exc", ""))
+        .put("phrases", voice(c).getString("phrases", "")).put("say", voice(c).getString("say", "")).toString()
+
+    fun restore(c: Context, text: String): Boolean = runCatching {
+        val j = org.json.JSONObject(text.trim())
+        p(c).edit().putString("user_exc", j.getString("user_exc")).apply()
+        voice(c).edit().putString("phrases", j.getString("phrases")).putString("say", j.getString("say")).apply()
+        setKnownText(c, j.getString("known_words"))
+    }.isSuccess
+
     /** استثناهای شخصی مبدل: «واژهٔ فارسی ← نگارش دبیره»؛ بر همهٔ قاعده‌ها مقدم‌اند. */
     fun exceptions(c: Context): List<Pair<String, String>> =
         p(c).getString("user_exc", "").orEmpty().lines().mapNotNull { l ->

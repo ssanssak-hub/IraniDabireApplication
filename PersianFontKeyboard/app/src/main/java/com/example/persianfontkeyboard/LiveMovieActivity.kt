@@ -98,11 +98,25 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
         MovieDownloadManager.ensure(this)
         buildUi()
         MainMenuApply.attach(this, MenuTarget.SUBTITLE_CREATE)
+        // اگر اندروید هنگام باز بودن انتخاب‌گر فایل (یا با چرخش صفحه) این صفحه را از نو بسازد، انتخاب نباید گم شود
+        savedInstanceState?.let { st ->
+            urlInput.setText(st.getString("url").orEmpty())
+            localName = st.getString("local_name").orEmpty()
+            localUri = st.getString("local_uri")?.let { Uri.parse(it) }
+        }
         updateSourceUi()
-        handleIncoming(intent)
+        // لینکِ رسیده فقط بار اول پردازش می‌شود تا روی انتخاب ذخیره‌شده ننشیند
+        if (savedInstanceState == null) handleIncoming(intent)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("url", urlInput.text.toString())
+        outState.putString("local_name", localName)
+        outState.putString("local_uri", localUri?.toString())
     }
 
     override fun onNewIntent(intent: Intent) {

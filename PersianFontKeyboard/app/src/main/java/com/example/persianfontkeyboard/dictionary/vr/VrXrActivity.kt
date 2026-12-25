@@ -40,6 +40,8 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         renderer = VrHallRenderer(this)
+        renderer.art = VrCharacters.loadArt(this)
+        VrJump.load(this)
         renderer.setTheme(VrPrefs.theme(this))
         renderer.setWeather(VrPrefs.weather(this))
         renderer.setEnv(VrPrefs.envAuto(this), VrPrefs.timeHour(this))
@@ -110,6 +112,12 @@ class VrXrActivity : AppCompatActivity(), VrHallRenderer.Listener, VrXrRunner.Ca
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && phys.onBack(event)) return true
+        val first = event.repeatCount == 0
+        when (keyCode) {
+            KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_BUTTON_L1 -> { if (first) renderer.cameraMode = (renderer.cameraMode + 1) % 4; return true }
+            KeyEvent.KEYCODE_H, KeyEvent.KEYCODE_BUTTON_SELECT -> { if (first) renderer.hero = (renderer.hero + 1) % VrHero.values().size; return true }
+            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_B -> { if (first && renderer.jump()) VrJump.playSound(); return true }
+        }
         if (phys.onKeyDown(keyCode, event)) return true
         return super.onKeyDown(keyCode, event)
     }

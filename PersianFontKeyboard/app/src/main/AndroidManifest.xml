@@ -16,6 +16,8 @@
     <!-- پخش پشت‌سرهم واژه‌ها در پس‌زمینه (رانندگی، پیاده‌روی) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- ضبط تلفظ واژه در فرهنگ واژگان (فقط وقتی کاربر دکمهٔ ضبط را بزند) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- ترجمه با واقعیت افزوده (AR) و گرفتن عکس کتیبه: فقط وقتی کاربر آن بخش را باز کند درخواست می‌شود -->
@@ -64,6 +66,7 @@
 
     <!-- برای چک آپدیت و دانلود APK -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <queries>
@@ -93,6 +96,11 @@
         </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- رادیو آفلاین: پیدا کردن برنامهٔ «رادیو FM» سازندهٔ گوشی -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <!-- OpenXR: دیدن سرویس‌های زمان‌اجرا (Runtime) روی دستگاه (لازم برای بارگذار OpenXR) -->
         <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
@@ -355,6 +363,30 @@
             android:name=".SatelliteTvActivity"
             android:exported="false"
             android:label="@string/label_satellite_tv_activity" />
+
+        <!-- رادیو آفلاین: باز کردن رادیوی FM خود گوشی و دفترچهٔ موج‌ها -->
+        <activity android:name=".SatRadioHubActivity" android:exported="false" />
+        <activity android:name=".SatLanRadioActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".SatRadioArchiveActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".SatRadioGalaxyActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".SatSunriseActivity" android:exported="false" />
+        <service android:name=".SatRadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".RadioAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".RadioWidget" android:exported="true" android:label="📻 رادیو">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_radio_info" />
+        </receiver>
+
+        <activity
+            android:name=".SatFmRadioActivity"
+            android:exported="false" />
 
         <activity
             android:name=".SatelliteTvPlayerActivity"

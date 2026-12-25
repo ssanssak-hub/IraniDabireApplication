@@ -16,6 +16,8 @@ enum class SatCategory(val id: String, val fa: String, val en: String, val icon:
     LIFESTYLE("lifestyle", "سبک زندگی (آشپزی، سفر، سلامت)", "Lifestyle (food, travel, health)", "🍳"),
     BUSINESS("business", "اقتصادی", "Business", "💼"),
     PROVINCIAL("provincial", "شبکه‌های استانی", "Provincial", "🗺"),
+    RADIO("radio", "رادیو", "Radio", "📻"),
+    RADIO_VISUAL("radio_visual", "رادیو تصویری", "Visual radio", "📹"),
     GENERAL("general", "عمومی", "General", "📺"),
     OTHER("other", "سایر", "Other", "📂"),
 
@@ -249,6 +251,7 @@ object SatClassifier {
         if (cat == null) {
             cat = if (n.contains("irib") || n.contains("صداوسیما") || n.contains("شبکه") || n.contains("سیمای")) SatCategory.GENERAL else SatCategory.OTHER
         }
+        SatRadio.category(ch, n)?.let { cat = it }
         // کانال ۱۸+ همیشه در دستهٔ «۱۸+» می‌نشیند (این دسته فقط وقتی حالت ۱۸+ با رمز روشن باشد پدیدار می‌شود)
         if (adult) cat = SatCategory.ADULT
         return SatInfo(cat!!, origin, ch.country, adult)
@@ -256,6 +259,10 @@ object SatClassifier {
 
     /** کلید یکتای «کانال» برای ادغام کیفیت‌های مختلف: tvg-id بدون پسوند «@SD»، وگرنه نام نرمال‌شده */
     fun keyOf(ch: SatChannel): String {
+        // رادیوی صوتی هرگز با شبکهٔ تلویزیونی هم‌نام یکی نمی‌شود؛ همان رادیو از چند منبع یک ردیف (با لینک پشتیبان) است
+        if (SatRadio.category(ch, norm(ch.rawName)) == SatCategory.RADIO) {
+            return "radio:" + norm(ch.name).filter { it.isLetterOrDigit() }.ifEmpty { ch.id }
+        }
         val id = ch.tvgId.substringBefore('@').trim().lowercase(Locale.ROOT)
         if (id.isNotEmpty()) return id
         return norm(ch.name).filter { it.isLetterOrDigit() }.ifEmpty { ch.id }

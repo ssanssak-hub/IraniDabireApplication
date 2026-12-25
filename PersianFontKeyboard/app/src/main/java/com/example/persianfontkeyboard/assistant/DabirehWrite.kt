@@ -2,17 +2,25 @@ package com.example.persianfontkeyboard.assistant
 
 import android.app.Activity
 import android.content.Context
+import android.widget.Button
 import android.widget.EditText
+import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.example.persianfontkeyboard.dictionary.DictionaryDatabase
+import com.example.persianfontkeyboard.dictionary.DictionaryEntity
+import com.example.persianfontkeyboard.dictionary.DictionaryRepository
+import com.example.persianfontkeyboard.dictionary.WordEntity
+import com.example.persianfontkeyboard.dictionary.reindexed
 import com.example.persianfontkeyboard.wordgame.learn.DabirehCore
+import com.example.persianfontkeyboard.wordgame.learn.LearnSettings
+import kotlinx.coroutines.runBlocking
 
 /** تشخیص جملهٔ «… را به دبیره ایرانی بنویس» (بدون وابستگی به اندروید). */
 object DabirehParse {
     // «دبیر» تنها (آموزگار) کلیدواژه نیست
-    private const val KEY = "(?<!\\p{L})(?:خط[\\s\u200c]+)?دبیر(?:(?:ه\u0654?|ۀ)(?:[\\s\u200c]*(?:ای|ی))?(?:[\\s\u200c]*ایرانی)?|(?:ا?ی)?[\\s\u200c]*ایرانی)(?!\\p{L})"
+    const val KEY = "(?<!\\p{L})(?:خط[\\s\u200c]+)?دبیر(?:(?:ه\u0654?|ۀ)(?:[\\s\u200c]*(?:ای|ی))?(?:[\\s\u200c]*ایرانی)?|(?:ا?ی)?[\\s\u200c]*ایرانی)(?!\\p{L})"
     private val keyword = Regex("(?:(?<!\\p{L})(?:به|با|تو|توی|در)\\s+)?$KEY")
     private val verb = Regex("(?<!\\p{L})(?:بنویس(?:ش|ی|ید|ین)?|تبدیل(?:ش|شون)?\\s+کن(?:ی|ید|ین)?|برگرد(?:ان|ون)(?:ش|ی|ید)?|در\\s?(?:بیار|آور)(?:ش|ی)?|نش(?:ان|ون)م?\\s+بده)(?!\\p{L})")
     private val head = Regex("^(?:(?:لطفا[ً]?|بی\\s?زحمت|می[\\s\u200c]?شه|می[\\s\u200c]?تونی|برام|برای من|این|کلمه[\u200cٔ]*(?:ی)?|واژه[\u200cٔ]*(?:ی)?|لغت|عبارت|جمله[\u200cٔ]*(?:ی)?)(?:\\s+|$))+")
@@ -64,6 +72,41 @@ object DabirehWrite {
     private fun pairs(c: Context, key: String) =
         lines(c, key).filter { '=' in it }.associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
 
+    var lastResult: Result? = null
+
+    fun saveSay(c: Context, word: String, say: String) {
+        val all = pairs(c, "say") + (DabirehCore.stripMarks(word) to say)
+        prefs(c).edit().putString("say", all.entries.joinToString("\n") { "${it.key}=${it.value}" }).apply()
+    }
+
+    /** تلفظ‌های تأییدشده ← فرهنگ واژگان (بازی واژگان و آموزش دبیره هم آن‌ها را می‌خوانند). */
+    private fun export(act: Activity) {
+        val all = pairs(act, "say")
+        val app = act.applicationContext
+        Thread {
+            var n = 0
+            runCatching {
+                runBlocking {
+                    val repo = DictionaryRepository.get(app)
+                    val id = "dabireh_confirmed"
+                    if (repo.dictionary(id) == null) repo.saveDictionary(DictionaryEntity(id = id, name = "تلفظ‌های دبیره", language = "fa"))
+                    all.forEach { (word, say) ->
+                        val keys = when {
+                            say.startsWith("@") -> say.drop(1)
+                            DabirehCore.isArabicScript(say) -> DabirehCore.persianToKeys(say)
+                            else -> latinKeys(say)
+                        }
+                        val latin = if (say.startsWith("@") || DabirehCore.isArabicScript(say)) DabirehCore.keysToLatin(keys) else say
+                        repo.saveWord(WordEntity(id = "dabireh_$word", dictionaryId = id, term = word, farsi = word,
+                            phonetic = latin, iranianWriting = keys).reindexed())
+                        n++
+                    }
+                }
+            }
+            act.runOnUiThread { Toast.makeText(app, "$n واژه در فرهنگ ذخیره شد", Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
     fun enabled(c: Context) = AssistantPrefs.flag(c, "iraniWrite", true)
 
     /** پاسخ دستیار؛ null یعنی جمله مال این قابلیت نیست. [write] نوشتن در کادر متن. */
@@ -78,13 +121,13 @@ object DabirehWrite {
         }
         Regex("^تلفظ دبیره (.+?) (?:یعنی|برابر) (.+)$").find(s)?.let {
             val (w, say) = it.destructured
-            val all = pairs(c, "say") + (DabirehCore.stripMarks(w.trim()) to say.trim())
-            prefs(c).edit().putString("say", all.entries.joinToString("\n") { e -> "${e.key}=${e.value}" }).apply()
+            saveSay(c, w.trim(), say.trim())
             return Reply("تلفظ «$w» ذخیره شد")
         }
         val word = DabirehParse.word(s, lines(c, "phrases")) ?: return null
         val r = convert(c, word)
         remember(c, r)
+        lastResult = r
         val failed = write != null && runCatching { write(r.keys) }.isFailure
         return Reply(r.message + if (failed) "\n(کادر متنی برای نوشتن پیدا نشد)" else "", spoken = r.persian)
     }
@@ -94,18 +137,29 @@ object DabirehWrite {
             val keys = latinKeys(word)
             return Result(keys, DabirehCore.keysToPersian(keys), false)
         }
-        val plain = DabirehCore.stripMarks(word.replace("\u200c", "\u0001")).replace("\u0001", "\u200c")
-        if (marks.containsMatchIn(word)) return Result(DabirehCore.persianToKeys(word), plain, false)
+        LearnSettings.loadKnown(c)
+        val ez = LearnSettings.ezafeRule(c)
+        val sh = LearnSettings.shenaseRule(c)
+        val joined = if (sh) DabirehCore.joinShenase(word) else word
+        val marked = if (ez) DabirehCore.markEzafe(joined) else joined
+        val plain = DabirehCore.stripMarks(marked.replace("\u200c", "\u0001")).replace("\u0001", "\u200c")
+        val said = plain.replace("ه${DabirehCore.EZAFE}", "ه\u200Cی").replace(DabirehCore.EZAFE.toString(), "").replace(DabirehCore.JOIN, '\u200C')
+        if (marks.containsMatchIn(word)) return Result(DabirehCore.persianToKeys(word, ezafe = ez, shenase = sh), said, false)
         val own = pairs(c, "say")
         var guessed = false
-        fun one(w: String): String {
+        fun one(token: String): String {
+            val w = token.removeSuffix(DabirehCore.EZAFE.toString())
+            if (w != token) return DabirehCore.withEzafe(one(w), token)
+            if (w == "برای" && own[w] == null) return "bArayI"
+            if (own[w] == null) DabirehCore.knownKeys(w, sh)?.let { return it }
             val said = own[w] ?: COMMON[w]
             if (own[w] == null) dictionary(c, w)?.let { return it }
-            if (said == null) { guessed = true; return DabirehCore.persianToKeys(w) }
+            if (said == null) { guessed = true; return DabirehCore.persianToKeys(w, shenase = sh) }
+            if (said.startsWith("@")) return said.drop(1)
             return if (DabirehCore.isArabicScript(said)) DabirehCore.persianToKeys(said) else latinKeys(said)
         }
         val keys = own[plain]?.let { one(plain) } ?: dictionary(c, plain) ?: plain.split(' ').joinToString(" ") { one(it) }
-        return Result(keys, plain, guessed)
+        return Result(keys, said, guessed)
     }
 
     private fun latinKeys(latin: String) =
@@ -128,7 +182,7 @@ object DabirehWrite {
         }
     }.getOrNull()
 
-    private fun remember(c: Context, r: Result) {
+    fun remember(c: Context, r: Result) {
         val k = r.keys.split(' ')
         val f = r.persian.split(' ')
         val new = if (k.size == f.size) k.zip(f) else listOf(r.keys to r.persian)
@@ -152,6 +206,7 @@ object DabirehWrite {
         }
         val phrases = field("جمله‌های من (هر خط یک جمله؛ به جای واژه «فلان»)", "phrases")
         val say = field("تلفظ‌ها (هر خط: واژه=اعراب‌دار یا لاتین)", "say")
+        box.addView(Button(act).apply { text = "📚 افزودن تلفظ‌های ذخیره‌شده به فرهنگ"; setOnClickListener { export(act) } })
         AlertDialog.Builder(act).setTitle("نوشتن با دبیره ایرانی").setView(box)
             .setPositiveButton("ذخیره") { _, _ ->
                 prefs(act).edit().putString("phrases", phrases.text.toString()).putString("say", say.text.toString()).apply()

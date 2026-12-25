@@ -929,6 +929,9 @@ class IraniLearnActivity : AppCompatActivity() {
         add(switchRow("اصلاح خودکار k,g و c,ɟ (با اجازهٔ من)", LearnSettings.autoFixKg(this)) { LearnSettings.setAutoFixKg(this, it); runConvert(true) }, 8)
         add(switchRow("IGi برای هر واژهٔ پایان‌یافته با «گی» (مثلاً رنگی ← rnIGi)", LearnSettings.igiRule(this)) { LearnSettings.setIgiRule(this, it); runConvert(false) }, 2)
         add(switchRow("ـُو ← Uv (مثلاً نُو ← nUv)", LearnSettings.uvRule(this)) { LearnSettings.setUvRule(this, it); runConvert(false) }, 2)
+        add(switchRow("«ی» میانجی ← P و e (خانه‌ی ما ← xanIP ma)", LearnSettings.ezafeRule(this)) { LearnSettings.setEzafeRule(this, it); runConvert(false) }, 2)
+        add(switchRow("تشخیص شناسه (رفتم ← rAftAm ، رفته ایم ← rAftIim)", LearnSettings.shenaseRule(this)) { LearnSettings.setShenaseRule(this, it); runConvert(false) }, 2)
+        add(st.button("🧰 ابزارهای دبیره (واژه‌ها، حدسی‌ها، پشتیبان، شنیداری)") { DabirehTools.show(this, convBox.text.toString()) { runConvert(false) } }, 4)
         add(st.button("📌 استثناهای من (واژه‌هایی که همیشه به شکل دلخواه من نوشته شوند)") { showExceptionsDialog() }, 4)
 
         convStatus = st.label("", 11.5f, dim = true).also { add(it, 6) }
@@ -1043,7 +1046,7 @@ class IraniLearnActivity : AppCompatActivity() {
             val arabic = DabirehCore.isArabicScript(t)
             val zal = true // متن فارسی-عربی همیشه با دستور ذ تبدیل می‌شود
             when (convSource) {
-                0 -> if (arabic) DabirehCore.keysToLatin(p2k(DabirehCore.normalizePersian(t), zal)) else t
+                0 -> if (arabic) DabirehCore.keysToLatin(p2k(DabirehCore.normalizePersian(t), zal), LearnSettings.ezafeRule(this)) else t
                 1 -> if (arabic) t else DabirehCore.keysToPersian(DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t)))
                 else -> if (arabic) p2k(DabirehCore.normalizePersian(t), zal)
                 else DabirehCore.latinToKeys(DabirehCore.normalizeLatin(t))
@@ -1155,7 +1158,7 @@ class IraniLearnActivity : AppCompatActivity() {
 
     /** فارسی ← کلید دبیره با گزینه‌ها و استثناهای شخصی کاربر. */
     private fun p2k(t: String, zal: Boolean): String =
-        DabirehCore.persianToKeys(t, zal, LearnSettings.igiRule(this), LearnSettings.uvRule(this), LearnSettings.exceptionMap(this))
+        DabirehCore.persianToKeys(t, zal, LearnSettings.igiRule(this), LearnSettings.uvRule(this), LearnSettings.exceptionMap(this), LearnSettings.ezafeRule(this), LearnSettings.shenaseRule(this))
 
     /** استثناهای شخصی: واژه‌ای که کاربر می‌خواهد همیشه به شکل دلخواه او نوشته شود. */
     private fun showExceptionsDialog() {
@@ -1261,20 +1264,24 @@ class IraniLearnActivity : AppCompatActivity() {
                 // ورودی فارسی-عربی: خروجی فارسی-عربی دقیقاً همان متنی است که کاربر نوشته (بدون نرمال‌سازی و بدون هیچ قانونی).
                 // فقط برای ساختن دبیره و لاتین از نسخهٔ نرمال‌شده استفاده می‌شود.
                 val raw = text
-                val per = DabirehCore.normalizePersian(raw)
+                val ez = LearnSettings.ezafeRule(this)
+                LearnSettings.loadKnown(this)
+                val sh = LearnSettings.shenaseRule(this)
+                val join = { x: String -> if (sh) DabirehCore.joinShenase(x) else x }
+                val per = join(DabirehCore.normalizePersian(raw)).let { if (ez) DabirehCore.markEzafe(it) else it }
                 val kl = ArrayList<String>()
                 keys = word.replace(per) { m ->
                     total++
-                    val own = ownExc[DabirehCore.canonPersian(m.value)]
-                    val e = if (own != null) null else lexicon.byPersian(m.value)
-                    val k = if (own != null) { matched++; own } else if (e != null) { matched++; e.keys } else p2k(m.value, true) // دستور ذ برای ورودی فارسی-عربی همیشه اعمال می‌شود
-                    kl.add(k)
-                    k
+                    val base = m.value.removeSuffix(DabirehCore.EZAFE.toString())
+                    val own = ownExc[DabirehCore.canonPersian(base)]
+                    val e = if (own != null || DabirehCore.knownKeys(base, sh) != null) null else lexicon.byPersian(base)
+                    val k = if (own != null) { matched++; own } else if (e != null) { matched++; e.keys } else p2k(base, true) // دستور ذ برای ورودی فارسی-عربی همیشه اعمال می‌شود
+                    DabirehCore.withEzafe(k, m.value).also { kl.add(it) }
                 }
-                latin = DabirehCore.keysToLatin(keys)
+                latin = DabirehCore.keysToLatin(keys, ez)
                 persian = raw
-                val pw = word.findAll(raw).map { it.value }.toList()
-                kl.forEachIndexed { i, k -> triples.add(Triple(k, DabirehCore.keysToLatin(k), pw.getOrElse(i) { "" })) }
+                val pw = word.findAll(join(raw).let { if (ez) DabirehCore.markEzafe(it) else it }).map { it.value.removeSuffix(DabirehCore.EZAFE.toString()).replace(DabirehCore.JOIN, '\u200C') }.toList()
+                kl.forEachIndexed { i, k -> triples.add(Triple(k, DabirehCore.keysToLatin(k, ez), pw.getOrElse(i) { "" })) }
             }
             else -> {
                 keys = text

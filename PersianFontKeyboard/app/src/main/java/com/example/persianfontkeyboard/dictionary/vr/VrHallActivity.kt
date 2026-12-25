@@ -64,6 +64,9 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private lateinit var renderer: VrHallRenderer
     private lateinit var controls: VrControlView
     private lateinit var actionRow: LinearLayout
+    private lateinit var extras: VrExtras
+    private lateinit var more: VrMore
+    private lateinit var plus: VrPlus
     private lateinit var hud: FrameLayout
     private lateinit var hintView: TextView
     private lateinit var modeBtn: TextView
@@ -166,20 +169,34 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             addView(settingsBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
         }
         modeBtn = pill("") { toggleMode() }
+        VrJump.load(this)
+        renderer.art = VrCharacters.loadArt(this)
         val cameras = listOf("اول‌شخص", "اکشن", "روبه‌رو", "از بالا")
         lateinit var camBtn: TextView
         camBtn = pill("🎥 دوربین: ${cameras[0]}") {
             renderer.cameraMode = (renderer.cameraMode + 1) % cameras.size
             camBtn.text = "🎥 دوربین: ${cameras[renderer.cameraMode]}"
         }
+        extras = VrExtras(this, renderer, glView, hud)
+        more = VrMore(this, renderer, extras) { t -> renderer.setTheme(t); onThemeChanged(t) }
+        extras.more = more
+        plus = VrPlus(this, renderer, more) { renderer.setTheme(VrTheme.PERSEPOLIS); onThemeChanged(VrTheme.PERSEPOLIS) }
+        more.plus = plus
         actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            addView(pill("📜 منشور کوروش") { showCyrusInfo() })
+            addView(pill("✨ امکانات") { extras.menu() })
+            addView(pill("📜 منشور کوروش") { showCyrusInfo() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(camBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             lateinit var heroBtn: TextView
             heroBtn = pill("👑 ${VrHero.values()[0].title}") { nextHero(); heroBtn.text = "👑 ${VrHero.values()[renderer.hero].title}" }
             addView(heroBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            lateinit var runBtn: TextView
+            runBtn = pill("🚶 راه‌رفتن") {
+                renderer.running = !renderer.running
+                runBtn.text = if (renderer.running) "🏃 دویدن" else "🚶 راه‌رفتن"
+            }
+            addView(runBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(pill("⤒ پرش") { doJump() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         }
         hud.addView(actionRow, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), dp(64)) })
@@ -535,6 +552,17 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             .show()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VrMore.VOICE && resultCode == RESULT_OK) {
+            data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { more.ask(it) }
+        }
+        if ((requestCode == VrPlus.PICK || requestCode == VrPlus.IMPORT) && resultCode == RESULT_OK) {
+            data?.data?.let { plus.onResult(requestCode, it) }
+        }
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_C || keyCode == KeyEvent.KEYCODE_BUTTON_L1) {
             if (event.repeatCount == 0) renderer.cameraMode = (renderer.cameraMode + 1) % 4
@@ -606,6 +634,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     // ───────────────────────── چرخهٔ زندگی ─────────────────────────
 
     override fun onResume() {
+        extras.resume()
+        more.resume()
         super.onResume()
         glView.onResume()
         phys.applyPrefs()
@@ -615,6 +645,8 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     }
 
     override fun onPause() {
+        extras.pause()
+        more.pause()
         super.onPause()
         glView.onPause()
         audio.pause()
@@ -627,6 +659,9 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     }
 
     override fun onDestroy() {
+        VrJump.release()
+        extras.destroy()
+        plus.leave()
         super.onDestroy()
         ui.removeCallbacksAndMessages(null)
         content.close()

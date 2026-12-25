@@ -67,7 +67,7 @@ class SatelliteTvActivity : AppCompatActivity() {
         }
     }
 
-    private enum class Scope { ALL, FAV, ADULT_FAV, RECENT, IRANIAN, AFGHAN, FOREIGN }
+    private enum class Scope { ALL, FAV, ADULT_FAV, RECENT, RADIO, IRANIAN, AFGHAN, FOREIGN }
 
     private var all: List<SatItem> = emptyList()
     private var errors: List<String> = emptyList()
@@ -440,6 +440,7 @@ class SatelliteTvActivity : AppCompatActivity() {
             Scope.ADULT_FAV -> all.filter { it.key in favs && it.info.adult }
             Scope.RECENT -> SatStore.recents(this).mapNotNull { SatRepo.find(it) }
                 .filter { !(SatAdultTools.noHistory(this) && it.info.adult) }
+            Scope.RADIO -> all.filter { it.info.category == SatCategory.RADIO || it.info.category == SatCategory.RADIO_VISUAL }
             Scope.IRANIAN -> all.filter { it.info.origin == SatOrigin.IRANIAN }
             Scope.AFGHAN -> all.filter { it.info.origin == SatOrigin.AFGHAN }
             Scope.FOREIGN -> all.filter { it.info.origin == SatOrigin.FOREIGN }
@@ -479,6 +480,13 @@ class SatelliteTvActivity : AppCompatActivity() {
         add("⭐ " + AppLang.t("علاقه‌مندی", "Favorites"), Scope.FAV)
         if (SatAdultTools.separateFavs(this) && SatParental.adultVisible(this)) add("🔞⭐ " + AppLang.t("علاقه‌مندی ۱۸+", "18+ favorites"), Scope.ADULT_FAV)
         add("🕘 " + AppLang.t("آخرین دیده‌شده", "Recent"), Scope.RECENT)
+        add("📻 " + AppLang.t("رادیو", "Radio"), Scope.RADIO)
+        scopeRow.addView(chip("🎛 " + AppLang.t("رادیو پلاس", "Radio plus"), false) {
+            startActivity(Intent(this, SatRadioHubActivity::class.java))
+        })
+        scopeRow.addView(chip("📴 " + AppLang.t("رادیو آفلاین (FM)", "Offline radio (FM)"), false) {
+            startActivity(Intent(this, SatFmRadioActivity::class.java))
+        })
         add(SatOrigin.IRANIAN.icon + " " + SatOrigin.IRANIAN.title(en()), Scope.IRANIAN)
         add(SatOrigin.AFGHAN.icon + " " + SatOrigin.AFGHAN.title(en()), Scope.AFGHAN)
         add(SatOrigin.FOREIGN.icon + " " + SatOrigin.FOREIGN.title(en()), Scope.FOREIGN)
@@ -501,7 +509,7 @@ class SatelliteTvActivity : AppCompatActivity() {
         }
         // کشور: فقط وقتی چند کشور در فهرست هست
         val countries = baseCountries()
-        countryBtn.visibility = if (countries.size > 1 && (scope == Scope.ALL || scope == Scope.FOREIGN)) View.VISIBLE else View.GONE
+        countryBtn.visibility = if (countries.size > 1 && (scope == Scope.ALL || scope == Scope.FOREIGN || scope == Scope.RADIO)) View.VISIBLE else View.GONE
         countryBtn.text = "🌍 " + AppLang.t("کشور: ", "Country: ") + (country?.let { SatClassifier.countryName(it, en()) } ?: AppLang.t("همه", "All"))
 
         val list = shown()

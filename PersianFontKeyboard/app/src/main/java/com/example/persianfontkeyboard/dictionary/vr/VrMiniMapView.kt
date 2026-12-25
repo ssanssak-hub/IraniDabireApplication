@@ -138,6 +138,8 @@ class VrMiniMapView(ctx: Context, private val renderer: VrHallRenderer) : View(c
         postInvalidateOnAnimation()
     }
 
+    private val mark = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val pad = 6f * d
@@ -156,6 +158,13 @@ class VrMiniMapView(ctx: Context, private val renderer: VrHallRenderer) : View(c
         rect.set(mx(-1.2f), mz(-12.4f), mx(1.2f), mz(12.4f))
         canvas.drawRoundRect(rect, 2f * d, 2f * d, carpet)
 
+        // تندیس‌ها، لوح‌های پیداشده، دروازه و راهنما
+        VrCharacters.STATUES.forEach { canvas.drawCircle(mx(it[0]), mz(it[1]), 2.5f * d, mark.apply { color = 0xFFFFD54A.toInt() }) }
+        VrCharacters.TABLETS.forEachIndexed { i, t ->
+            if (renderer.found and (1 shl i) != 0) canvas.drawCircle(mx(t[0]), mz(t[1]), 2.5f * d, mark.apply { color = 0xFF6BE675.toInt() })
+        }
+        canvas.drawCircle(mx(VrMore.GATE_X), mz(VrMore.GATE_Z), 3f * d, mark.apply { color = 0xFFB57BFF.toInt() })
+        if (renderer.guideOn) canvas.drawCircle(mx(renderer.guideX), mz(renderer.guideZ), 3f * d, mark.apply { color = 0xFFFF6B5E.toInt() })
         renderer.playerState(state)
         val visited = renderer.visitedBits()
         val present = renderer.presentBits()

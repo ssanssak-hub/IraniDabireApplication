@@ -326,7 +326,14 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         core.closest = numbers::closest
         core.rejected = { said, id -> AssistantHistory.rejected(act, said, id) }
         core.routines = { userRequest(act, core, it) }
-        core.dabireh = { said -> DabirehWrite.handle(act, said) { core.writeText(it) } }
+        val dabireh = DabirehSession(act, {
+            val main = act.resources.getIdentifier("textDisplay", "id", act.packageName)
+            act.currentFocus as? android.widget.EditText ?: act.findViewById<android.view.View>(main) as? android.widget.EditText
+        }, { text, glue -> core.writeText(text, glue) }, { core.undoWrite() })
+        core.dabireh = dabireh::handle
+        core.dabirehUndo = dabireh::undo
+        core.dabirehBusy = { dabireh.busy }
+        core.dabirehReset = dabireh::reset
         screen?.let { core.screen = "own"; core.register("own", it.voiceCommands()) }
         core.dynamic = numbers::command
         core.page = act.javaClass.simpleName

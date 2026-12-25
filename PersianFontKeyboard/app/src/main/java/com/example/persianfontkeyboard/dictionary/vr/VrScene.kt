@@ -289,22 +289,7 @@ internal object VrSceneBuilder {
         stone.box(x, 0.1f, z, 1.5f, 0.2f, 0.9f, 0.55f, 0.5f, 0.45f)
         stone.box(x, 0.55f, z, 1.15f, 0.7f, 0.6f, 0.7f, 0.65f, 0.58f)
         stone.box(x, 0.95f, z, 1.35f, 0.1f, 0.75f, 0.55f, 0.5f, 0.45f)
-        // بدنهٔ بشکه‌ای از گِل پخته: وسط کلفت‌تر
-        val parts = listOf(0.15f to 0.17f, 0.17f to 0.205f, 0.26f to 0.22f, 0.17f to 0.205f, 0.15f to 0.17f)
-        var px = x - 0.45f
-        for ((len, rad) in parts) {
-            plain.cylinder(px, 1.25f, z, rad, len, 0, 18, 0.72f, 0.48f, 0.30f)
-            px += len
-        }
-        // سطرهای خط میخی دورتادور
-        for (row in 0 until 12) {
-            val a = (PI * 2 * row / 12).toFloat()
-            val dy = cos(a) * 0.222f; val dz = sin(a) * 0.222f
-            for (i in 0 until 9) {
-                val sx = x - 0.29f + i * 0.066f
-                plain.beam(sx, 1.25f + dy, z + dz, sx + 0.025f + (i * row % 3) * 0.01f, 1.25f + dy, z + dz, 0.012f, 0.32f, 0.19f, 0.11f)
-            }
-        }
+        stone.box(7.86f, 2.6f, z, 0.12f, 2.24f, 4.24f, 0.55f, 0.45f, 0.32f)
         // چهارچوب زرین ویترین
         val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
         for (cx in floatArrayOf(x - 0.64f, x + 0.64f)) for (cz in floatArrayOf(z - 0.34f, z + 0.34f)) {
@@ -336,6 +321,9 @@ internal object VrSceneBuilder {
             plain.box(lx, 2.05f, lz + 0.5f, 0.38f, 0.45f, 0.36f, cr, cg, cb, 1f)
             plain.box(lx, 1.75f, lz + 0.66f, 0.3f, 0.35f, 0.12f, cr * 0.7f, cg * 0.7f, cb * 0.7f, 1f)
             plain.box(lx, 2.37f, lz + 0.5f, 0.42f, 0.2f, 0.4f, gr, gg, gb, 1f)
+            // نوار زرین و گل‌های سنگ‌فرش روی کف
+            for (fxp in floatArrayOf(3.0f, 3.5f)) plain.box(side * fxp, 0.006f, 0f, 0.06f, 0.012f, HZ * 2 - 1f, gr, gg, gb, 1f)
+            for (i in 0 until 26) plain.box(side * 3.25f, 0.006f, -12.5f + i, 0.24f, 0.012f, 0.24f, cr, cg, cb, 1f)
             // ردیف سربازان (همه رو به انتهای تالار)
             for (i in 0 until 34) {
                 val zc = -12.9f + i * 0.78f
@@ -715,6 +703,11 @@ internal object VrSceneBuilder {
         for (i in 0 until 1800) {
             p.color = if (rnd.nextBoolean()) 0x22000000 else 0x22FFFFFF
             c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 0.6f + rnd.nextFloat() * 1.4f, p)
+        }
+        // دانه‌بندی و رگه‌های ریز سنگ
+        repeat(3500) {
+            p.color = if (rnd.nextBoolean()) 0x22000000 else 0x1EFFFFFF
+            c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 0.4f + rnd.nextFloat() * 1.2f, p)
         }
         return b
     }

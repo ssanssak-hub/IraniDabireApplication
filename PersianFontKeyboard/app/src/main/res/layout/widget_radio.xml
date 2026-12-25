@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:background="#DD202124" android:padding="4dp">
+    <TextView android:id="@+id/radio_w1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="13sp" android:text="⭐" />
+    <TextView android:id="@+id/radio_w2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="13sp" android:text="⭐" />
+    <TextView android:id="@+id/radio_w3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="13sp" android:text="⭐" />
+    <TextView android:id="@+id/radio_w4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="13sp" android:text="⭐" />
+    <TextView android:id="@+id/radio_stop" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="13sp" android:text="■" />
+</LinearLayout>

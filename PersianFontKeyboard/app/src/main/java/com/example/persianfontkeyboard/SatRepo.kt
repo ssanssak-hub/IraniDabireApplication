@@ -240,6 +240,15 @@ object SatRepo {
         }
     }
 
+    /** دانلود با مهلت کوتاه، برای منبعی که صفحه‌های زیادی دارد و ممکن است در دسترس نباشد. */
+    private fun downloadShort(url: String): String {
+        val client = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
+        client.newCall(Request.Builder().url(url).header("User-Agent", DEFAULT_UA).header("Referer", "https://radio.iranseda.ir/").build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP " + r.code)
+            return r.body.string()
+        }
+    }
+
     /**
      * آدرس‌های جایگزین برای پلی‌لیست‌های کشوری iptv-org (وقتی github.io در دسترس نیست).
      * اگر آدرس جایگزین هم باز نشود، همان خطای آدرس اصلی گزارش می‌شود و نسخهٔ ذخیره‌شده نمایش داده می‌شود.
@@ -300,10 +309,21 @@ object SatRepo {
                 // کانال‌های همراه برنامه: از assets خوانده می‌شود، بدون اینترنت و بدون ذخیرهٔ میانی
                 app.assets.open(p.url.removePrefix(SatPresets.ASSET_PREFIX)).bufferedReader(Charsets.UTF_8).use { it.readText() } to false
             } else {
-                cachedText(File(cacheDir(app), "src_${p.id}.m3u"), 12L * 3600_000L, force) { downloadFirst(listOf(p.url) + mirrorsOf(p), emptyMap()) }
+                val file = File(cacheDir(app), "src_${p.id}.m3u")
+                if (p.url == SatRadio.IRANSEDA_URL) {
+                    // ده‌ها صفحه خوانده می‌شود؛ فهرست یک هفته نگه داشته می‌شود
+                    cachedText(file, 7L * 24 * 3600_000L, force) { SatRadio.iransedaPlaylist(::downloadShort) }
+                } else {
+                    // radio-browser از برنامه‌ها می‌خواهد خودشان را معرفی کنند
+                    val h = if (p.url.contains("radio-browser.info")) mapOf("User-Agent" to "PersianFontKeyboard/1.0") else emptyMap()
+                    cachedText(file, 12L * 3600_000L, force) { downloadFirst(listOf(p.url) + mirrorsOf(p), h) }
+                }
             }
-            val r = SatM3u.parse(text)
-            Fetched(p.title(AppLang.isEnglish), r.channels.map { it.copy(sourceId = p.id, hint = p.hint) }, r.skipped, null, net)
+            val r = SatM3u.parse(if (p.id == "radio_irib") SatRadio.telewebionRadios(text) else text)
+            val channels = r.channels.map {
+                it.copy(sourceId = p.id, hint = p.hint, group = p.group.ifEmpty { it.group }, country = it.country.ifEmpty { p.country })
+            }
+            Fetched(p.title(AppLang.isEnglish), channels, r.skipped, null, net)
         } catch (e: Exception) {
             Fetched(p.title(AppLang.isEnglish), emptyList(), 0, e.message ?: e.toString(), false)
         }

@@ -322,8 +322,29 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         applyOrientationPolicy(newConfig)
     }
 
+    private var openingScreen = false
+
+    /**
+     * انتخاب فایل از گوشی، تنظیمات و اشتراک‌گذاری هم onUserLeaveHint را صدا می‌زنند. بدون این پرچم،
+     * پخش‌کننده هنگام انتخاب فایل مینی‌پلیر می‌شد و با onStop بسته می‌شد.
+     */
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        openingScreen = true
+        resumeOnReturn = player?.playWhenReady == true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    private var resumeOnReturn = false
+
+    override fun onResume() {
+        super.onResume()
+        if (openingScreen && resumeOnReturn) player?.play()
+        openingScreen = false
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (openingScreen) return
         if (player?.isPlaying == true && !locked && !audioOnly && getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("auto_mini", true)) {
             enterMini(silent = true)
         }
