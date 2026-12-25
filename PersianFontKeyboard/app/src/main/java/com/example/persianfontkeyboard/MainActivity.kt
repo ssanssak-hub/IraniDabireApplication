@@ -1311,6 +1311,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
             MainMenuStyler.fitWidth(this)
             // اگر کیبورد گوشی باز است، با باز شدن منو بسته شود
             closePhoneKeyboardForMenu()
+            hideSelectionForMenu()
             drawerLayout.openDrawer(navigationView)
         }
 
@@ -1318,10 +1319,14 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
         drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerOpened(drawerView: View) {
                 closePhoneKeyboardForMenu()
+                hideSelectionForMenu()
             }
 
             override fun onDrawerStateChanged(newState: Int) {
-                if (newState == DrawerLayout.STATE_DRAGGING) closePhoneKeyboardForMenu()
+                if (newState == DrawerLayout.STATE_DRAGGING) {
+                    closePhoneKeyboardForMenu()
+                    hideSelectionForMenu()
+                }
             }
         })
 
@@ -2467,6 +2472,14 @@ R.id.nav_backup ->
     private fun hideSystemKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(editText.windowToken, 0)
+    }
+
+    /**
+     * باگ: دستگیره‌های انتخاب متن و نوار «Cut / Copy» روی منوی اصلی می‌ماندند.
+     * برداشتن فوکوس آن‌ها را می‌بندد ولی خود انتخاب متن حفظ می‌شود تا آیتم‌های منو از آن استفاده کنند.
+     */
+    private fun hideSelectionForMenu() {
+        (currentFocus as? TextView)?.clearFocus()
     }
 
     /**

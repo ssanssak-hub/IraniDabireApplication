@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.wordgame.learn.DabirehCore
 import java.text.Normalizer
 import java.util.Locale
 
@@ -374,7 +375,8 @@ object ScriptConverter {
                 other = { it.toString() },
                 extraLatin = { it in BOOK_EXTRA_LATIN }
             )
-            AncientScript.IRANI -> IraniDabireh.convert(text, simplifyDiphthongs)
+            // دبیره ایرانی: همان قاعده‌ها و گزینه‌های «مبدل خط به خط»
+            AncientScript.IRANI -> DabirehCore.convertText(text, simplifyDiphthongs) { IraniDabireh.convert(it, simplifyDiphthongs) }
             else -> convertMixed(
                 prepared,
                 persian = { convertAbjadPersian(it, script) },

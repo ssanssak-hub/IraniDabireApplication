@@ -48,10 +48,64 @@ object LearnSettings {
     fun shenaseRule(c: Context) = p(c).getBoolean("shenase_rule", false)
     fun setShenaseRule(c: Context, v: Boolean) = p(c).edit().putBoolean("shenase_rule", v).apply()
 
+    /** شناخت پسوند «مان» (ساختمان ← sAxtIman)؛ پیش‌فرض خاموش. */
+    fun manRule(c: Context) = p(c).getBoolean("man_rule", false)
+    fun setManRule(c: Context, v: Boolean) = p(c).edit().putBoolean("man_rule", v).apply()
+
+    /** حذف «ی» پس از مصوت (خدای ما ← xUdaP ma)؛ پیش‌فرض روشن. */
+    fun dropYeRule(c: Context) = p(c).getBoolean("drop_ye_rule", true)
+    fun setDropYeRule(c: Context, v: Boolean) = p(c).edit().putBoolean("drop_ye_rule", v).apply()
+
+    /** لاتینِ واو عطف: o به‌جای va. */
+    fun vavAsO(c: Context) = p(c).getBoolean("vav_o", false)
+    fun setVavAsO(c: Context, v: Boolean) = p(c).edit().putBoolean("vav_o", v).apply()
+
+    // فهرست‌های استثنا: فقط تفاوت با پیش‌فرض ذخیره می‌شود تا واژه‌های تازهٔ برنامه هم برسند
+    private val listKeys = listOf("man_add", "man_del", "ye_add", "ye_del")
+    private val boolKeys = listOf("igi_rule", "man_rule", "drop_ye_rule", "uv_rule", "ezafe_rule", "shenase_rule",
+        "auto_fix_kg", "vav_o", "zal_rule", "loose_latin")
+
+    private fun words(c: Context, key: String) =
+        p(c).getString(key, "").orEmpty().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+    private fun defaults(man: Boolean) = if (man) DabirehCore.defaultNotMan else DabirehCore.defaultKeepYe
+
+    fun ruleList(c: Context, man: Boolean): List<String> {
+        val k = if (man) "man" else "ye"
+        val removed = words(c, "${k}_del").toSet()
+        return (defaults(man) + words(c, "${k}_add")).distinct().filter { it !in removed }
+    }
+
+    fun setRuleList(c: Context, man: Boolean, text: String) {
+        val k = if (man) "man" else "ye"
+        val now = text.split(Regex("[\\s،,]+")).filter { it.isNotEmpty() }
+        p(c).edit().putString("${k}_add", (now - defaults(man).toSet()).joinToString(" "))
+            .putString("${k}_del", (defaults(man) - now.toSet()).joinToString(" ")).apply()
+        loadRules(c)
+    }
+
+    fun optionsHidden(c: Context) = p(c).getBoolean("conv_options_hidden", false)
+    fun setOptionsHidden(c: Context, v: Boolean) = p(c).edit().putBoolean("conv_options_hidden", v).apply()
+
+    /** گزینه‌های مبدل را به [DabirehCore] می‌دهد؛ مبدل و دستیار صوتی هر دو از همین می‌خوانند. */
+    fun loadRules(c: Context) {
+        DabirehCore.igiDefault = igiRule(c)
+        DabirehCore.uvDefault = uvRule(c)
+        DabirehCore.manSuffix = manRule(c)
+        DabirehCore.dropYe = dropYeRule(c)
+        DabirehCore.ezafeDefault = ezafeRule(c)
+        DabirehCore.shenaseDefault = shenaseRule(c)
+        DabirehCore.fixKgDefault = autoFixKg(c)
+        DabirehCore.vavAsO = vavAsO(c)
+        DabirehCore.sharedExceptions = exceptionMap(c)
+        DabirehCore.setRuleLists(ruleList(c, true), ruleList(c, false))
+    }
+
     fun knownText(c: Context): String = p(c).getString("known_words", null)
         ?: DabirehCore.defaultKnown.entries.joinToString("\n") { "${it.key}=${it.value}" }
     fun setKnownText(c: Context, v: String) { p(c).edit().putString("known_words", v).apply(); loadKnown(c) }
     fun loadKnown(c: Context) {
+        loadRules(c)
         DabirehCore.userKnown = knownText(c).lines().mapNotNull { line ->
             val word = line.substringBefore('=', "").trim()
             val v = line.substringAfter('=', "").trim()
@@ -65,12 +119,23 @@ object LearnSettings {
     /** همهٔ داده‌های کاربر در یک متن JSON. */
     fun backup(c: Context): String = org.json.JSONObject()
         .put("known_words", knownText(c)).put("user_exc", p(c).getString("user_exc", ""))
-        .put("phrases", voice(c).getString("phrases", "")).put("say", voice(c).getString("say", "")).toString()
+        .put("phrases", voice(c).getString("phrases", "")).put("say", voice(c).getString("say", ""))
+        .put("rules", org.json.JSONObject().also { r ->
+            boolKeys.forEach { if (p(c).contains(it)) r.put(it, p(c).getBoolean(it, false)) }
+            listKeys.forEach { r.put(it, p(c).getString(it, "")) }
+        }).toString()
 
     fun restore(c: Context, text: String): Boolean = runCatching {
         val j = org.json.JSONObject(text.trim())
         p(c).edit().putString("user_exc", j.getString("user_exc")).apply()
         voice(c).edit().putString("phrases", j.getString("phrases")).putString("say", j.getString("say")).apply()
+        // پشتیبان‌های قدیمی بخش rules ندارند
+        j.optJSONObject("rules")?.let { r ->
+            val e = p(c).edit()
+            boolKeys.forEach { if (r.has(it)) e.putBoolean(it, r.getBoolean(it)) }
+            listKeys.forEach { if (r.has(it)) e.putString(it, r.getString(it)) }
+            e.apply()
+        }
         setKnownText(c, j.getString("known_words"))
     }.isSuccess
 

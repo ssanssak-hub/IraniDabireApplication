@@ -48,6 +48,8 @@ object ConverterHook {
     private val attached = WeakHashMap<Activity, Attached>()
 
     fun install(app: Application) {
+        // گزینه‌های مبدل خط به خط برای دبیره ایرانیِ همهٔ برنامه
+        runCatching { com.example.persianfontkeyboard.wordgame.learn.LearnSettings.loadKnown(app) }
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             // onStart بعد از پایان onCreate است؛ پس همهٔ View ها (و کنترل‌های برنامه‌نویسی‌شده) آماده‌اند
             override fun onActivityStarted(activity: Activity) {

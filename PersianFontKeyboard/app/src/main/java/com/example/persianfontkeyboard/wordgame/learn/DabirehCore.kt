@@ -95,13 +95,14 @@ object DabirehCore {
     private val harakat = Regex("[\u064B-\u0652\u0670\u0640\u200C\u200D]")
 
     /** ص ث←س ، ع←ء ، ظ ض←ز ، ح←ه (و ط←ت) و یکسان‌سازی ي ك. */
-    fun normalizePersian(s: String): String {
+    fun normalizePersian(s: String, keepHamza: Boolean = false): String {
         val sb = StringBuilder(s.length)
         for (ch in Normalizer.normalize(s, Normalizer.Form.NFC)) {
             sb.append(
                 when (ch) {
                     'ص', 'ث' -> 'س'
-                    'ع', 'ؤ', 'ئ' -> 'ء'
+                    'ع', 'ؤ' -> if (keepHamza) 'ع' else 'ء'
+                    'ئ' -> if (keepHamza) 'ئ' else 'ء'
                     'ظ', 'ض' -> 'ز'
                     'ح' -> 'ه'
                     'ط' -> 'ت'
@@ -159,8 +160,8 @@ object DabirehCore {
      */
     fun latinToKeys(latin: String, simple: Boolean = true): String {
         val s = normalizeLatin(latin)
-            .replace(Regex("-y?e(?=\\s|$)", RegexOption.IGNORE_CASE), "’")
-            .replace(Regex("(?<=\\s)o(?=\\s)"), "’") // «o» تنها میان دو واژه = واو عطف
+            .replace(Regex("-y?e(?!\\p{L})", RegexOption.IGNORE_CASE), "’")
+            .replace(Regex("(?<=\\s)(?:o|va)(?=\\s)", RegexOption.IGNORE_CASE), "’") // «va / o» تنها میان دو واژه = واو عطف
         val out = StringBuilder()
         var i = 0
         while (i < s.length) {
@@ -175,7 +176,15 @@ object DabirehCore {
             out.append(latinToKey[low] ?: ch.toString())
             i++
         }
-        return out.toString()
+        return keyWord.replace(out.toString()) { placeP(it.value) }
+    }
+
+    /** قاعدهٔ جایگاه P برای کلیدهای ساخته‌شده از لاتین: آغاز و میان دو مصوت حذف؛ پایان و P تنها می‌ماند. */
+    private fun placeP(w: String): String {
+        if (w.length < 2) return w
+        return w.filterIndexed { i, c ->
+            c != 'P' || (i > 0 && (i == w.length - 1 || !(w[i - 1] in vowelKeys && w[i + 1] in vowelKeys)))
+        }
     }
 
     // ------------------------------------------------------------------ کلید دبیره ← لاتین
@@ -184,21 +193,19 @@ object DabirehCore {
     private fun isKeyVowel(c: Char?) = c != null && c in vowelKeys
 
     /** دبیره ایرانی ← لاتین. P پایانی ← کسرهٔ اضافه (-e / -ye)، P تنها ← o (واو عطف)، P میانی ← ’. */
+    fun endsWithHamza(word: String): Boolean = stripMarks(word).let { it.endsWith('ء') || it.endsWith('ئ') }
+
+    /** مانند [keysToLatin] برای یک واژه؛ اگر واژهٔ فارسی به ء / ئ ختم شود، P پایانی ’ است نه کسرهٔ اضافه. */
+    fun latinFor(keys: String, persianWord: String, ezafe: Boolean = false): String =
+        if (keys.length > 1 && keys.endsWith("P") && endsWithHamza(persianWord)) keysToLatin(keys.dropLast(1), ezafe) + APOS
+        else keysToLatin(keys, ezafe)
+
     fun keysToLatin(keys: String, ezafe: Boolean = false): String {
-        val sb = StringBuilder()
-        var i = 0
-        while (i < keys.length) {
-            if (keys[i].isWhitespace()) { sb.append(keys[i]); i++; continue }
-            var j = i
-            while (j < keys.length && !keys[j].isWhitespace()) j++
-            sb.append(wordKeysToLatin(keys.substring(i, j), ezafe))
-            i = j
-        }
-        return sb.toString()
+        return keyWord.replace(keys) { wordKeysToLatin(it.value, ezafe) }
     }
 
     private fun wordKeysToLatin(w: String, ezafe: Boolean): String {
-        if (w == "P") return "o"
+        if (w == "P") return if (vavAsO) "o" else "va"
         val sb = StringBuilder()
         for ((idx, c) in w.withIndex()) {
             if (c == 'P') {
@@ -206,7 +213,7 @@ object DabirehCore {
                     // با قاعدهٔ «ی» میانجی خط تیره نمی‌آید: xāneye ، kuye
                     val end = if (isKeyVowel(w[idx - 1])) "ye" else "e"
                     sb.append(if (ezafe) end else "-$end")
-                } else sb.append(APOS)
+                } else if (idx > 0) sb.append(APOS)   // P آغاز واژه خوانده نمی‌شود
             } else sb.append(keyToLatin[c] ?: c.toString())
         }
         return sb.toString()
@@ -222,16 +229,7 @@ object DabirehCore {
 
     /** دبیره ایرانی ← فارسی-عربی. مصوت‌های کوتاه نوشته نمی‌شوند؛ نتیجه تقریبی است (فرهنگ واژگان دقیق‌تر است). */
     fun keysToPersian(keys: String): String {
-        val sb = StringBuilder()
-        var i = 0
-        while (i < keys.length) {
-            if (keys[i].isWhitespace()) { sb.append(keys[i]); i++; continue }
-            var j = i
-            while (j < keys.length && !keys[j].isWhitespace()) j++
-            sb.append(wordKeysToPersian(keys.substring(i, j)))
-            i = j
-        }
-        return sb.toString()
+        return keyWord.replace(keys) { wordKeysToPersian(it.value) }
     }
 
     private fun wordKeysToPersian(w0: String): String {
@@ -273,7 +271,7 @@ object DabirehCore {
                     if (isKeyVowel(prev) && prev != 'A' && prev != 'U') sb.append("ی") else sb.append("\u0650")
                 } else if (idx > 0 && idx + 1 < w.length && w[idx + 1] == 'a') {
                     sb.append("آ"); idx++                       // Pa در میانهٔ واژه ← آ
-                } else sb.append("ء")
+                } else if (idx > 0) sb.append("ء")
                 'x' -> if (idx > 0 && idx + 1 < w.length && w[idx + 1] == 'U') { sb.append("خو"); idx++ } else sb.append("خ")
                 'r' -> if (idx + 1 < w.length && w[idx + 1] == 'r') { sb.append("رّ"); idx++ } else sb.append("ر")
                 else -> sb.append(keyToPersianCons[c] ?: c.toString())
@@ -291,25 +289,24 @@ object DabirehCore {
 
     /** فارسی ← دبیره ایرانی؛ بدون اعراب، مصوت‌های کوتاه حدس زده می‌شوند، پس نتیجه تقریبی است. */
     fun persianToKeys(
-        persian: String, zalRule: Boolean = true, igiAll: Boolean = false,
-        uvDamma: Boolean = true, exceptions: Map<String, String> = emptyMap(), ezafe: Boolean = false, shenase: Boolean = false
+        persian: String, zalRule: Boolean = true, igiAll: Boolean = igiDefault,
+        uvDamma: Boolean = uvDefault, exceptions: Map<String, String> = emptyMap(), ezafe: Boolean = false, shenase: Boolean = false
     ): String {
         val sb = StringBuilder()
         var i = 0
         // «خواجه گی» (با فاصله) مثل «خواجه‌گی» است: یک واژه با پسوند گی
         val s = persian.replace(Regex("ه[ \\t]+گی(?![\\u0600-\\u06FF])"), "ه\u200Cگی")
-        val text = (if (shenase) joinShenase(s) else s).let { if (ezafe) markEzafe(it) else it }
-        while (i < text.length) {
-            if (text[i].isWhitespace()) { sb.append(text[i]); i++; continue }
-            var j = i
-            while (j < text.length && !text[j].isWhitespace()) j++
-            val token = text.substring(i, j)
-            val base = token.removeSuffix(EZAFE.toString())
+        val text = markYe(if (shenase) joinShenase(s) else s, exceptions).let { if (ezafe) markEzafe(it) else it }
+        for (m in faWord.findAll(text)) {
+            sb.append(punct(text.substring(i, m.range.first)))
+            val token = m.value
+            val base = token.removeSuffix(EZAFE.toString()).removeSuffix(YE.toString())
             // استثناهای شخصی کاربر بر همهٔ قاعده‌ها مقدم‌اند
             val own = if (exceptions.isEmpty()) null else exceptions[canonPersian(base)]
             sb.append(withEzafe(own ?: wordWithShenase(base, shenase, zalRule, igiAll, uvDamma), token))
-            i = j
+            i = m.range.last + 1
         }
+        sb.append(punct(text.substring(i)))
         return sb.toString()
     }
 
@@ -326,13 +323,13 @@ object DabirehCore {
 
     /** افزودن P به کلید واژهٔ نشانه‌دار («برای» و «های» خودشان پایان درست دارند). */
     fun withEzafe(keys: String, word: String): String =
-        if (!word.endsWith(EZAFE) || keys.endsWith("P") || stripMarks(word.dropLast(1)) == "برای") keys else keys + "P"
+        if (!(word.endsWith(EZAFE) || word.endsWith(YE)) || keys.endsWith("P") || stripMarks(word.dropLast(1)) == "برای") keys else keys + "P"
 
     /** واژه‌های پرکاربرد با اعراب درست، تا لازم نباشد کاربر اعراب بنویسد. */
     val defaultKnown = mapOf(
         "من" to "mAn", "شما" to "oUma", "تو" to "tU", "سخت" to "sAxt", "نه" to "nA", "بله" to "bAlI",
         "بکن" to "bIkUn", "است" to "Ast", "هست" to "hAst", "کرد" to "KArd", "گفت" to "gUft", "از" to "Az",
-        "بست" to "bAst", "رفت" to "rAft", "آمد" to "amAd"
+        "بست" to "bAst", "رفت" to "rAft", "آمد" to "amAd", "خدا" to "xUda"
     )
     /** فهرست قابل ویرایش کاربر (واژه ← کلید). */
     var userKnown: Map<String, String> = defaultKnown
@@ -386,6 +383,124 @@ object DabirehCore {
     private val marksBeforeShadda = Regex("([\\u064B-\\u0650]+)\u0651")
     private fun shaddaFirst(s: String): String = marksBeforeShadda.replace(s) { "\u0651" + it.groupValues[1] }
 
+    private const val KASRA_END = "Pe"
+
+    // ------------------------------------------------------------------ گزینه‌های مشترک مبدل و دستیار صوتی
+    /** از [LearnSettings.loadRules] پر می‌شوند تا مبدل و دستیار صوتی همیشه یکسان باشند. */
+    var igiDefault = false
+    var uvDefault = true
+    var manSuffix = false
+    var dropYe = true
+    var ezafeDefault = false
+    var shenaseDefault = false
+    var fixKgDefault = false
+    /** لاتینِ واو عطف: false = va ، true = o */
+    var vavAsO = false
+    var sharedExceptions: Map<String, String> = emptyMap()
+
+    /** یک واژهٔ فارسی-عربی (با اعراب و نشانه‌های درونی)؛ علائم نگارشی جزو آن نیستند. */
+    val faWord = Regex("[\u0621-\u065F\u0670\u067E\u0686\u0698\u06A9\u06AF\u06C0\u06C1\u06BE\u06CC\u06D5\u06A4\u06B5\u068E\u068C\u06B3\u200C\u200D$YE$EZAFE$JOIN]+")
+    private const val PUNCT = "\\s.,;:!?()\\[\\]{}«»\"،؛؟…—\\-"
+    /** یک واژهٔ دبیره (کلیدها)، جدا از فاصله و علائم نگارشی. */
+    val keyWord = Regex("[^$PUNCT]+")
+
+    fun punct(s: String): String = s.replace('،', ',').replace('؛', ';').replace('؟', '?')
+
+    private val latinRun = Regex("(?:(?![\\u0600-\\u06FF])[\\p{L}\\p{M}’'‘`ʾʿ])+(?:-y?e(?!\\p{L}))?")
+    private val plainLatin = Regex("[a-zāâÂšžčğɟĝðA-Z’'‘`ʾʿ-]+")
+    /** حرف‌هایی که فقط مبدل جدول دبیره ایرانی می‌شناسد (ڤ ڵ ڎ ڌ ڳ، تنوین، کشیده). */
+    private val tableOnly = Regex("[\u06A4\u06B5\u068E\u068C\u06B3\u064B-\u064D\u0640]")
+
+    /**
+     * متن آمیخته (فارسی، لاتین، نشانه‌ها) ← دبیره ایرانی با قاعده‌های مبدل خط به خط.
+     * واژه‌هایی که بیرون از ۳۶ حرف مبدل‌اند (کلیدهای مستقیم با حرف بزرگ، θ ، ڤ …) و نشانه‌ها و رقم‌ها به [fallback] می‌روند.
+     */
+    fun convertText(text: String, simpleDiphthongs: Boolean, fallback: (String) -> String): String {
+        // قاعده‌های چندواژه‌ای پیش از تکه‌کردن متن اجرا می‌شوند
+        var t = Normalizer.normalize(text, Normalizer.Form.NFC)
+        if (shenaseDefault) t = joinShenase(t)
+        t = markYe(t, sharedExceptions)
+        if (ezafeDefault) t = markEzafe(t)
+        t = t.replace(Regex("(?<=\\s)(?:o|va)(?=\\s)", RegexOption.IGNORE_CASE), "’")
+        val out = StringBuilder()
+        var last = 0
+        val runs = (faWord.findAll(t) + latinRun.findAll(t)).sortedBy { it.range.first }
+        for (m in runs) {
+            if (m.range.first < last) continue
+            if (m.range.first > last) out.append(fallback(t.substring(last, m.range.first)))
+            val v = m.value
+            out.append(
+                when {
+                    faWord.matches(v) ->
+                        if (tableOnly.containsMatchIn(v)) fallback(v.filter { it != YE && it != EZAFE && it != JOIN })
+                        else persianToKeys(v, exceptions = sharedExceptions, shenase = shenaseDefault)
+                    v == "’" -> "P"
+                    // حرف بزرگ در میانهٔ واژه یعنی کلید مستقیم دبیره
+                    plainLatin.matches(v) && v.drop(1).none { it.isUpperCase() } && (v.length > 1 || !v[0].isUpperCase()) -> {
+                        val n = normalizeLatin(v)
+                        latinToKeys(if (fixKgDefault) fixBackFrontLatin(n) else n, simpleDiphthongs)
+                    }
+                    else -> fallback(v)
+                }
+            )
+            last = m.range.last + 1
+        }
+        if (last < t.length) out.append(fallback(t.substring(last)))
+        return out.toString()
+    }
+
+    /** واژه‌هایی که «مان» پایانی‌شان پسوند نیست (فهرست پیش‌فرض). */
+    val defaultNotMan = ("زمان آسمان کمان فرمان ایمان امان همان گمان آرمان درمان پیمان مهمان قهرمان سامان دامان " +
+        "سلمان عثمان عمان کرمان ترکمان لقمان رحمان نریمان ترجمان شادمان سازمان ریسمان دودمان چمان یزدمان " +
+        "بمان نمان میمان نمیمان دمان رمان همزمان بیکران").split(' ')
+
+    /** واژه‌هایی که «ی» پایانی‌شان جزو خود واژه است (کوی) یا «و» پیش از آن همخوان است (پهلوی). */
+    val defaultKeepYe = ("کوی قوی پهلوی دهلوی مولوی موسوی علوی رضوی نبوی صفوی غزنوی هروی مانوی معنوی دنیوی اخروی " +
+        "ثانوی لغوی عیسوی مرتضوی مصطفوی فرانسوی مینوی نحوی بدوی کروی").split(' ')
+
+    private var notManSuffix: Set<String> = defaultNotMan.map { canonPersian(it) }.toSet()
+    private var keepYe: Set<String> = defaultKeepYe.map { canonPersian(it) }.toSet()
+
+    /** فهرست‌های استثنای کاربر؛ «برای» همیشه استثناست. */
+    fun setRuleLists(notMan: Collection<String>, ye: Collection<String>) {
+        notManSuffix = notMan.map { canonPersian(it) }.toSet()
+        keepYe = ye.map { canonPersian(it) }.toSet()
+    }
+
+    private fun isKeepYe(word: String): Boolean =
+        canonPersian(word).let { it == "برای" || it in keepYe } || canonPersian(word.substringAfterLast('\u200C')) in keepYe
+
+    private fun isManSuffix(bare: String): Boolean {
+        val w = canonPersian(bare)
+        if (w.length < 4 || !w.endsWith("مان")) return false
+        return listOf(w, w.removePrefix("هم"), w.removePrefix("بی"), w.removePrefix("نا")).none { it in notManSuffix }
+    }
+
+    // ------------------------------------------------------------------ حذف «ی» پس از مصوت (خدای ما ← xUdaP ma)
+    /** نشانهٔ «ی حذف‌شده»؛ مانند [EZAFE] به P می‌رود، ولی متن فارسی آن همان «ی» است. */
+    const val YE = '\uE004'
+
+    private const val MARKS = "[\u064B-\u0652]*"
+    private val yeWord = Regex("[\u0621-\u0655\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200C]+")
+    private val yeEnd = Regex("(?<=$LETTER$MARKS)([اآو]$MARKS)[یي](\u0650?)$")
+    // «ی» پیش از این واژه‌ها نشانهٔ اضافه نیست (چای را، چای و قند)
+    private val yeNext = Regex("^[ \\t]+(?!(?:و|را|که|است|هم|نیز|از|به|در|با|تا)(?!$LETTER))$LETTER")
+
+    /** «ی» پایانی پس از مصوت را (پیش از واژهٔ بعد، یا با کسرهٔ نوشته‌شده) با [YE] جایگزین می‌کند. */
+    fun markYe(s: String, exceptions: Map<String, String> = emptyMap()): String {
+        if (!dropYe) return s
+        return yeWord.replace(s) { m ->
+            val word = m.value
+            val end = yeEnd.find(word)
+            when {
+                end == null || canonPersian(word) in exceptions -> word
+                isKeepYe(word) -> word
+                end.groupValues[2].isEmpty() && !yeNext.containsMatchIn(s.substring(m.range.last + 1)) -> word
+                else -> word.substring(0, end.range.first) + end.groupValues[1] + YE
+            }
+        }
+    }
+
     /** نشانگر موقت واژهٔ «تغییر» (استثنا: tAPwir). */
     private const val TAGHYIR = '\uE001'
     private val taghyirRe = Regex("ت[\u064B-\u0652]*غ[\u064B-\u0652]*ی[\u064B-\u0652]*ی[\u064B-\u0652]*ر")
@@ -407,7 +522,7 @@ object DabirehCore {
         val rawNorm = stripMarks(raw)
         if (rawNorm == "برای") return "bArayI"
         val keepZal = !zalRule || zalStems.any { rawNorm.contains(it) }
-        var w = normalizePersian(raw).replace("\u0640", "")
+        var w = normalizePersian(raw, keepHamza = true).replace("\u0640", "")
         w = shaddaFirst(taghyirRe.replace(w, TAGHYIR.toString()))
         val suffix = ArrayList<String>()
         if (w.endsWith("هایی")) { suffix.addAll(listOf("h", "a", "y", "i")); w = w.dropLast(4) }
@@ -450,7 +565,7 @@ object DabirehCore {
                     }
                     out.add("x")
                 }
-                'آ' -> if (i == 0 || w[i - 1] == ZWNJ) out.add("a") else { out.add("P!"); out.add("a") }
+                'آ' -> if (i == 0 || w[i - 1] == ZWNJ) out.add("a") else { out.add("P"); out.add("a") }
                 'ا' -> {
                     val nx = if (i + 1 < n) w[i + 1] else null
                     if (i == 0 && nx == 'ی' && !hasShadda(i + 1)) { out.add("i"); i++ }
@@ -460,7 +575,9 @@ object DabirehCore {
                 }
                 'أ' -> out.add("A")
                 'إ' -> out.add("I")
-                'ء' -> out.add("P")
+                // ئ / ء در پایان واژه P می‌ماند؛ در آغاز و میانه پیرو قاعدهٔ جایگاه P است
+                'ء', 'ئ' -> out.add(if (stripMarks(w.substring(i + 1)).isEmpty()) "P!" else "P")
+                'ع', 'ؤ' -> out.add("P")
                 'ی' -> {
                     val pm = if (i > 0) w[i - 1] else null
                     if (hasShadda(i)) {
@@ -482,7 +599,12 @@ object DabirehCore {
                     out.add(if (hasShadda(i) || afterFatha || pv == null || isVowelLetter(pv)) "V" else "u")
                 }
                 FATHA -> out.add("A")
-                KASRA -> out.add("I")
+                // کسرهٔ پایان واژه (ـِ) ← P ؛ در میانهٔ واژه ← I
+                KASRA -> {
+                    var j = i + 1
+                    while (j < n && w[j] in '\u064B'..'\u0652') j++
+                    out.add(if (out.isNotEmpty() && (j >= n || w[j] == ZWNJ && j == n - 1)) KASRA_END else "I")
+                }
                 DAMMA -> out.add("U")
                 // تشدید فقط همخوان را دوبار می‌کند (هرگز مصوت را)
                 SHADDA -> out.lastOrNull()?.let { if (it != "P!" && it.first() !in vowelKeys) out.add(it) }
@@ -527,7 +649,12 @@ object DabirehCore {
             i++
         }
         out.addAll(suffix)
-        return applyKaelil(chooseBackFront(out)).joinToString("") { if (it == "P!") "P" else it }
+        if (manSuffix && isManSuffix(stripMarks(w)) && out.size > 3 && out.takeLast(3) == listOf("m", "a", "n")) {
+            // پسوند مان: پس از همخوان «e» افزوده می‌شود (Iman ، لاتین emān)
+            val before = out[out.size - 4]
+            if (before != "P!" && before.first() !in vowelKeys) out.add(out.size - 3, "I")
+        }
+        return applyKaelil(chooseBackFront(out)).joinToString("") { if (it == "P!" || it == KASRA_END) "P" else it }
     }
 
     /**
@@ -548,7 +675,8 @@ object DabirehCore {
             // «ey» (I y) و «ow» (U v) نیز مصوت‌اند
             val pv2 = keys.getOrNull(i - 2)
             val afterVowel = pv != null && (pv in vowelKeys || (pv == 'y' && pv2 == "I") || (pv == 'v' && pv2 == "U"))
-            val nx = keys.getOrNull(end)?.firstOrNull()
+            // کسرهٔ پایانی (P) از نظر آوایی همان e است
+            val nx = if (keys.getOrNull(end) == KASRA_END) 'I' else keys.getOrNull(end)?.firstOrNull()
             val back = when {
                 nx == null || nx !in vowelKeys -> !afterVowel
                 nx != 'u' -> nx == 'a' || nx == 'U'
@@ -561,7 +689,10 @@ object DabirehCore {
         return res
     }
 
-    /** کئلیل (ء): در آغاز و پایان واژه و میان دو مصوت نوشته نمی‌شود. */
+    /**
+     * کئلیل (ء / P): در آغاز واژه و میان دو مصوت نوشته نمی‌شود؛ P تنها (واو عطف) می‌ماند.
+     * ع و ؤ پایانی هم نوشته نمی‌شوند (P پایانی یعنی کسرهٔ اضافه یا ء/ئ که با نشانهٔ "P!" می‌آید).
+     */
     private fun applyKaelil(keys: List<String>): List<String> {
         val res = ArrayList<String>()
         for (i in keys.indices) {
@@ -596,7 +727,7 @@ object DabirehCore {
         val lines = ArrayList<String>()
         val seen = HashSet<String>()
         fun add(l: String) { if (lines.size < maxLines && seen.add(l)) lines.add(l) }
-        val words = persian.split(Regex("\\s+")).filter { it.isNotBlank() }.distinct()
+        val words = faWord.findAll(persian).map { it.value }.distinct().toList()
         for (word in words) {
             val canon = canonPersian(word)
             if (exceptions.containsKey(canon)) { add("📌 $word: استثنای شما ← ${exceptions[canon]}"); continue }
@@ -626,8 +757,13 @@ object DabirehCore {
             if (bare.endsWith("گی") && bare.length > 2) {
                 val afterHe = bare.length > 3 && bare[bare.length - 3] == 'ه'
                 if (igiAll || afterHe || bare.contains("خواج")) add("$word: پایان «گی» ← IGi")
-                else add("$word: پایان «گی» ← Gi (برای IGi گزینهٔ IGi را روشن کنید)")
+                else add("$word: پایان «گی» ← Gi (برای IGi «شناخت خودکار پسوند ـِگی» را روشن کنید)")
             }
+            if (markYe("$word ما", exceptions).contains(YE) || markYe(word, exceptions).contains(YE))
+                add("$word: «ی» پس از مصوت پیش از واژهٔ بعد حذف می‌شود و P می‌آید")
+            if (w.endsWith("\u0650")) add("$word: کسرهٔ پایانی ← P")
+            if ('ئ' in word || 'ء' in word) add("$word: ئ / ء ← P در میانه و پایان واژه (نه در آغاز و میان دو مصوت)")
+            if (manSuffix && isManSuffix(bare)) add("$word: پسوند مان ← Iman (لاتین emān)")
             if (w.contains("\u0650ی")) add("$word: ـِی ← Iy")
             if (bare.contains("یی") && !bare.endsWith("هایی") && !taghyirRe.containsMatchIn(w)) add("$word: دو «ی» پشت هم ← iy")
             if (w.indexOf('آ') > 0 && w[w.indexOf('آ') - 1] != ZWNJ) add("$word: آ در میانهٔ واژه ← Pa")

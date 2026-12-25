@@ -81,6 +81,7 @@ object DabirehWrite {
 
     /** تلفظ‌های تأییدشده ← فرهنگ واژگان (بازی واژگان و آموزش دبیره هم آن‌ها را می‌خوانند). */
     private fun export(act: Activity) {
+        LearnSettings.loadRules(act)
         val all = pairs(act, "say")
         val app = act.applicationContext
         Thread {
@@ -94,7 +95,7 @@ object DabirehWrite {
                         val keys = when {
                             say.startsWith("@") -> say.drop(1)
                             DabirehCore.isArabicScript(say) -> DabirehCore.persianToKeys(say)
-                            else -> latinKeys(say)
+                            else -> latinKeys(act, say)
                         }
                         val latin = if (say.startsWith("@") || DabirehCore.isArabicScript(say)) DabirehCore.keysToLatin(keys) else say
                         repo.saveWord(WordEntity(id = "dabireh_$word", dictionaryId = id, term = word, farsi = word,
@@ -133,37 +134,45 @@ object DabirehWrite {
     }
 
     fun convert(c: Context, word: String): Result {
+        LearnSettings.loadKnown(c)
         if (!DabirehCore.isArabicScript(word)) {
-            val keys = latinKeys(word)
+            val keys = latinKeys(c, word)
             return Result(keys, DabirehCore.keysToPersian(keys), false)
         }
-        LearnSettings.loadKnown(c)
         val ez = LearnSettings.ezafeRule(c)
         val sh = LearnSettings.shenaseRule(c)
         val joined = if (sh) DabirehCore.joinShenase(word) else word
-        val marked = if (ez) DabirehCore.markEzafe(joined) else joined
+        val own0 = LearnSettings.exceptionMap(c)
+        val dropped = DabirehCore.markYe(joined, own0)
+        val marked = if (ez) DabirehCore.markEzafe(dropped) else dropped
         val plain = DabirehCore.stripMarks(marked.replace("\u200c", "\u0001")).replace("\u0001", "\u200c")
-        val said = plain.replace("ه${DabirehCore.EZAFE}", "ه\u200Cی").replace(DabirehCore.EZAFE.toString(), "").replace(DabirehCore.JOIN, '\u200C')
+        val said = plain.replace("ه${DabirehCore.EZAFE}", "ه\u200Cی").replace(DabirehCore.EZAFE.toString(), "").replace(DabirehCore.YE, 'ی').replace(DabirehCore.JOIN, '\u200C')
         if (marks.containsMatchIn(word)) return Result(DabirehCore.persianToKeys(word, ezafe = ez, shenase = sh), said, false)
         val own = pairs(c, "say")
         var guessed = false
         fun one(token: String): String {
-            val w = token.removeSuffix(DabirehCore.EZAFE.toString())
+            val w = token.removeSuffix(DabirehCore.EZAFE.toString()).removeSuffix(DabirehCore.YE.toString())
             if (w != token) return DabirehCore.withEzafe(one(w), token)
+            if (w == "و") return "P"
+            // استثناهای شخصی مبدل در دستیار هم مقدم‌اند
+            own0[DabirehCore.canonPersian(w)]?.let { return it }
             if (w == "برای" && own[w] == null) return "bArayI"
             if (own[w] == null) DabirehCore.knownKeys(w, sh)?.let { return it }
             val said = own[w] ?: COMMON[w]
             if (own[w] == null) dictionary(c, w)?.let { return it }
             if (said == null) { guessed = true; return DabirehCore.persianToKeys(w, shenase = sh) }
             if (said.startsWith("@")) return said.drop(1)
-            return if (DabirehCore.isArabicScript(said)) DabirehCore.persianToKeys(said) else latinKeys(said)
+            return if (DabirehCore.isArabicScript(said)) DabirehCore.persianToKeys(said) else latinKeys(c, said)
         }
-        val keys = own[plain]?.let { one(plain) } ?: dictionary(c, plain) ?: plain.split(' ').joinToString(" ") { one(it) }
+        val keys = own[plain]?.let { one(plain) } ?: dictionary(c, plain) ?: DabirehCore.punct(DabirehCore.faWord.replace(plain) { one(it.value) })
         return Result(keys, said, guessed)
     }
 
-    private fun latinKeys(latin: String) =
-        DabirehCore.latinToKeys(DabirehCore.fixBackFrontLatin(DabirehCore.normalizeLatin(latin.replace('â', 'ā'))))
+    /** مانند مبدل: ویرایش ک/گ فقط وقتی کاربر روشنش کرده باشد. */
+    private fun latinKeys(c: Context, latin: String): String {
+        val n = DabirehCore.normalizeLatin(latin.replace('â', 'ā'))
+        return DabirehCore.latinToKeys(if (LearnSettings.autoFixKg(c)) DabirehCore.fixBackFrontLatin(n) else n)
+    }
 
     /** نگارش دبیرهٔ خودِ فرهنگ واژگان، وگرنه آوانویسی آن. */
     private fun dictionary(c: Context, word: String): String? = runCatching {
@@ -176,15 +185,16 @@ object DabirehWrite {
             val latin = it.getString(1).orEmpty().trim().trim('/', '[', ']')
             when {
                 keys.isNotEmpty() && DabirehCore.usesOnly36(keys) -> keys
-                latin.matches(phonetic) -> latinKeys(latin)
+                latin.matches(phonetic) -> latinKeys(c, latin)
                 else -> null
             }
         }
     }.getOrNull()
 
     fun remember(c: Context, r: Result) {
-        val k = r.keys.split(' ')
-        val f = r.persian.split(' ')
+        val marks = charArrayOf(',', '.', ';', '?', '!', '،', '؛', '؟')
+        val k = r.keys.split(' ').map { it.trim(*marks) }
+        val f = r.persian.split(' ').map { it.trim(*marks) }
         val new = if (k.size == f.size) k.zip(f) else listOf(r.keys to r.persian)
         val all = LinkedHashMap(pairs(c, "spoken"))
         new.forEach { (key, fa) -> if (key.length > 1) { all.remove(key); all[key] = fa } }
@@ -195,7 +205,7 @@ object DabirehWrite {
     fun forSpeech(c: Context, text: String): String {
         val map = pairs(c, "spoken")
         if (map.isEmpty()) return text
-        return Regex("[A-Za-z^]+").replace(text) { map[it.value] ?: it.value }
+        return Regex("[A-Za-z^]+").replace(text) { map[it.value] ?: if (it.value == "P") "و" else it.value }
     }
 
     fun settings(act: Activity) {

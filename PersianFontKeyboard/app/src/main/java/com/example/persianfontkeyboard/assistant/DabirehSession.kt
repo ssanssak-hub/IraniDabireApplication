@@ -23,7 +23,7 @@ class DabirehSession(
     private val begin = Regex("^شروع (?:نوشتن|املا(?:ی)?) (?:(?:به|با) )?" + DabirehParse.KEY + "$")
     private val selection = Regex("^(?:این(?:و| را| رو)?|متن انتخاب[\\s\u200c]?شده(?: را| رو)?) (?:(?:به|با) )?" +
         DabirehParse.KEY + " (?:کن|بنویس|تبدیل کن)$")
-    private val persianWords = Regex("[\u0621-\u0655\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c\uE002\uE003]+")
+    private val persianWords = Regex("[\u0621-\u0655\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c\uE002\uE003\uE004]+")
 
     val busy get() = mode || waiting
 
@@ -98,7 +98,9 @@ class DabirehSession(
         val old = field.text.substring(a, b)
         var guessed = 0
         val joined = if (LearnSettings.shenaseRule(act)) DabirehCore.joinShenase(old) else old
-        val source = if (LearnSettings.ezafeRule(act)) DabirehCore.markEzafe(joined) else joined
+        LearnSettings.loadKnown(act)
+        val dropped = DabirehCore.markYe(joined, LearnSettings.exceptionMap(act))
+        val source = if (LearnSettings.ezafeRule(act)) DabirehCore.markEzafe(dropped) else dropped
         val new = persianWords.replace(source) {
             val r = DabirehWrite.convert(act, it.value)
             DabirehWrite.remember(act, r)

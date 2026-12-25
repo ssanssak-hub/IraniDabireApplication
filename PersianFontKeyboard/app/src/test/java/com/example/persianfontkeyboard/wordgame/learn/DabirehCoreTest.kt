@@ -32,7 +32,7 @@ class DabirehCoreTest {
         assertEquals("āðar", DabirehCore.keysToLatin("aZAr"))
         assertEquals("maf’ul", DabirehCore.keysToLatin("mAfPul"))
         assertEquals("del-e man", DabirehCore.keysToLatin("dIlP mAn"))
-        assertEquals("gāz o gol", DabirehCore.keysToLatin("gaz P gUl"))
+        assertEquals("gāz va gol", DabirehCore.keysToLatin("gaz P gUl"))
     }
 
     @Test fun latinRoundTripOverAllContent() {
