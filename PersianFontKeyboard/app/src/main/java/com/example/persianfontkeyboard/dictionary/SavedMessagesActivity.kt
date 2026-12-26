@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.EffectPlayer
+import com.example.persianfontkeyboard.EffectUi
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -39,9 +41,38 @@ class SavedMessagesActivity : BaseDictActivity() {
     // موتور تبدیل صدا به متن؛ باید هنگام ساخت صفحه ساخته شود تا درخواست اجازهٔ میکروفون ثبت شود
     private val speechInput = SttDialog(this)
 
+    // پیوست و وویس (همان امکانات 📎 تالار آفلاین)؛ همه روی همین گوشی ذخیره می‌شوند
+    private val attachHost = TalarOnlineAttachHost(
+        act = this,
+        composerText = { box.text.toString() },
+        sendLocal = { att, caption -> saveLocal(att, caption) },
+        sendText = { t ->
+            box.setText(t)
+            submit()
+            OfflineTalarEngine.SendResult.OK
+        }
+    )
+    private val pickBackground = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            if (TalarUserBackground.import(this@SavedMessagesActivity, uri)) applyBackground()
+            else toast(AppLang.t("پس‌زمینه ذخیره نشد.", "Couldn't save the background."))
+        }
+    }
+    private var localViews: OfflineTalarAttachViews? = null
+    private var userBg: TalarUserBackground.UserBgDrawable? = null
+    private val speaker by lazy { ChatSpeaker(this) }
+    private var replyQuote = ""
+    private var query = ""
+    private var unreadSince = 0L
+    private val selected = LinkedHashSet<String>()
+    private lateinit var searchBox: EditText
+    private lateinit var selBar: LinearLayout
+    private lateinit var selCount: TextView
+
     private sealed class Row {
         data class Header(val label: String) : Row()
         data class Msg(val m: SavedMessage) : Row()
+        data class Local(val m: OfflineMsg) : Row()
     }
 
     override fun screenTitle(): String = AppLang.t("پیام‌های ذخیره‌شدهٔ من", "My saved messages")
@@ -70,11 +101,61 @@ class SavedMessagesActivity : BaseDictActivity() {
     private lateinit var notice: LinearLayout
     private lateinit var box: EditText
     private lateinit var emojiBtn: TextView
-    private lateinit var sendBtn: TextView
+    private lateinit var sendBtn: android.widget.ImageView
     private lateinit var kb: AppKeyboardAttach
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OfflineTalarStore.init(this)
+        localViews = OfflineTalarAttachViews(this, { rebuildRows() }) { _ -> AppLang.t("من", "Me") }.also { it.localOnly = true }
+        addBarAction("🔍") {
+            val show = searchBox.visibility != View.VISIBLE
+            searchBox.visibility = if (show) View.VISIBLE else View.GONE
+            if (!show) searchBox.setText("") else searchBox.requestFocus()
+        }
+        addBarAction("🖼") { backgroundMenu() }
+        addBarAction("#") {
+            ChatTags.show(this, items.map { it.text } + SavedLocal.all(this).map { it.text }) { tag ->
+                searchBox.visibility = View.VISIBLE
+                searchBox.setText(tag)
+            }
+        }
+        addBarAction("🧾") {
+            ChatSummary.show(this, unreadSince, items.map { it.at to it.text })
+        }
+
+        searchBox = input(AppLang.t("جستجو در پیام‌ها…", "Search messages…")).apply {
+            setSingleLine()
+            visibility = View.GONE
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    query = s?.toString().orEmpty().trim()
+                    rebuildRows()
+                }
+            })
+        }
+        root.addView(searchBox, LinearLayout.LayoutParams(-1, -2))
+
+        // ─── نوار انتخاب چندتایی ───
+        selBar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(color(R.attr.appAccent))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+        }
+        selCount = label("", 14f, bold = true).apply { setTextColor(color(R.attr.appOnAccent)) }
+        selBar.addView(selCount, LinearLayout.LayoutParams(0, -2, 1f))
+        for ((icon, action) in listOf<Pair<String, () -> Unit>>(
+            "📋" to { copySelected() }, "🗑" to { deleteSelected() }, "✕" to { selected.clear(); refreshSelection() }
+        )) {
+            selBar.addView(label(icon, 19f).apply {
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                setOnClickListener { action() }
+            })
+        }
+        root.addView(selBar, LinearLayout.LayoutParams(-1, -2))
 
         // ─── نوار پیام پین‌شده ───
         pinBar = LinearLayout(this).apply {
@@ -112,6 +193,19 @@ class SavedMessagesActivity : BaseDictActivity() {
             itemAnimator = null
         }
         frame.addView(rv, FrameLayout.LayoutParams(-1, -1))
+        androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            0, androidx.recyclerview.widget.ItemTouchHelper.LEFT
+        ) {
+            override fun onMove(r: RecyclerView, a: RecyclerView.ViewHolder, b: RecyclerView.ViewHolder) = false
+            override fun getSwipeDirs(r: RecyclerView, h: RecyclerView.ViewHolder): Int =
+                if (rows.getOrNull(h.bindingAdapterPosition) is Row.Msg) super.getSwipeDirs(r, h) else 0
+            override fun onSwiped(h: RecyclerView.ViewHolder, dir: Int) {
+                val pos = h.bindingAdapterPosition
+                (rows.getOrNull(pos) as? Row.Msg)?.let { startReply(it.m) }
+                adapter.notifyItemChanged(pos)
+            }
+        }).attachToRecyclerView(rv)
+        applyBackground()
         emptyLabel = label(
             AppLang.t(
                 "🔖 هنوز پیامی ذخیره نکرده‌اید.\n\nدر همین‌جا برای خودتان یادداشت بنویسید، یا در «تالار گفتگو» روی هر پیام بزنید و «فروارد به پیام‌های ذخیره‌شدهٔ من» را انتخاب کنید.",
@@ -145,7 +239,7 @@ class SavedMessagesActivity : BaseDictActivity() {
         modeBar.addView(
             label("✕", 15f, secondary = true).apply {
                 setPadding(dp(10), 0, dp(4), 0)
-                setOnClickListener { clearEdit(clearText = true) }
+                setOnClickListener { clearEdit(clearText = true); replyQuote = "" }
             },
             LinearLayout.LayoutParams(-2, -2)
         )
@@ -166,17 +260,10 @@ class SavedMessagesActivity : BaseDictActivity() {
             contentDescription = AppLang.t("ایموجی", "Emoji")
             setOnClickListener { kb.toggleEmoji() }
         }
-        sendBtn = TextView(this).apply {
-            text = "➤"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(color(R.attr.appOnAccent))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(color(R.attr.appAccent))
-            }
+        sendBtn = SendIconButton.create(this).apply {
             setOnClickListener { submit() }
-            contentDescription = AppLang.t("ذخیره", "Save")
+            setOnLongClickListener { showSendMenu(this); true }
+            contentDescription = AppLang.t("ذخیره (ضربهٔ طولانی: گزینه‌های بیشتر)", "Save (long-press: more options)")
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -188,8 +275,24 @@ class SavedMessagesActivity : BaseDictActivity() {
         row.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
         row.addView(VoiceInputButtons.speakButton(this, box, 36))
         row.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "saved", 36))
+        row.addView(label("📎", 20f).apply {
+            gravity = Gravity.CENTER
+            contentDescription = AppLang.t("پیوست", "Attach")
+            setOnClickListener { attachHost.showMenu() }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
         row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         composer.addView(row, lp(6))
+        val extras = WrapLayout(this).apply { hSpacing = dp(6); vSpacing = dp(4) }
+        fun extra(t: String, f: () -> Unit) = extras.addView(label(t, 12f, bold = true).apply {
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 12)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(-2, -2))
+        extra("🎙 " + AppLang.t("وویس", "Voice")) { attachHost.showVoice() }
+        extra("📚 " + AppLang.t("واژه از فرهنگ", "Dictionary word")) {
+            TalarWordPicker.show(this) { VoiceInputButtons.insertAtCursor(box, it) }
+        }
+        composer.addView(extras, lp(6))
         root.addView(composer, LinearLayout.LayoutParams(-1, -2))
 
         notice = LinearLayout(this).apply {
@@ -206,8 +309,17 @@ class SavedMessagesActivity : BaseDictActivity() {
 
         kb = AppKeyboardAttach(this, root, listOf(box))
         kb.stickerSender = { submit() }
+        kb.gifSender = { f ->
+            OfflineTalarMedia.io.execute {
+                val att = GifStore.toAttach(this, f)
+                runOnUiThread {
+                    if (att == null) toast(AppLang.t("گیف خوانده نشد.", "Couldn't read the GIF.")) else saveLocal(att, "")
+                }
+            }
+        }
         composer.addView(kb.selector(), lp(4))
         composer.addView(DictFontPrefs.checkBox(this) { applyFont() }, lp(0))
+        ChatDrafts.restore(box, "saved")
     }
 
     private fun applyFont() {
@@ -217,6 +329,9 @@ class SavedMessagesActivity : BaseDictActivity() {
 
     override fun onStart() {
         super.onStart()
+        userBg?.start()
+        unreadSince = ChatSummary.lastSeen(this, TalarHall.SAVED)
+        ChatReminders.rearm(this)
         val ev = EmojiFontManager.version.get()
         if (emojiVer != ev) {
             if (emojiVer != -1) {
@@ -232,6 +347,8 @@ class SavedMessagesActivity : BaseDictActivity() {
             emptyLabel.visibility = View.GONE
             return
         }
+        // پیام‌های زمان‌بندی‌شدهٔ سررسیدشده
+        lifecycleScope.launch { TalarScheduler.fireDue(this@SavedMessagesActivity) }
         notice.visibility = View.GONE
         composer.visibility = View.VISIBLE
         if (listener == null) {
@@ -244,12 +361,17 @@ class SavedMessagesActivity : BaseDictActivity() {
     }
 
     override fun onStop() {
+        ChatSummary.markSeen(this, TalarHall.SAVED)
+        if (editTarget == null) ChatDrafts.save(this, "saved", box.text.toString())
+        userBg?.stop()
         listener?.remove()
         listener = null
         super.onStop()
     }
 
     override fun onDestroy() {
+        localViews?.release()
+        speaker.release()
         gen++
         listener?.remove()
         listener = null
@@ -261,7 +383,7 @@ class SavedMessagesActivity : BaseDictActivity() {
         val prevCount = items.size
         items = desc.reversed()
         rebuildRows()
-        emptyLabel.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        emptyLabel.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         refreshPinBar()
         if (firstLoad || wasAtBottom || items.size > prevCount) {
             firstLoad = false
@@ -302,18 +424,216 @@ class SavedMessagesActivity : BaseDictActivity() {
     }
 
     private fun rebuildRows() {
+        val merged = ArrayList<Pair<Long, Row>>()
+        for (m in items) if (query.isEmpty() || m.text.contains(query, true)) {
+            // پیامِ هنوز بی‌زمان (در حال ارسال) ته فهرست می‌ماند
+            merged.add((if (m.at > 0L) m.at else Long.MAX_VALUE) to Row.Msg(m))
+        }
+        for (m in SavedLocal.all(this)) {
+            if (query.isEmpty() || m.text.contains(query, true) || m.att?.name?.contains(query, true) == true) {
+                merged.add(m.ts to Row.Local(m))
+            }
+        }
         val out = ArrayList<Row>()
         var prevDay = ""
-        for (m in items.sortedBy { it.at }) {
-            val day = if (m.at > 0L) TehranTime.jalaliDate(m.at) else prevDay
+        for ((at, row) in merged.sortedBy { it.first }) {
+            val day = if (at != Long.MAX_VALUE && at > 0L) TehranTime.jalaliDate(at) else prevDay
             if (day != prevDay && day.isNotEmpty()) {
-                out.add(Row.Header(dayLabel(m.at)))
+                out.add(Row.Header(dayLabel(at)))
                 prevDay = day
             }
-            out.add(Row.Msg(m))
+            out.add(row)
         }
         rows = out
         adapter.notifyDataSetChanged()
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // پیوست محلی، پاسخ، واکنش، انتخاب، پس‌زمینه و منوی ارسال
+    // ─────────────────────────────────────────────────────────────
+
+    private fun saveLocal(att: OfflineAttach, caption: String): OfflineTalarEngine.SendResult {
+        if (!SavedLocal.add(this, OfflineTalarStore.deviceId(), caption, att)) return OfflineTalarEngine.SendResult.EMPTY
+        if (caption.isNotBlank() && box.text.toString() == caption) box.setText("")
+        rebuildRows()
+        emptyLabel.visibility = View.GONE
+        scrollToBottom()
+        toast(AppLang.t("پیوست روی همین گوشی ذخیره شد.", "Attachment saved on this phone."))
+        return OfflineTalarEngine.SendResult.OK
+    }
+
+    private fun startReply(m: SavedMessage) {
+        clearEdit(clearText = true)
+        val preview = m.text.replace('\n', ' ').take(60)
+        replyQuote = "↩️ «$preview»\n"
+        modeLabel.text = AppLang.t("↩ پاسخ به: ", "↩ Reply to: ") + preview
+        modeBar.visibility = View.VISIBLE
+        box.requestFocus()
+    }
+
+    private fun showSendMenu(anchor: View) {
+        SendHoldMenu.show(this, anchor, listOf(
+            SendHoldMenu.Item(AppLang.t("⏰ ارسال زمان‌بندی‌شده", "⏰ Schedule message")) {
+                TalarScheduler.show(this, TalarHall.SAVED, box.text.toString()) { box.setText("") }
+            },
+            SendHoldMenu.Item(AppLang.t("✨ بازنویسی با هوش مصنوعی", "✨ Rewrite with AI")) {
+                AiRewriteSheet.show(this, box.text.toString(), "saved", { box.setText(it) }, { box.setText(it); submit() })
+            },
+            SendHoldMenu.Item(AppLang.t("🌐 ترجمه پیش از ارسال", "🌐 Translate before sending")) {
+                com.example.persianfontkeyboard.translate.TranslateQuick.openSheet(this, box.text.toString(), "saved", box)
+            },
+            SendHoldMenu.Item(AppLang.t("𐭯 تبدیل به دبیرهٔ ایرانی", "𐭯 Iranian script")) {
+                ScriptSend.show(this, box.text.toString()) { box.setText(it) }
+            },
+            SendHoldMenu.Item(AppLang.t("🖼 ساخت کارت تصویری", "🖼 Make an image card")) {
+                MessageCard.show(this, box.text.toString()) { saveLocal(it, "") }
+            },
+            SendHoldMenu.Item(AppLang.t("🎉 ارسال با افکت متحرک", "🎉 Send with animated effect")) {
+                EffectUi.pickEffect(this, "") { fx ->
+                    if (box.text.isNullOrBlank()) toast(AppLang.t("اول متن پیام را بنویسید.", "Write the message first."))
+                    else {
+                        submit()
+                        EffectPlayer.play(this, fx)
+                    }
+                }
+            }
+        ))
+    }
+
+    private fun showReactions(id: String, anchor: View, items: List<TalarMessageMenu.Item>) {
+        val (fixed, anim) = SavedLocal.reaction(this, id)
+        fun set(f: String, a: String) {
+            SavedLocal.setReaction(this, id, f, a)
+            adapter.notifyDataSetChanged()
+        }
+        fun animate(e: String) {
+            if (e != anim) EffectPlayer.play(this, e)
+            set(fixed, if (e == anim) "" else e)
+        }
+        TalarMessageMenu.show(this, anchor, true, TalarMessageMenu.Spec(
+            reactions = OfflineTalarProtocol.REACTIONS.take(6),
+            myReaction = fixed,
+            animReactions = listOf("🔥", "❤️", "🎉", "😂", "🤩", "👍"),
+            myAnimReaction = anim,
+            hint = null,
+            onReact = { e -> set(if (e == fixed) "" else e, anim) },
+            onReactAnim = { e -> animate(e) },
+            onMore = { EffectUi.pickReaction(this, OfflineTalarProtocol.REACTIONS) { e -> set(e, anim) } },
+            onKindSettings = {
+                EffectPlayer.setAutoEnabled(this, !EffectPlayer.autoEnabled(this))
+                toast(if (EffectPlayer.autoEnabled(this)) AppLang.t("پخش خودکار افکت روشن شد.", "Effect autoplay on.") else AppLang.t("پخش خودکار افکت خاموش شد.", "Effect autoplay off."))
+            },
+            items = items
+        ))
+    }
+
+    private fun addReactionChips(bubble: LinearLayout, id: String) {
+        val (fixed, anim) = SavedLocal.reaction(this, id)
+        val shown = listOf(fixed, anim).filter { it.isNotEmpty() }
+        if (shown.isEmpty()) return
+        bubble.addView(TextView(this).apply {
+            EmojiText.setText(this, shown.joinToString("  "))
+            textSize = 13f
+            background = roundBg(color(R.attr.appBackground), 0, 12)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setOnClickListener { if (anim.isNotEmpty()) EffectPlayer.play(this@SavedMessagesActivity, anim) }
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+    }
+
+    private fun toggleSelect(id: String) {
+        if (!selected.add(id)) selected.remove(id)
+        refreshSelection()
+    }
+
+    private fun refreshSelection() {
+        selBar.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        selCount.text = AppLang.t("انتخاب‌شده: ", "Selected: ") + selected.size
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun copy(text: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("saved", text))
+        toast(AppLang.t("کپی شد", "Copied"))
+    }
+
+    private fun copySelected() {
+        copy(items.filter { it.id in selected }.joinToString("\n\n") { it.text })
+        selected.clear()
+        refreshSelection()
+    }
+
+    private fun deleteSelected() {
+        val ids = selected.toList()
+        AlertDialog.Builder(this)
+            .setMessage(AppLang.t("پیام‌های انتخاب‌شده حذف شوند؟", "Delete the selected messages?"))
+            .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                selected.clear()
+                refreshSelection()
+                lifecycleScope.launch {
+                    for (id in ids) runSafely { SavedMessagesRepository.delete(id) }.onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun applyBackground() {
+        userBg?.stop()
+        userBg = TalarUserBackground.drawable(this, null)
+        rv.background = userBg
+        userBg?.start()
+    }
+
+    private fun backgroundMenu() {
+        AlertDialog.Builder(this)
+            .setItems(arrayOf(AppLang.t("🖼 انتخاب عکس پس‌زمینه", "🖼 Choose a background"), AppLang.t("🗑 حذف پس‌زمینه", "🗑 Remove background"))) { _, i ->
+                if (i == 0) pickBackground.launch("image/*") else {
+                    TalarUserBackground.remove(this)
+                    applyBackground()
+                }
+            }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .showStyled()
+    }
+
+    private fun bindLocal(row: LinearLayout, m: OfflineMsg) {
+        row.removeAllViews()
+        row.gravity = Gravity.RIGHT
+        val fg = textColor()
+        val maxW = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 14)
+            setPadding(dp(11), dp(7), dp(11), dp(6))
+        }
+        fun menu() {
+            val acts = ArrayList<TalarMessageMenu.Item>()
+            if (m.text.isNotEmpty()) acts += TalarMessageMenu.Item(AppLang.t("📋 کپی متن", "📋 Copy text")) { copy(m.text) }
+            val a = m.att
+            val f = if (a != null && a.hasFile) OfflineTalarFiles.get(this, a.fid) else null
+            if (a != null && f != null) {
+                acts += TalarMessageMenu.Item(AppLang.t("💾 ذخیره در گوشی", "💾 Save to phone")) {
+                    val where = OfflineTalarMedia.saveToDevice(this, f, a)
+                    toast(if (where != null) AppLang.t("ذخیره شد: ", "Saved: ") + where else AppLang.t("ذخیره ناموفق بود.", "Saving failed."))
+                }
+                if (!OfflineTalarProtocol.isRiskyFile(a.name, a.mime)) {
+                    acts += TalarMessageMenu.Item(AppLang.t("↗ اشتراک‌گذاری", "↗ Share")) { OfflineTalarMedia.share(this, f, a) }
+                }
+            }
+            acts += TalarMessageMenu.Item(AppLang.t("🗑 حذف", "🗑 Delete"), destructive = true) {
+                SavedLocal.remove(this, m.id)
+                rebuildRows()
+            }
+            showReactions(m.id, bubble, acts)
+        }
+        bubble.setOnClickListener { menu() }
+        localViews?.bind(bubble, m, fg, maxW) { menu() }
+        if (m.text.isNotEmpty() && localViews?.captionVisible(m) != false) {
+            bubble.addView(label(m.text, 14f).apply { maxWidth = maxW }, LinearLayout.LayoutParams(-2, -2))
+        }
+        addReactionChips(bubble, m.id)
+        bubble.addView(label(TehranTime.time(m.ts) + "  📱", 10f, secondary = true), LinearLayout.LayoutParams(-2, -2))
+        row.addView(bubble, LinearLayout.LayoutParams(-2, -2))
     }
 
     private fun dayLabel(ms: Long): String {
@@ -361,8 +681,8 @@ class SavedMessagesActivity : BaseDictActivity() {
     }
 
     private fun submit() {
-        val text = box.text.toString().trim()
-        if (text.isEmpty()) return
+        val typed = box.text.toString().trim()
+        if (typed.isEmpty()) return
         if (!AuthRepository.isSignedIn()) {
             toast(AppLang.t("برای نوشتن باید وارد حساب شوید.", "To write you must sign in."))
             startActivity(Intent(this, AuthActivity::class.java))
@@ -372,6 +692,8 @@ class SavedMessagesActivity : BaseDictActivity() {
         if (now - lastSentAt < 600L) return
         lastSentAt = now
         val edit = editTarget
+        val text = if (edit == null) (replyQuote + typed).take(SavedMessagesRepository.MAX_LEN) else typed
+        replyQuote = ""
         box.setText("")
         clearEdit(clearText = false)
         lifecycleScope.launch {
@@ -391,25 +713,27 @@ class SavedMessagesActivity : BaseDictActivity() {
     // منوی پیام
     // ─────────────────────────────────────────────────────────────
 
-    private fun showActions(m: SavedMessage) {
-        val list = ArrayList<Pair<String, () -> Unit>>()
-        list += AppLang.t("📋 کپی متن", "📋 Copy text") to {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("saved", m.text))
-            toast(AppLang.t("کپی شد", "Copied"))
+    private fun showActions(m: SavedMessage, anchor: View) {
+        val list = ArrayList<TalarMessageMenu.Item>()
+        fun add(label: String, destructive: Boolean = false, action: () -> Unit) {
+            list += TalarMessageMenu.Item(label, destructive, action)
         }
-        list += AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message") to { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "saved") }
-        list += (if (m.pinned) AppLang.t("📍 برداشتن پین", "📍 Unpin") else AppLang.t("📌 پین کردن", "📌 Pin")) to { togglePin(m) }
-        if (!m.isForward) list += AppLang.t("✏️ ویرایش", "✏️ Edit") to { startEdit(m) }
+        add(AppLang.t("↩️ پاسخ", "↩️ Reply")) { startReply(m) }
+        add(AppLang.t("📋 کپی متن", "📋 Copy text")) { copy(m.text) }
+        add(AppLang.t("🖼 کارت تصویری", "🖼 Image card")) { MessageCard.show(this, m.text) }
+        add(AppLang.t("🔔 یادم بینداز", "🔔 Remind me")) { ChatReminders.pick(this, TalarHall.SAVED, m.text) }
+        add(AppLang.t("🔊 خواندن با صدا (با هایلایت کلمه)", "🔊 Read aloud (with word highlight)")) { speaker.toggle(m.id) }
+        add(AppLang.t("🌐 ترجمهٔ پیام", "🌐 Translate message")) { com.example.persianfontkeyboard.translate.TranslateQuick.translateText(this, m.text, "saved") }
+        add(if (m.pinned) AppLang.t("📍 برداشتن پین", "📍 Unpin") else AppLang.t("📌 پین کردن", "📌 Pin")) { togglePin(m) }
+        add(AppLang.t("☑ انتخاب (چند پیام)", "☑ Select (multiple)")) { toggleSelect(m.id) }
+        if (!m.isForward) add(AppLang.t("✏️ ویرایش", "✏️ Edit")) { replyQuote = ""; startEdit(m) }
         if (m.isForward && m.fromId.isNotBlank() && m.fromName != "Claude") {
-            list += AppLang.t("👤 مشاهدهٔ نمایهٔ ${m.fromName}", "👤 View ${m.fromName}'s profile") to {
+            add(AppLang.t("👤 مشاهدهٔ نمایهٔ ${m.fromName}", "👤 View ${m.fromName}'s profile")) {
                 startActivity(UserProfileActivity.intent(this, uid = m.fromId, handle = m.fromHandle))
             }
         }
-        list += AppLang.t("🗑 حذف", "🗑 Delete") to { confirmDelete(m) }
-        AlertDialog.Builder(this)
-            .setItems(list.map { it.first }.toTypedArray()) { _, i -> list[i].second() }
-            .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .showStyled()
+        add(AppLang.t("🗑 حذف", "🗑 Delete"), true) { confirmDelete(m) }
+        showReactions(m.id, anchor, list)
     }
 
     private fun confirmDelete(m: SavedMessage) {
@@ -423,7 +747,7 @@ class SavedMessagesActivity : BaseDictActivity() {
                             items = items.filter { it.id != m.id }
                             rebuildRows()
                             refreshPinBar()
-                            emptyLabel.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                            emptyLabel.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
                         }
                         .onFailure { toast(friendlyError(it)) }
                 }
@@ -453,7 +777,8 @@ class SavedMessagesActivity : BaseDictActivity() {
                 setColor(if (own) color(R.attr.appAccent) else color(R.attr.appSurface))
             }
             setPadding(dp(11), dp(7), dp(11), dp(6))
-            setOnClickListener { showActions(m) }
+            setOnClickListener { if (selected.isEmpty()) showActions(m, this) else toggleSelect(m.id) }
+            setOnLongClickListener { toggleSelect(m.id); true }
         }
 
         if (m.isForward) {
@@ -474,18 +799,20 @@ class SavedMessagesActivity : BaseDictActivity() {
             bubble.addView(head, LinearLayout.LayoutParams(-2, -2))
         }
 
-        bubble.addView(
-            TextView(this).apply {
-                EmojiText.setText(this, m.text)
-                DictFontPrefs.apply(this, 14.5f, 16f)
-                setTextColor(textCol)
-                setLineSpacing(0f, 1.2f)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
-                setTextIsSelectable(false)
-            },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }
-        )
+        val body = TextView(this).apply {
+            EmojiText.setText(this, m.text)
+            DictFontPrefs.apply(this, 14.5f, 16f)
+            setTextColor(textCol)
+            setLineSpacing(0f, 1.2f)
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+            setTextIsSelectable(false)
+        }
+        bubble.addView(body, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+        speaker.bind(m.id, body, m.text) { m.text }
+        bubble.addView(speaker.icon(m.id, textCol))
         com.example.persianfontkeyboard.translate.TranslateInline.attach(this, bubble, m.text, textCol, "saved")
+
+        addReactionChips(bubble, m.id)
 
         val meta = listOf(
             if (m.pinned) "📌" else "",
@@ -500,9 +827,10 @@ class SavedMessagesActivity : BaseDictActivity() {
                 gravity = Gravity.END
                 setTextColor(subCol)
             },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2); gravity = Gravity.END }
         )
 
+        row.setBackgroundColor(if (m.id in selected) Color.argb(60, 128, 128, 128) else Color.TRANSPARENT)
         row.addView(bubble, LinearLayout.LayoutParams(-2, -2))
         val maxPx = (resources.displayMetrics.widthPixels * 0.82f).toInt()
         bubble.post {
@@ -528,10 +856,15 @@ class SavedMessagesActivity : BaseDictActivity() {
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val box = (holder as Holder).box
+            box.setBackgroundColor(Color.TRANSPARENT)
             when (val r = rows[position]) {
                 is Row.Msg -> {
                     box.layoutParams = RecyclerView.LayoutParams(-1, -2).apply { topMargin = dp(6) }
                     bindMessage(box, r.m)
+                }
+                is Row.Local -> {
+                    box.layoutParams = RecyclerView.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+                    bindLocal(box, r.m)
                 }
                 is Row.Header -> {
                     box.removeAllViews()

@@ -1016,6 +1016,10 @@
             android:name=".dictionary.TalarScheduleReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".dictionary.ChatReminderReceiver"
+            android:exported="false" />
+
         <service
             android:name=".assistant.ModelDownloadService"
             android:exported="false"

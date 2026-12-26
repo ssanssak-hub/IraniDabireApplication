@@ -23,16 +23,23 @@ object TalarSecret {
 
     val isOn: Boolean get() = key != null
 
+    /** رمز اتاق فقط در حافظه (برای نمایش QR پیوستن)؛ با خروج پاک می‌شود. */
+    @Volatile var passcode: String = ""
+        private set
+    const val QR_PREFIX = "PTALAR1:"
+
     fun isSecret(text: String): Boolean = text.startsWith(MARK)
 
     fun leave() {
         key = null
+        passcode = ""
     }
 
     /** ساخت کلید کمی طول می‌کشد؛ روی نخ پس‌زمینه صدا بزنید. */
     fun join(pass: String) {
         val spec = PBEKeySpec(pass.trim().toCharArray(), "PersianTalarRoom.v1".toByteArray(), 60_000, 256)
         key = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded, "AES")
+        passcode = pass.trim()
     }
 
     fun seal(plain: String): String? {

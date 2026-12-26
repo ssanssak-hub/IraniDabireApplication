@@ -149,10 +149,12 @@ class WordSearchActivity : BaseDictActivity() {
                         e.replace(lo, hi, piece)
                         searchBox.setSelection((lo + piece.length).coerceAtMost(searchBox.length()))
                     },
-                    currentText = { searchBox.text.toString().trim() }
+                    currentText = { searchBox.text.toString().trim() },
+                    fields = { listOf(searchBox) }
                 )
             )
         }
+        com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(this, handBtn, com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_SEARCH)
         handBtn.contentDescription = AppLang.t("نوشتن با دست‌خط", "Write by handwriting")
         searchRow.addView(searchBox, LinearLayout.LayoutParams(0, -2, 1f))
         searchRow.addView(handBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })

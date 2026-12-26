@@ -313,15 +313,21 @@ class ChoiceGameActivity : AppCompatActivity() {
                 }, st.lp(0, 1f))
             }
             if (GameSettings.handwritingAnswer(this)) {
-                row.addView(st.button(AppLang.t("✍ بنویس", "✍ Write it"), false) {
+                lateinit var penButton: android.widget.Button
+                penButton = st.button(AppLang.t("✍ بنویس", "✍ Write it"), false) {
                     com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
                         this,
                         com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
                             insert = { piece -> checkInput(q, piece, null, null, buttons) },
-                            source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD
+                            source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD,
+                            // با عوض شدن پرسش دکمه از صفحه برداشته می‌شود و نوشتن هم بسته می‌شود
+                            alive = { !answered && penButton.isAttachedToWindow },
+                            once = true
                         )
                     )
-                }, st.lp(0, 1f))
+                }
+                com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(this, penButton, com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD)
+                row.addView(penButton, st.lp(0, 1f))
             }
             if (row.childCount > 0) body.addView(row, st.lp(6))
         }

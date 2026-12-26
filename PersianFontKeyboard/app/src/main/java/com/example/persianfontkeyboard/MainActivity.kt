@@ -605,12 +605,14 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
         }
 
         // نوشتن با دست‌خط: متنِ تشخیص‌داده‌شده یا واژهٔ پیشنهادی (تطبیق دست‌خط با فرهنگ‌ها) در محل مکان‌نما درج می‌شود
+        com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(this, findViewById(R.id.btnHandwriting), com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_EDITOR)
         findViewById<Button>(R.id.btnHandwriting).setOnClickListener {
             com.example.persianfontkeyboard.handwriting.HandwritingPad.show(
                 this,
                 com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
                     insert = { insertAtCursor(it) },
                     source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_EDITOR,
+                    fields = { listOf(editText) },
                     currentText = {
                         val a = editText.selectionStart.coerceAtLeast(0)
                         val b = editText.selectionEnd.coerceAtLeast(0)

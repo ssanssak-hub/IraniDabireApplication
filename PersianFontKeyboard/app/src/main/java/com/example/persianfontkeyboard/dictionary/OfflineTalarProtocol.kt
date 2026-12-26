@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.MessageEffects
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -32,7 +33,9 @@ data class OfflineMsg(
     /** پیوست: عکس، فیلم، فایل، موسیقی، وویس، مکان، مخاطب، مقاله، چک‌لیست یا نظرسنجی. */
     val att: OfflineAttach? = null,
     /** شمارندهٔ ویرایش (۰ = ویرایش‌نشده)؛ فقط فرستندهٔ اصلی می‌تواند پیام را ویرایش کند. */
-    val ev: Int = 0
+    val ev: Int = 0,
+    /** افکت متحرک تمام‌صفحه (یک ایموجی)؛ خالی = بدون افکت. */
+    val fx: String = ""
 )
 
 /** کارت یک واژهٔ فرهنگ واژگان داخل پیام. */
@@ -190,7 +193,24 @@ object OfflineTalarProtocol {
     const val SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 
     /** واکنش‌های مجاز (چیز دیگری پذیرفته نمی‌شود). */
-    val REACTIONS: List<String> = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+    val REACTIONS: List<String> = listOf(
+        "👍", "❤️", "😂", "😮", "😢", "🙏",
+        "🔥", "🎉", "👏", "🤩", "😍", "👎", "💔", "🤔", "💯", "🥳"
+    )
+
+    /**
+     * مقدار واکنش: «ثابت» (مثل نسخه‌های قبلی) یا «ثابت|متحرک»؛ هر کدام خالی یا یکی از [REACTIONS].
+     * خالی = برداشتن واکنش. نسخه‌های قدیمی فقط شکل ساده را می‌پذیرند.
+     */
+    fun isValidReaction(value: String): Boolean {
+        if (value.isEmpty() || value in REACTIONS) return true
+        val parts = value.split('|')
+        return parts.size == 2 && parts[1] in REACTIONS && (parts[0].isEmpty() || parts[0] in REACTIONS)
+    }
+
+    fun fixedReaction(value: String): String = value.substringBefore('|')
+    fun animReaction(value: String): String = value.substringAfter('|', "")
+    fun joinReaction(fixed: String, anim: String): String = if (anim.isEmpty()) fixed else "$fixed|$anim"
 
     const val MAX_QUOTE = 120
     const val MAX_MENTIONS = 5
@@ -503,7 +523,8 @@ object OfflineTalarProtocol {
         reply: OfflineMsg? = null,
         mentions: List<String> = emptyList(),
         word: OfflineWord? = null,
-        att: OfflineAttach? = null
+        att: OfflineAttach? = null,
+        fx: String = ""
     ): OfflineMsg? {
         val clean = cleanText(text)
         val safeAtt = att?.let { cleanAttach(it) }
@@ -520,7 +541,8 @@ object OfflineTalarProtocol {
             replyText = reply?.let { quotePreview(it) }.orEmpty(),
             mentions = mentions.filter { ID_REGEX.matches(it) && it != senderId }.distinct().take(MAX_MENTIONS),
             word = word,
-            att = safeAtt
+            att = safeAtt,
+            fx = MessageEffects.sanitize(fx)
         ))
     }
 
@@ -576,6 +598,7 @@ object OfflineTalarProtocol {
         }
         m.att?.let { o.add("a", attachToJson(it)) }
         if (m.ev > 0) o.addProperty("ev", m.ev)
+        if (m.fx.isNotEmpty()) o.addProperty("fx", m.fx)
         return o.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -729,7 +752,8 @@ object OfflineTalarProtocol {
             mentions = mentions,
             word = word,
             att = att,
-            ev = (o.num("ev") ?: 0L).toInt().coerceIn(0, MAX_EDITS)
+            ev = (o.num("ev") ?: 0L).toInt().coerceIn(0, MAX_EDITS),
+            fx = MessageEffects.sanitize(o.str("fx"))
         )
     }
 
@@ -789,7 +813,7 @@ object OfflineTalarProtocol {
             val tsEl = a[3]
             if (!tsEl.isJsonPrimitive || !tsEl.asJsonPrimitive.isNumber) continue
             if (!MSG_ID_REGEX.matches(target) || !ID_REGEX.matches(sender)) continue
-            if (emoji.isNotEmpty() && emoji !in REACTIONS) continue
+            if (!isValidReaction(emoji)) continue
             out.add(OfflineReaction(target, sender, emoji, clampTs(tsEl.asLong, now)))
         }
         return if (out.isEmpty()) null else out
@@ -853,7 +877,10 @@ object OfflineTalarProtocol {
             val m = byTarget[target] ?: return emptyMap()
             val out = LinkedHashMap<String, Int>()
             for (e in REACTIONS) {
-                val n = m.values.count { it.emoji == e && include(it.senderId) }
+                val n = m.values.sumOf {
+                    if (!include(it.senderId)) 0
+                    else (if (fixedReaction(it.emoji) == e) 1 else 0) + (if (animReaction(it.emoji) == e) 1 else 0)
+                }
                 if (n > 0) out[e] = n
             }
             return out

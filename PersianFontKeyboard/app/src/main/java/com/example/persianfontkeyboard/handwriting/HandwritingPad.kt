@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.AncientGlyphs
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.BookPahlavi
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
@@ -62,21 +63,40 @@ object HandwritingPad {
         /** متن فعلی/انتخاب‌شدهٔ کادر؛ اگر چیزی تشخیص داده نشد، پیش‌فرضِ «واژه» می‌شود. */
         val currentText: () -> String = { "" },
         /** جایی که نوشته می‌شود؛ منبعِ دست‌خط سریع ([HandwritingQuick.SRC_EDITOR] و ...). */
-        val source: String = HandwritingQuick.SRC_PAD
+        val source: String = HandwritingQuick.SRC_PAD,
+        /** کادرهای متنی مقصد؛ برای پاک‌کردن، فاصله، نشانه‌ها و برگرداندن در «نوشتن روی صفحه». */
+        val fields: () -> List<EditText> = { emptyList() },
+        /** نمایی در همان پنجرهٔ مقصد (برای دیالوگ‌ها)؛ null = صفحهٔ اصلی Activity. */
+        val anchor: () -> View? = { null },
+        /** «نوشتن روی صفحه» تا وقتی درست است که این برقرار باشد. */
+        val alive: () -> Boolean = { fields().let { f -> f.isEmpty() || f.any { it.isShown } } },
+        /** پس از یک درج بسته شود (مثلاً پاسخ یک پرسش). */
+        val once: Boolean = false
     )
+
+    /** برچسب ذخیره‌شدهٔ «پهلوی کتابی» در فهرست زبان‌ها (کد پیشین «he» حفظ شده است). */
+    const val PAHLAVI_LANG = "he"
+    /** عنوان همین خط در فرهنگ واژگان. */
+    const val PAHLAVI_SCRIPT = "پهلوی کتابی"
+    /** نشانه‌هایی که بدون کیبورد می‌شود زد. */
+    val MARKS = listOf(".", "،", ",", "-", "(", ")", "؟", "!", ":")
 
     private const val PREFS = "handwriting_prefs"
     private const val KEY_LANG = "pad_lang"
     private const val IDLE_MS = 900L
 
-    private fun lastLang(c: Context): String =
+    fun lastLang(c: Context): String =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, StylusRecognizer.FA) ?: StylusRecognizer.FA
 
-    private fun saveLang(c: Context, tag: String) =
+    fun saveLang(c: Context, tag: String) =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LANG, tag).apply()
 
     private fun toast(c: Context, fa: String, en: String) =
         Toast.makeText(c, AppLang.t(fa, en), Toast.LENGTH_SHORT).show()
+
+    /** فقط در ویرایشگر متن، نویسه‌های PUA پهلوی مثل کیبورد راست‌به‌چپ پیچیده می‌شوند (جستجو و پاسخ بازی خام می‌مانند). */
+    fun forField(target: Target, text: String): String =
+        if (target.source == HandwritingQuick.SRC_EDITOR) BookPahlavi.forInsert(text) else text
 
     /** آیا پنجرهٔ کامل نوشتن با دست‌خط (به‌طور کلی) فعال است؟ */
     fun isEnabled(c: Context): Boolean = HandwritingSettings.padWindowEnabled(c)
@@ -89,11 +109,13 @@ object HandwritingPad {
      * طبق [HandwritingSettings.padOffMode]: پیام کوتاه، نوار کوچک نوشتن، یا فهرست پرسش.
      */
     fun show(act: AppCompatActivity, target: Target) {
+        if (blocked(act)) return
         if (HandwritingSettings.padShownFor(act, target.source)) {
             showImpl(act, target, false)
             return
         }
         when (HandwritingSettings.padOffMode(act)) {
+            HandwritingSettings.OFF_SCREEN -> ScreenInk.toggle(act, target)
             HandwritingSettings.OFF_COMPACT -> showImpl(act, target, true)
             HandwritingSettings.OFF_MENU -> showOffMenu(act, target)
             else -> toast(
@@ -110,11 +132,22 @@ object HandwritingPad {
     /** نوار کوچک نوشتن را (بدون توجه به غیرفعال بودن پنجرهٔ کامل) باز می‌کند. */
     fun showCompact(act: AppCompatActivity, target: Target) = showImpl(act, target, true)
 
+    private fun blocked(act: AppCompatActivity): Boolean {
+        if (HandwritingSettings.handwritingEnabled(act)) return false
+        toast(
+            act,
+            "نوشتن با دست‌خط خاموش است؛ از «ساخت دستخط شخصی ← تنظیمات» روشنش کنید.",
+            "Handwriting input is off; turn it on in “Create Personal Handwriting → Settings”."
+        )
+        return true
+    }
+
     private fun showOffMenu(act: AppCompatActivity, target: Target) {
         val items = arrayOf(
             AppLang.t("باز کردن یک‌بار (پنجرهٔ کامل)", "Open once (full window)"),
             AppLang.t("نوار کوچک نوشتن", "Small writing bar"),
-            AppLang.t("تنظیمات واژه با دست‌خط", "Word-handwriting settings")
+            AppLang.t("تنظیمات واژه با دست‌خط", "Word-handwriting settings"),
+            AppLang.t("نوشتن روی صفحه", "Write on the screen")
         )
         AlertDialog.Builder(act)
             .setTitle("✍️ " + AppLang.t("پنجرهٔ نوشتن با دست‌خط غیرفعال است", "The handwriting window is disabled"))
@@ -122,6 +155,7 @@ object HandwritingPad {
                 when (which) {
                     0 -> showImpl(act, target, false)
                     1 -> showImpl(act, target, true)
+                    3 -> ScreenInk.start(act, target)
                     else -> HandwritingUi.showSettingsDialog(act)
                 }
             }
@@ -130,6 +164,7 @@ object HandwritingPad {
     }
 
     private fun showImpl(act: AppCompatActivity, target: Target, compact: Boolean) {
+        if (blocked(act)) return
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val handler = Handler(Looper.getMainLooper())
@@ -223,7 +258,7 @@ object HandwritingPad {
                 recBox.addView(
                     smallButton(t) {
                         chosenTerm = t
-                        target.insert(t)
+                        target.insert(forField(target, t))
                         noteWritten(t)
                         status.text = AppLang.t("درج شد و در دست‌خط‌های سریع ذخیره شد. می‌توانید واژهٔ بعدی را بنویسید.", "Inserted and saved to quick handwritings. You can write the next word.")
                         afterInsert()
@@ -286,7 +321,7 @@ object HandwritingPad {
             row.setOnClickListener {
                 selected = s
                 chosenTerm = s.term
-                target.insert(s.term)
+                target.insert(forField(target, s.term))
                 noteWritten(s.term)
                 status.text = AppLang.t("درج شد و در دست‌خط‌های سریع ذخیره شد. برای دیدن جزئیات واژه، آن را نگه دارید.", "Inserted and saved to quick handwritings. Press and hold a word to see its details.")
                 refresh()
@@ -331,7 +366,7 @@ object HandwritingPad {
                 val list = runSafely {
                     HandwritingMatcher.match(
                         act, shape, texts, HandwritingSettings.padMatchOnline(act),
-                        scriptFilter = scriptFilter,
+                        scriptFilter = if (lang == PAHLAVI_LANG) PAHLAVI_SCRIPT else scriptFilter,
                         excludeIds = quickIds.toSet()
                     )
                 }.getOrNull().orEmpty()
@@ -352,7 +387,7 @@ object HandwritingPad {
             val strokes = canvasView.snapshot()
             val w = canvasView.width.coerceAtLeast(1)
             val h = canvasView.height.coerceAtLeast(1)
-            val wantMatch = HandwritingSettings.padMatch(act)
+            val wantMatch = HandwritingSettings.padMatch(act) || lang == PAHLAVI_LANG
             fun after(texts: List<String>) {
                 if (!alive || token != seq) return
                 recognized = texts
@@ -379,6 +414,15 @@ object HandwritingPad {
         fun prepare() {
             ready = false
             recognizer?.close()
+            recognizer = null
+            if (lang == PAHLAVI_LANG) {
+                status.text = AppLang.t(
+                    "پهلوی کتابی: بنویسید؛ شکل نوشته با واژه‌های همین خط تطبیق داده می‌شود.",
+                    "Book Pahlavi: write; the shape is matched against words of this script."
+                )
+                if (canvasView.hasInk) runNow()
+                return
+            }
             val r = StylusRecognizer(lang)
             recognizer = r
             r.prepare(
@@ -431,7 +475,7 @@ object HandwritingPad {
                 if (term != null && term.isNotBlank() &&
                     SttQuietPolicy.autoPick(mode, HandwritingSettings.padQuietMinAuto(act), score)
                 ) {
-                    target.insert(term)
+                    target.insert(forField(target, term))
                     noteWritten(term)
                     clearAll()
                     status.text = AppLang.t(
@@ -567,6 +611,11 @@ object HandwritingPad {
                         "The window was disabled. Turn it back on in “Word in handwriting → Settings → Handwriting pad”."
                     )
                     dialog.dismiss()
+                    if (HandwritingSettings.padOffMode(act) == HandwritingSettings.OFF_SCREEN) {
+                        target.anchor().let { a ->
+                            (a ?: act.window.decorView).post { ScreenInk.start(act, target) }
+                        }
+                    }
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                 .showStyled()
@@ -606,7 +655,7 @@ object HandwritingPad {
             langRow.addView(b, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
         }
         val moreLangs = listOf(
-            "עברית" to "he", "Русский" to "ru", "Ελληνικά" to "el", "हिन्दी" to "hi",
+            AppLang.t("پهلوی کتابی", "Book Pahlavi") to PAHLAVI_LANG, "Русский" to "ru", "Ελληνικά" to "el", "हिन्दी" to "hi",
             "中文" to "zh-Hans-CN", "日本語" to "ja", "한국어" to "ko", "Türkçe" to "tr",
             "Deutsch" to "de", "Français" to "fr", "Español" to "es", "Italiano" to "it",
             "Português" to "pt", "Nederlands" to "nl", "Polski" to "pl", "Українська" to "uk",
@@ -692,6 +741,21 @@ object HandwritingPad {
         // در نوار کوچک، راه سریع رسیدن به تنظیمات (برای روشن کردن دوبارهٔ پنجرهٔ کامل)
         if (compact) actions.addView(smallButton("⚙") { HandwritingUi.showSettingsDialog(act) }, gap())
         box.addView(actions, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+
+        val marks = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        for (m in MARKS) {
+            marks.addView(smallButton(m) { target.insert(m) }.apply {
+                textSize = 16f
+                textDirection = View.TEXT_DIRECTION_LTR
+            }, LinearLayout.LayoutParams(dp(44), -2).apply { marginEnd = dp(4) })
+        }
+        box.addView(HorizontalScrollView(act).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(marks)
+        })
 
         box.addView(status)
         box.addView(HorizontalScrollView(act).apply {

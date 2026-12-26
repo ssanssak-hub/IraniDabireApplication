@@ -902,11 +902,12 @@ object OfflineTalarEngine {
         reply: OfflineMsg? = null,
         mentions: List<String> = emptyList(),
         word: OfflineWord? = null,
-        att: OfflineAttach? = null
+        att: OfflineAttach? = null,
+        fx: String = ""
     ): SendResult {
         if (!running) return SendResult.NOT_RUNNING
         val now = System.currentTimeMillis()
-        val m = OfflineTalarProtocol.newMessage(myId, myNick, text, now, reply, mentions, word, att)
+        val m = OfflineTalarProtocol.newMessage(myId, myNick, text, now, reply, mentions, word, att, fx)
             ?: return SendResult.EMPTY
         if (!sendLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
         seen.add(m.id + "#" + m.ev)
@@ -992,7 +993,7 @@ object OfflineTalarEngine {
     /** واکنش به یک پیام؛ [emoji] خالی = برداشتن واکنش خودم. */
     fun react(targetId: String, emoji: String): SendResult {
         if (!running) return SendResult.NOT_RUNNING
-        if (emoji.isNotEmpty() && emoji !in OfflineTalarProtocol.REACTIONS) return SendResult.EMPTY
+        if (!OfflineTalarProtocol.isValidReaction(emoji)) return SendResult.EMPTY
         if (!reactLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
         // زمان هر واکنش باید از واکنش قبلیِ خودم بیشتر باشد تا «آخرین» درست انتخاب شود
         val prev = OfflineTalarStore.reactionOf(targetId, myId)?.ts ?: 0L

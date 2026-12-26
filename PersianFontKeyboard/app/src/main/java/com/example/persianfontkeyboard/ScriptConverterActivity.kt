@@ -448,6 +448,7 @@ class ScriptConverterActivity : AppCompatActivity() {
 
         // نوشتن با دست‌خط (زیر کادر فارسی / لاتین): متن تشخیص‌داده‌شده یا واژهٔ پیشنهادی در محل مکان‌نما درج می‌شود
         findViewById<Button>(R.id.btnConverterHandwriting).apply {
+            com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(this@ScriptConverterActivity, this, com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_CONVERTER)
             text = AppLang.t("✍ دست‌خط", "✍ Handwriting")
             contentDescription = AppLang.t("نوشتن با دست‌خط", "Write by handwriting")
             setOnClickListener {
@@ -455,6 +456,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                     this@ScriptConverterActivity,
                     com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
                         source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_CONVERTER,
+                        fields = { listOf(input) },
                         insert = { piece ->
                             // واژهٔ دبیره‌ای (مثلاً پهلوی کتابی) به «نتیجه» می‌رود و با فونت اپلیکیشن دیده می‌شود
                             if (hasAncientChars(piece)) {

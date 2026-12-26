@@ -472,6 +472,46 @@ class OfflineTalarAttachMenu(
             override fun afterTextChanged(e: android.text.Editable?) {}
         })
         col.addView(title); col.addView(body, gap(6)); col.addView(counter, gap(2))
+
+        // ─── هوش مصنوعی مقاله (همان موتور و تنظیمات دکمهٔ ✨ صفحهٔ اصلی) ───
+        var aiStop: java.util.concurrent.atomic.AtomicBoolean? = null
+        fun ai(order: String, source: String, append: Boolean = false) {
+            if (source.isBlank()) {
+                toast(AppLang.t("اول عنوان یا متن را بنویسید.", "Write a title or some text first."))
+                return
+            }
+            if (!ChatAi.ready(act)) return
+            aiStop?.set(true)
+            val before = body.text.toString()
+            val prefix = if (append && before.isNotBlank()) before.trimEnd() + "\n\n" else ""
+            counter.text = AppLang.t("⏳ هوش مصنوعی می‌نویسد…", "⏳ AI is writing…")
+            aiStop = ChatAi.run(act, order, source, { part -> body.setText(prefix + part) }) { out, err ->
+                if (out != null) body.setText(prefix + out) else {
+                    body.setText(before)
+                    toast(err ?: "")
+                }
+                body.setSelection(body.text.length)
+            }
+        }
+        fun source() = body.text.toString().ifBlank { title.text.toString() }
+        val tools = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        fun tool(name: String, action: () -> Unit) {
+            tools.addView(label("✨ $name", 13f).apply {
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener { action() }
+            })
+        }
+        tool(AppLang.t("نوشتن از عنوان", "Write from title")) {
+            ai("دربارهٔ این عنوان یک مقالهٔ فارسی منظم با مقدمه، بدنه و جمع‌بندی بنویس.", title.text.toString())
+        }
+        tool(AppLang.t("ادامه بده", "Continue")) { ai("ادامهٔ این مقاله را بنویس؛ فقط بخش تازه را بده.", source(), append = true) }
+        tool(AppLang.t("بهتر کن", "Improve")) { ai("این متن را روان‌تر و منظم‌تر بازنویسی کن.", body.text.toString()) }
+        tool(AppLang.t("اصلاح املا", "Fix")) { ai("فقط غلط‌های املایی، دستوری و نیم‌فاصله‌ها را درست کن.", body.text.toString()) }
+        tool(AppLang.t("خلاصه", "Summarize")) { ai("این متن را خلاصه کن.", body.text.toString()) }
+        tool(AppLang.t("رسمی", "Formal")) { ai("این متن را رسمی بازنویسی کن.", body.text.toString()) }
+        tool(AppLang.t("به انگلیسی", "To English")) { ai("این متن را به انگلیسی ترجمه کن.", body.text.toString()) }
+        col.addView(android.widget.HorizontalScrollView(act).apply { addView(tools) }, gap(4))
+
         AlertDialog.Builder(act)
             .setTitle("📰 " + AppLang.t("نوشتن مقاله", "Write an article"))
             .setView(scroll(col))
@@ -480,6 +520,7 @@ class OfflineTalarAttachMenu(
                 if (att == null) toast(AppLang.t("متن مقاله خالی است.", "The article is empty.")) else sendNow(att)
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .setOnDismissListener { aiStop?.set(true) }
             .showStyled()
     }
 

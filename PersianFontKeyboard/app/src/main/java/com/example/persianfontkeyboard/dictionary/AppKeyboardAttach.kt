@@ -111,6 +111,7 @@ class AppKeyboardAttach(
             addView(keyboard, LinearLayout.LayoutParams(-1, -2))
         }
         panel.apply {
+            tag = com.example.persianfontkeyboard.handwriting.ScreenInk.KEYBOARD_TAG
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             setBackgroundColor(ThemeManager.themeColor(act, R.attr.appSurface))
@@ -318,6 +319,9 @@ class AppKeyboardAttach(
                 com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
                     source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_KEYBOARD,
                     insert = { insert(it) },
+                    fields = { listOf(target) },
+                    anchor = { selectorRow },
+                    alive = { selectorRow.isShown },
                     currentText = {
                         val a = target.selectionStart.coerceAtLeast(0)
                         val b = target.selectionEnd.coerceAtLeast(0)
@@ -326,6 +330,7 @@ class AppKeyboardAttach(
                 )
             )
         }
+        com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(act, handwritingBtn, com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_KEYBOARD)
         handwritingBtn.apply {
             minWidth = 0
             minimumWidth = 0

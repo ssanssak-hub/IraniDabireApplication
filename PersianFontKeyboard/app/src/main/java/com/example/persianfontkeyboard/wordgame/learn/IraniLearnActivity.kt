@@ -1053,10 +1053,9 @@ class IraniLearnActivity : AppCompatActivity() {
     /** سه موتور فرهنگ واژگان کنار کادر نوشتن مبدل: دست‌خط، تبدیل صدا به متن و گفتار. */
     private fun convToolsRow(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(
-            iconButton(AppLang.t("دست‌خط", "Handwriting"), R.drawable.ic_btn_handwriting) { openHandwriting() },
-            st.lp(0, 1f)
-        )
+        val handButton = iconButton(AppLang.t("دست‌خط", "Handwriting"), R.drawable.ic_btn_handwriting) { openHandwriting() }
+        com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(this, handButton, HandwritingQuick.SRC_CONVERTER)
+        row.addView(handButton, st.lp(0, 1f))
         row.addView(
             iconButton(AppLang.t("بگویید", "Listen"), R.drawable.ic_btn_mic) { listenToWrite() },
             st.lp(0, 1f).apply { marginStart = dp(6) }
@@ -1113,7 +1112,8 @@ class IraniLearnActivity : AppCompatActivity() {
                     val b = convBox.selectionEnd.coerceAtLeast(0)
                     if (a != b) convBox.text.substring(minOf(a, b), maxOf(a, b)) else ""
                 },
-                source = HandwritingQuick.SRC_CONVERTER
+                source = HandwritingQuick.SRC_CONVERTER,
+                fields = { listOf(convBox) }
             )
         )
     }

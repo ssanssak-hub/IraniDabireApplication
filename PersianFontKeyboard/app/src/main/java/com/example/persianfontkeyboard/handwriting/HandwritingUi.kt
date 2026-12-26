@@ -231,6 +231,10 @@ object HandwritingUi {
             col.addView(cb)
             return cb
         }
+        check(
+            AppLang.t("نوشتن با دست‌خط فعال باشد (خاموش = دکمه‌های ✍ پنهان)", "Handwriting input is on (off hides the ✍ buttons)"),
+            HandwritingSettings.handwritingEnabled(act)
+        ) { HandwritingSettings.setHandwritingEnabled(act, it) }
         /** دکمه‌ای که با لمس، فهرست تک‌انتخابی نشان می‌دهد و برچسب «پیشوند + گزینهٔ فعلی» دارد. */
         fun choice(title: String, prefix: String, names: List<String>, get: () -> Int, set: (Int) -> Unit): android.widget.Button {
             val b = android.widget.Button(act).apply {
@@ -306,9 +310,13 @@ object HandwritingUi {
         )
         note(AppLang.t("«نوار کوچک» فقط بوم نوشتن و نتیجه‌ها را دارد؛ ارسال به فرهنگ و تنظیمات پیشرفته در پنجرهٔ کامل است.", "The “small bar” only has the writing canvas and results; sending to the dictionary and advanced options are in the full window."))
         choice(
-            AppLang.t("نتیجه در نوار کوچک", "Result in the small bar"),
-            AppLang.t("نتیجه در نوار کوچک: ", "Result in the small bar: "),
-            SttQuietPolicy.MODE_TITLES,
+            AppLang.t("نتیجه در نوشتن روی صفحه و نوار کوچک", "Result in screen writing and the small bar"),
+            AppLang.t("نتیجه: ", "Result: "),
+            listOf(
+                AppLang.t("فهرست کوچک برای انتخاب", "A small list to choose from"),
+                AppLang.t("نوشتن خودکار اگر مطابقت کافی بود، وگرنه فهرست", "Write automatically if the match is high enough, otherwise show the list"),
+                AppLang.t("همیشه بهترین نتیجه خودکار نوشته شود (پیش‌فرض)", "Always write the best result automatically (default)")
+            ),
             { HandwritingSettings.padQuietMode(act) },
             { HandwritingSettings.setPadQuietMode(act, it) }
         )
@@ -328,6 +336,129 @@ object HandwritingUi {
             AppLang.t("پنجره بعد از درج یک واژه خودش بسته شود", "Close the window automatically after a word is inserted"),
             HandwritingSettings.padAutoClose(act)
         ) { HandwritingSettings.setPadAutoClose(act, it) }
+
+        head(AppLang.t("نوشتن روی صفحه (وقتی پنجره خاموش است)", "Screen writing (while the window is off)"))
+        note(AppLang.t(
+            "با لمس ✍ در کل صفحه (به‌جز کیبورد) بنویسید. لمس کوتاه همان کلیک است، ✋ برای پیمایش و ✕ برای بستن.",
+            "Tap ✍, then write anywhere except the keyboard. A short tap still clicks, ✋ lets you scroll and ✕ closes."
+        ))
+        val idle = HandwritingSettings.SCREEN_IDLE_LEVELS
+        val idleTitle = AppLang.t("مکث پیش از نوشتن واژه", "Pause before the word is written")
+        choice(
+            idleTitle,
+            "$idleTitle: ",
+            listOf(
+                AppLang.t("کوتاه", "Short"), AppLang.t("معمولی", "Normal"),
+                AppLang.t("بلند", "Long"), AppLang.t("خیلی بلند", "Very long")
+            ),
+            { idle.indexOfFirst { it >= HandwritingSettings.screenIdleMs(act) }.let { if (it >= 0) it else idle.lastIndex } },
+            { HandwritingSettings.setScreenIdleMs(act, idle[it]) }
+        )
+        check(
+            AppLang.t("فقط با قلم نوری بنویسد (انگشت مثل همیشه)", "Write with the stylus only (fingers work as usual)"),
+            HandwritingSettings.screenPenOnly(act)
+        ) { HandwritingSettings.setScreenPenOnly(act, it) }
+        check(
+            AppLang.t("فاصلهٔ خودکار بین واژه‌ها", "Add spaces between words automatically"),
+            HandwritingSettings.screenAutoSpace(act)
+        ) { HandwritingSettings.setScreenAutoSpace(act, it) }
+        check(
+            AppLang.t("خط‌خطی رفت‌وبرگشتی، آخرین واژه را پاک کند", "Scribbling back and forth deletes the last word"),
+            HandwritingSettings.screenScribble(act)
+        ) { HandwritingSettings.setScreenScribble(act, it) }
+        check(
+            AppLang.t("دکمهٔ شناور ✍", "Floating ✍ button"),
+            HandwritingSettings.screenFab(act)
+        ) { HandwritingSettings.setScreenFab(act, it) }
+        check(
+            AppLang.t("یادگیری از انتخاب‌های من", "Learn from my choices"),
+            HandwritingSettings.screenLearn(act)
+        ) { HandwritingSettings.setScreenLearn(act, it) }
+        val colorTitle = AppLang.t("رنگ قلم", "Pen color")
+        choice(
+            colorTitle, "$colorTitle: ",
+            listOf(
+                AppLang.t("رنگ برنامه", "App color"), AppLang.t("رنگ متن", "Text color"),
+                AppLang.t("آبی", "Blue"), AppLang.t("قرمز", "Red"), AppLang.t("سبز", "Green")
+            ),
+            { HandwritingSettings.screenPenColor(act) },
+            { HandwritingSettings.setScreenPenColor(act, it) }
+        )
+        val widthTitle = AppLang.t("ضخامت قلم", "Pen width")
+        choice(
+            widthTitle, "$widthTitle: ",
+            listOf(AppLang.t("نازک", "Thin"), AppLang.t("معمولی", "Normal"), AppLang.t("کلفت", "Thick")),
+            { HandwritingSettings.screenPenWidth(act) },
+            { HandwritingSettings.setScreenPenWidth(act, it) }
+        )
+        val gapTitle = AppLang.t("نوشتن پشت‌سرهم (فاصلهٔ جداکنندهٔ واژه‌ها)", "Continuous writing (gap that separates words)")
+        choice(
+            gapTitle, AppLang.t("نوشتن پشت‌سرهم: ", "Continuous writing: "),
+            listOf(AppLang.t("خاموش", "Off"), AppLang.t("فاصلهٔ کم", "Small gap"), AppLang.t("معمولی", "Normal"), AppLang.t("فاصلهٔ زیاد", "Large gap")),
+            { HandwritingSettings.screenGap(act) },
+            { HandwritingSettings.setScreenGap(act, it) }
+        )
+        check(
+            AppLang.t("پیش‌بینی واژهٔ بعد", "Predict the next word"),
+            HandwritingSettings.screenPredict(act)
+        ) { HandwritingSettings.setScreenPredict(act, it) }
+        check(
+            AppLang.t("ژست‌ها: دایره دور واژه = انتخاب؛ پایین و چپ = خط بعد", "Gestures: circle a word to select; down then left for a new line"),
+            HandwritingSettings.screenGestures(act)
+        ) { HandwritingSettings.setScreenGestures(act, it) }
+        check(
+            AppLang.t("تبدیل هنگام نوشتن (فقط ویرایشگر، کیبورد و تبدیل متن)", "Convert while writing (editor, keyboard and converter only)"),
+            HandwritingSettings.screenConvert(act)
+        ) { HandwritingSettings.setScreenConvert(act, it) }
+        val scripts = com.example.persianfontkeyboard.AncientScript.values()
+        val scriptTitle = AppLang.t("دبیرهٔ تبدیل", "Target script")
+        choice(
+            scriptTitle, "$scriptTitle: ",
+            scripts.map { it.title },
+            { HandwritingSettings.screenConvertScript(act).ordinal },
+            { HandwritingSettings.setScreenConvertScript(act, scripts[it]) }
+        )
+        check(
+            AppLang.t("خواندن واژه پس از نوشتن", "Read the word aloud after writing"),
+            HandwritingSettings.screenSpeak(act)
+        ) { HandwritingSettings.setScreenSpeak(act, it) }
+        fun tool(label: String, onClick: () -> Unit) = col.addView(android.widget.Button(act).apply {
+            isAllCaps = false
+            textSize = 12.5f
+            text = label
+            setOnClickListener { onClick() }
+        })
+        check(
+            AppLang.t("حالت چپ‌دست (✕ و دکمه‌ها قرینه)", "Left-handed layout (mirrored ✕ and buttons)"),
+            HandwritingSettings.screenLeftHanded(act)
+        ) { HandwritingSettings.setScreenLeftHanded(act, it) }
+        tool(AppLang.t("انتخاب دکمه‌های نوار", "Choose the bar buttons")) { ScreenInkBar.chooseButtons(act) }
+        tool(AppLang.t("راهنمای نوشتن روی صفحه", "Screen-writing guide")) { ScreenInkBar.showGuide(act) }
+        tool(AppLang.t("گزارش تمرین", "Practice report")) { ScreenInkTools.showReport(act) }
+        tool(AppLang.t("پشتیبان‌گیری از آموخته‌ها", "Back up learned data")) { ScreenInkTools.export(act) }
+        tool(AppLang.t("بازیابی آموخته‌ها", "Restore learned data")) { ScreenInkTools.import(act) }
+        col.addView(android.widget.Button(act).apply {
+            isAllCaps = false
+            textSize = 12.5f
+            text = AppLang.t("تمرین دست‌خط پهلوی کتابی", "Practice Book Pahlavi handwriting")
+            setOnClickListener { PahlaviPractice.show(act) }
+        })
+        col.addView(android.widget.Button(act).apply {
+            isAllCaps = false
+            textSize = 12.5f
+            text = AppLang.t("پاک کردن آموخته‌ها", "Clear what was learned")
+            setOnClickListener {
+                val n = ScreenInkMemory.count(act)
+                androidx.appcompat.app.AlertDialog.Builder(act)
+                    .setMessage(AppLang.t("$n نمونهٔ آموخته‌شده پاک شود؟", "Clear $n learned samples?"))
+                    .setPositiveButton(AppLang.t("پاک کن", "Clear")) { _, _ ->
+                        ScreenInkMemory.clear(act)
+                        ScreenInkData.clear(act)
+                    }
+                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                    .showStyled()
+            }
+        })
 
         // ------------------------------------------------------------- تطبیق و پیشنهاد واژه
         head(AppLang.t("تطبیق دست‌خط و پیشنهاد واژه", "Handwriting matching and word suggestions"))

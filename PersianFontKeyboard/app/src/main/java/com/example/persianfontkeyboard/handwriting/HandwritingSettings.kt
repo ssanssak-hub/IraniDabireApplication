@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard.handwriting
 
 import android.content.Context
+import com.example.persianfontkeyboard.AncientScript
 import com.example.persianfontkeyboard.AppLang
 
 /**
@@ -17,7 +18,10 @@ object HandwritingSettings {
     private const val KEY_AUTO_CLOUD = "auto_cloud_lookup"
     private const val KEY_PAD_WINDOW = "pad_window_enabled"
     private const val KEY_PAD_PLACE = "pad_place_"
-    private const val KEY_PAD_OFF_MODE = "pad_off_mode"
+    private const val KEY_PAD_OFF_MODE = "pad_off_mode_v2"
+    private const val KEY_SCREEN_IDLE = "screen_idle_ms"
+    private const val KEY_SCREEN_PEN_ONLY = "screen_pen_only"
+    private const val KEY_SCREEN_AUTO_SPACE = "screen_auto_space"
     private const val KEY_PAD_QUIET_MODE = "pad_quiet_mode"
     private const val KEY_PAD_QUIET_MIN = "pad_quiet_min_auto"
     private const val KEY_PAD_AUTO_CLOSE = "pad_auto_close"
@@ -59,11 +63,13 @@ object HandwritingSettings {
     const val OFF_TOAST = 0
     const val OFF_COMPACT = 1
     const val OFF_MENU = 2
+    const val OFF_SCREEN = 3
 
     fun offModeTitles(): List<String> = listOf(
         AppLang.t("فقط پیام کوتاه (هیچ پنجره‌ای باز نشود)", "Just a short message (open no window)"),
         AppLang.t("نوار کوچک نوشتن (بدون بخش‌های اضافه)", "Small writing bar (without the extras)"),
-        AppLang.t("پرسیدن: یک‌بار باز شود / نوار کوچک / تنظیمات", "Ask: open once / small bar / settings")
+        AppLang.t("پرسیدن: یک‌بار باز شود / نوار کوچک / تنظیمات", "Ask: open once / small bar / settings"),
+        AppLang.t("نوشتن روی خودِ صفحه، بدون پنجره (پیش‌فرض)", "Write on the screen itself, no window (default)")
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -110,12 +116,12 @@ object HandwritingSettings {
     fun setPadPlaceEnabled(c: Context, source: String, on: Boolean) =
         prefs(c).edit().putBoolean(KEY_PAD_PLACE + source, on).apply()
 
-    /** رفتار لمس آیکون وقتی پنجره غیرفعال است: [OFF_TOAST] / [OFF_COMPACT] / [OFF_MENU]. */
-    fun padOffMode(c: Context): Int = prefs(c).getInt(KEY_PAD_OFF_MODE, OFF_TOAST).coerceIn(0, 2)
-    fun setPadOffMode(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_OFF_MODE, v.coerceIn(0, 2)).apply()
+    /** رفتار لمس آیکون وقتی پنجره غیرفعال است: [OFF_TOAST] / [OFF_COMPACT] / [OFF_MENU] / [OFF_SCREEN]. */
+    fun padOffMode(c: Context): Int = prefs(c).getInt(KEY_PAD_OFF_MODE, OFF_SCREEN).coerceIn(0, 3)
+    fun setPadOffMode(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_OFF_MODE, v.coerceIn(0, 3)).apply()
 
-    /** در نوار کوچک: ۰ فهرست برای انتخاب، ۱ نوشتن خودکار اگر مطابقت کافی بود، ۲ همیشه بهترین نتیجه. */
-    fun padQuietMode(c: Context): Int = prefs(c).getInt(KEY_PAD_QUIET_MODE, 0).coerceIn(0, 2)
+    /** در نوشتن روی صفحه و نوار کوچک: ۰ فهرست برای انتخاب، ۱ نوشتن خودکار اگر مطابقت کافی بود، ۲ همیشه بهترین نتیجه. */
+    fun padQuietMode(c: Context): Int = prefs(c).getInt(KEY_PAD_QUIET_MODE, ScreenInkLogic.MODE_ALWAYS_BEST).coerceIn(0, 2)
     fun setPadQuietMode(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_QUIET_MODE, v.coerceIn(0, 2)).apply()
 
     /** کمترین مطابقت (٪) برای نوشتن خودکار بهترین نتیجه در نوار کوچک. */
@@ -141,6 +147,76 @@ object HandwritingSettings {
     /** حساسیت تطبیق: ۰ = سخت‌گیر، ۱ = متعادل، ۲ = آسان‌گیر. */
     fun padSensitivity(c: Context): Int = prefs(c).getInt(KEY_PAD_SENS, 1).coerceIn(0, 2)
     fun setPadSensitivity(c: Context, v: Int) = prefs(c).edit().putInt(KEY_PAD_SENS, v.coerceIn(0, 2)).apply()
+
+    /** مکث پس از نوشتن، پیش از تشخیص (نوشتن روی صفحه). */
+    val SCREEN_IDLE_LEVELS = listOf(600L, 900L, 1300L, 1800L)
+    fun screenIdleMs(c: Context): Long = prefs(c).getLong(KEY_SCREEN_IDLE, 900L).coerceIn(400L, 3000L)
+    fun setScreenIdleMs(c: Context, v: Long) = prefs(c).edit().putLong(KEY_SCREEN_IDLE, v).apply()
+
+    /** فقط قلم نوری بنویسد و انگشت مثل همیشه صفحه را لمس و پیمایش کند. */
+    fun screenPenOnly(c: Context): Boolean = prefs(c).getBoolean(KEY_SCREEN_PEN_ONLY, false)
+    fun setScreenPenOnly(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_SCREEN_PEN_ONLY, on).apply()
+
+    /** فاصلهٔ خودکار بین واژه‌ها. */
+    fun screenAutoSpace(c: Context): Boolean = prefs(c).getBoolean(KEY_SCREEN_AUTO_SPACE, true)
+    fun setScreenAutoSpace(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_SCREEN_AUTO_SPACE, on).apply()
+
+    /** کلید اصلی: خاموش = دکمه‌های ✍ پنهان و نوشتن با دست‌خط غیرفعال. */
+    fun handwritingEnabled(c: Context): Boolean = prefs(c).getBoolean("handwriting_enabled", true)
+    fun setHandwritingEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("handwriting_enabled", on).apply()
+
+    fun screenScribble(c: Context): Boolean = prefs(c).getBoolean("screen_scribble", true)
+    fun setScreenScribble(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_scribble", on).apply()
+
+    fun screenLearn(c: Context): Boolean = prefs(c).getBoolean("screen_learn", true)
+    fun setScreenLearn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_learn", on).apply()
+
+    fun screenFab(c: Context): Boolean = prefs(c).getBoolean("screen_fab", true)
+    fun setScreenFab(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_fab", on).apply()
+
+    /** ۰ رنگ برنامه، ۱ رنگ متن، ۲ آبی، ۳ قرمز، ۴ سبز. */
+    fun screenPenColor(c: Context): Int = prefs(c).getInt("screen_pen_color", 0).coerceIn(0, 4)
+    fun setScreenPenColor(c: Context, v: Int) = prefs(c).edit().putInt("screen_pen_color", v).apply()
+
+    /** ۰ نازک، ۱ معمولی، ۲ کلفت. */
+    fun screenPenWidth(c: Context): Int = prefs(c).getInt("screen_pen_width", 1).coerceIn(0, 2)
+    fun setScreenPenWidth(c: Context, v: Int) = prefs(c).edit().putInt("screen_pen_width", v).apply()
+
+    /** فاصله‌ای که دو نوشته را دو واژه می‌کند: ۰ خاموش، ۱ کم، ۲ معمولی، ۳ زیاد. */
+    fun screenGap(c: Context): Int = prefs(c).getInt("screen_gap", 2).coerceIn(0, 3)
+    fun setScreenGap(c: Context, v: Int) = prefs(c).edit().putInt("screen_gap", v).apply()
+
+    fun screenPredict(c: Context): Boolean = prefs(c).getBoolean("screen_predict", true)
+    fun setScreenPredict(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_predict", on).apply()
+
+    fun screenGestures(c: Context): Boolean = prefs(c).getBoolean("screen_gestures", true)
+    fun setScreenGestures(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_gestures", on).apply()
+
+    fun screenConvert(c: Context): Boolean = prefs(c).getBoolean("screen_convert", false)
+    fun setScreenConvert(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_convert", on).apply()
+
+    fun screenConvertScript(c: Context): AncientScript =
+        AncientScript.values().firstOrNull { it.name == prefs(c).getString("screen_convert_script", null) }
+            ?: AncientScript.BOOK_PAHLAVI
+    fun setScreenConvertScript(c: Context, v: AncientScript) = prefs(c).edit().putString("screen_convert_script", v.name).apply()
+
+    fun screenSpeak(c: Context): Boolean = prefs(c).getBoolean("screen_speak", false)
+    fun setScreenSpeak(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_speak", on).apply()
+
+    fun screenCollapsed(c: Context): Boolean = prefs(c).getBoolean("screen_collapsed", false)
+    fun setScreenCollapsed(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_collapsed", on).apply()
+
+    fun screenLeftHanded(c: Context): Boolean = prefs(c).getBoolean("screen_left_handed", false)
+    fun setScreenLeftHanded(c: Context, on: Boolean) = prefs(c).edit().putBoolean("screen_left_handed", on).apply()
+
+    /** شناسهٔ دکمه‌هایی که کاربر از نوار برداشته است (ثابت‌های [ScreenInkBar]). */
+    fun screenHiddenKeys(c: Context): Set<String> =
+        prefs(c).getString("screen_hidden_keys", "").orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+    fun setScreenHiddenKeys(c: Context, keys: Set<String>) =
+        prefs(c).edit().putString("screen_hidden_keys", keys.joinToString(",")).apply()
+
+    fun screenGuideSeen(c: Context): Boolean = prefs(c).getBoolean("screen_guide_seen", false)
+    fun setScreenGuideSeen(c: Context) = prefs(c).edit().putBoolean("screen_guide_seen", true).apply()
 
     // ------------------------------------------------------------- رندر خودکار حروف
 

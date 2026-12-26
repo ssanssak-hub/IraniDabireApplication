@@ -129,7 +129,7 @@ object OfflineTalarFiles {
         val now = System.currentTimeMillis()
         // پیوست‌های محلیِ تالار آنلاین هم صاحب دارند
         @Suppress("NAME_SHADOWING")
-        val referenced = referenced + TalarLocalOutbox.referencedFileIds(c)
+        val referenced = referenced + TalarLocalOutbox.referencedFileIds(c) + SavedLocal.referencedFileIds(c)
         for (f in files) {
             if (f.name.endsWith(TMP_SUFFIX)) {
                 if (now - f.lastModified() > 10 * 60 * 1000L) f.delete()
@@ -150,7 +150,7 @@ object OfflineTalarFiles {
     }
 
     fun clearAll(c: Context) {
-        val keep = TalarLocalOutbox.referencedFileIds(c)
+        val keep = TalarLocalOutbox.referencedFileIds(c) + SavedLocal.referencedFileIds(c)
         dir(c).listFiles()?.forEach { if (it.name !in keep) it.delete() }
     }
 }

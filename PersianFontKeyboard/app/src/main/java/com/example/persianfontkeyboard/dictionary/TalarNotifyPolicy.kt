@@ -1,9 +1,10 @@
 package com.example.persianfontkeyboard.dictionary
 
-/** دو تالار عمومی برنامه. */
+/** دو تالار عمومی برنامه (و «ذخیره‌شده‌ها» برای پیام زمان‌بندی‌شده). */
 enum class TalarHall(val key: String) {
     ONLINE("online"),
-    OFFLINE("offline");
+    OFFLINE("offline"),
+    SAVED("saved");
 
     companion object {
         fun fromKey(k: String?): TalarHall? = values().firstOrNull { it.key == k }

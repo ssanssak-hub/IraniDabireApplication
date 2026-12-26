@@ -307,6 +307,10 @@ object TalarNotifier {
         TalarHall.OFFLINE -> kotlinx.coroutines.withContext(Dispatchers.Main) {
             OfflineTalarEngine.send(text) == OfflineTalarEngine.SendResult.OK
         }
+        // پایان مهلت = نوشته در صف محلی Firestore است و خودش همگام می‌شود؛ دوباره فرستادن پیام تکراری می‌سازد
+        TalarHall.SAVED -> withTimeoutOrNull(8_000L) {
+            runCatching { SavedMessagesRepository.addNote(text) }.isSuccess
+        } ?: true
     }
 
     /** پاسخ مستقیم از داخل اعلان. */
@@ -319,6 +323,7 @@ object TalarNotifier {
             TalarHall.OFFLINE -> kotlinx.coroutines.withContext(Dispatchers.Main) {
                 OfflineTalarEngine.send(text) == OfflineTalarEngine.SendResult.OK
             }
+            TalarHall.SAVED -> trySend(c, hall, text)
         }
         if (ok) postMine(app, hall, text) else refresh(app, hall)
     }

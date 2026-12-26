@@ -122,6 +122,7 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var searchBox: EditText
     private lateinit var searchCount: TextView
     private var searchQuery = ""
+    private var unreadSince = 0L
     private var searchHits: List<String> = emptyList()
     private var searchIdx = -1
 
@@ -162,6 +163,7 @@ class TalarActivity : BaseDictActivity() {
     private lateinit var emojiBtn: TextView
     private lateinit var kb: AppKeyboardAttach
     private var emojiVer = -1
+    private val speaker by lazy { ChatSpeaker(this) }
 
     // پیام‌های پین‌شده (برای همه؛ فقط ادمین پین می‌کند)
     private var pins: List<PinnedMessage> = emptyList()
@@ -177,6 +179,18 @@ class TalarActivity : BaseDictActivity() {
         localViews = OfflineTalarAttachViews(this, { rebuildRows() }) { _ -> AppLang.t("من", "Me") }.also { it.localOnly = true }
         addBarAction(AppLang.t("راهنما", "Help")) { showHelp() }
         addBarAction("🔍") { toggleSearch() }
+        addBarAction("#") {
+            ChatTags.show(this, (older + live).map { it.text }) { tag ->
+                if (searchBar.visibility != View.VISIBLE) toggleSearch()
+                searchBox.setText(tag)
+            }
+        }
+        addBarAction("🧾") {
+            val hidden = TalarLocalOutbox.hidden(this)
+            ChatSummary.show(this, unreadSince, (older + live).distinctBy { it.id }
+                .filter { it.senderId !in hidden && it.text.isNotEmpty() }
+                .sortedBy { it.at }.map { it.at to (it.senderName + ": " + it.text) })
+        }
         addBarAction("🔔") { TalarNotifier.showMuteDialog(this, TalarHall.ONLINE) }
         addBarAction("🖼") { showMyBackground() }
         addBarAction(AppLang.t("🔖 ذخیره‌شده‌ها", "🔖 Saved")) {
@@ -432,25 +446,25 @@ class TalarActivity : BaseDictActivity() {
         }
         sendBtn = SendIconButton.create(this).apply {
             setOnClickListener { submit() }
-            // ضربهٔ طولانی روی ارسال: انتخاب افکت متحرک (مثل تلگرام)
-            setOnLongClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                openEffectPicker()
-                true
-            }
-            contentDescription = AppLang.t("ارسال (ضربهٔ طولانی: افکت متحرک)", "Send (long-press: animated effect)")
+            // ضربهٔ طولانی روی ارسال: زمان‌بندی، بازنویسی هوشمند، ترجمه، افکت (مثل تلگرام)
+            setOnLongClickListener { showSendMenu(this); true }
+            contentDescription = AppLang.t("ارسال (ضربهٔ طولانی: گزینه‌های بیشتر)", "Send (long-press: more options)")
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        row.addView(aiBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         row.addView(emojiBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         row.addView(box, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(2) })
         // موتور تبدیل صدا به متن و موتور گفتار (همان آیکون‌های بالای ویرایشگر اصلی)
         row.addView(VoiceInputButtons.micButton(this, speechInput, box, 36))
         row.addView(VoiceInputButtons.speakButton(this, box, 36))
         row.addView(com.example.persianfontkeyboard.translate.TranslateQuick.button(this, box, "talar", 36))
+        row.addView(label("📎", 20f).apply {
+            gravity = Gravity.CENTER
+            contentDescription = AppLang.t("پیوست", "Attach")
+            setOnClickListener { attachHost.showMenu() }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
         row.addView(sendBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) })
         composer.addView(row, lp(6))
         val extras = WrapLayout(this).apply { hSpacing = dp(6); vSpacing = dp(4) }
@@ -459,14 +473,15 @@ class TalarActivity : BaseDictActivity() {
             setPadding(dp(10), dp(5), dp(10), dp(5))
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(-2, -2))
-        extra("📎 " + AppLang.t("پیوست", "Attach")) { attachHost.showMenu() }
         extra("🎙 " + AppLang.t("وویس", "Voice")) { attachHost.showVoice() }
         extra("📚 " + AppLang.t("واژه از فرهنگ", "Dictionary word")) {
             TalarWordPicker.show(this) { VoiceInputButtons.insertAtCursor(box, it) }
         }
-        extra("⏰ " + AppLang.t("زمان‌بندی", "Schedule")) {
-            TalarScheduler.show(this, TalarHall.ONLINE, box.text.toString())
-        }
+        extras.addView(aiBtn.apply {
+            textSize = 16f
+            background = roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 12)
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+        }, LinearLayout.LayoutParams(-2, -2))
         composer.addView(extras, lp(6))
         refreshAiBtn()
         box.addTextChangedListener(object : TextWatcher {
@@ -494,6 +509,7 @@ class TalarActivity : BaseDictActivity() {
         kb.gifSender = { f -> sendGifLocal(f) }
         composer.addView(kb.selector(), lp(4))
         composer.addView(DictFontPrefs.checkBox(this) { applyChatFont() }, lp(0))
+        ChatDrafts.restore(box, "online")
         rebuildRows() // پیوست‌های محلی حتی پیش از رسیدن پیام‌های سرور دیده شوند
 
         // «برگشت» ابتدا انتخاب چندتایی را می‌بندد
@@ -556,6 +572,8 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onStart() {
         super.onStart()
+        unreadSince = ChatSummary.lastSeen(this, TalarHall.ONLINE)
+        ChatReminders.rearm(this)
         // صفحهٔ تالار جلوی چشم است: اعلان‌های این تالار برداشته می‌شوند و تا بسته شدن صفحه اعلان تازه نمی‌آید
         TalarScreen.onlineVisible = true
         // پیام‌های زمان‌بندی‌شده تا وقتی صفحه باز است سر وقت فرستاده می‌شوند
@@ -582,6 +600,8 @@ class TalarActivity : BaseDictActivity() {
     }
 
     override fun onStop() {
+        ChatSummary.markSeen(this, TalarHall.ONLINE)
+        if (editTarget == null) ChatDrafts.save(this, "online", box.text.toString())
         TalarScreen.onlineVisible = false
         scheduleJob?.cancel()
         userBg?.stop()
@@ -603,6 +623,7 @@ class TalarActivity : BaseDictActivity() {
 
     override fun onDestroy() {
         localViews?.release()
+        speaker.release()
         gen++
         handler.removeCallbacksAndMessages(null)
         listener?.remove()
@@ -1260,7 +1281,7 @@ class TalarActivity : BaseDictActivity() {
     // ─────────────────────────────────────────────────────────────
 
     private fun refreshAiBtn() {
-        aiBtn.background = if (askToggle) roundBg(color(R.attr.appAccent), 0, 20) else null
+        aiBtn.background = if (askToggle) roundBg(color(R.attr.appAccent), 0, 12) else roundBg(color(R.attr.appSurface), color(R.attr.appAccent), 12)
         aiBtn.alpha = if (askToggle) 1f else 0.7f
     }
 
@@ -1295,6 +1316,31 @@ class TalarActivity : BaseDictActivity() {
         // وقتی کیبورد اپلیکیشن باز است، کیبورد گوشی نباید باز شود
         if (kb.isAppKeyboardVisible()) return
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(box, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    /** نگه‌داشتن دکمهٔ ارسال (مثل تلگرام). */
+    private fun showSendMenu(anchor: View) {
+        SendHoldMenu.show(this, anchor, listOf(
+            SendHoldMenu.Item(AppLang.t("⏰ ارسال زمان‌بندی‌شده", "⏰ Schedule message")) {
+                TalarScheduler.show(this, TalarHall.ONLINE, box.text.toString()) { box.setText("") }
+            },
+            SendHoldMenu.Item(AppLang.t("✨ بازنویسی با هوش مصنوعی", "✨ Rewrite with AI")) {
+                AiRewriteSheet.show(this, box.text.toString(), "talar",
+                    { box.setText(it.take(ChatRepository.MAX_LEN)) },
+                    { box.setText(it.take(ChatRepository.MAX_LEN)); submit() })
+            },
+            SendHoldMenu.Item(AppLang.t("🌐 ترجمه پیش از ارسال", "🌐 Translate before sending")) {
+                com.example.persianfontkeyboard.translate.TranslateQuick.openSheet(this, box.text.toString(), "talar", box)
+            },
+            SendHoldMenu.Item(AppLang.t("𐭯 تبدیل به دبیرهٔ ایرانی", "𐭯 Iranian script")) {
+                ScriptSend.show(this, box.text.toString()) { box.setText(it.take(ChatRepository.MAX_LEN)) }
+            },
+            // تالار آنلاین فقط متن می‌فرستد؛ کارت فقط روی همین گوشی می‌ماند (یا به اشتراک گذاشته می‌شود)
+            SendHoldMenu.Item(AppLang.t("🖼 ساخت کارت تصویری", "🖼 Make an image card")) {
+                MessageCard.show(this, box.text.toString()) { sendLocalOnly(it, "") }
+            },
+            SendHoldMenu.Item(AppLang.t("🎉 ارسال با افکت متحرک", "🎉 Send with animated effect")) { openEffectPicker() }
+        ))
     }
 
     private fun submit() {
@@ -1482,6 +1528,8 @@ class TalarActivity : BaseDictActivity() {
         }
         add(AppLang.t("↩ پاسخ", "↩ Reply")) { startReply(m) }
         add(AppLang.t("👥 لیست واکنش‌دهنده‌ها", "👥 Reactors list")) { showReactors(m) }
+        add(AppLang.t("🖼 کارت تصویری", "🖼 Image card")) { MessageCard.show(this, m.text) }
+        add(AppLang.t("🔔 یادم بینداز", "🔔 Remind me")) { ChatReminders.pick(this, TalarHall.ONLINE, m.text) }
         add(AppLang.t("🔊 خواندن با صدا", "🔊 Read aloud")) { com.example.persianfontkeyboard.SpeechQuick.speak(this, com.example.persianfontkeyboard.SpeechQuick.chatSafe(m.text)) }
         add(AppLang.t("🎙 تبدیل به وویس (فقط برای من)", "🎙 Convert to voice (only for me)")) { textToLocalVoice(m.text) }
         if (!owner && !m.isAi && m.senderId.isNotBlank()) {
@@ -1881,6 +1929,8 @@ class TalarActivity : BaseDictActivity() {
      */
     private fun react(m: ChatMessage, emoji: String, animated: Boolean = ReactionSource.isAnimated(this, emoji)) {
         if (banned) return
+        // واکنش متحرکِ تازه، مثل تلگرام تمام‌صفحه پخش می‌شود
+        if (animated && m.reactionsAnim[myUid] != emoji) com.example.persianfontkeyboard.EffectPlayer.play(this, emoji)
         lifecycleScope.launch {
             runSafely { ChatRepository.react(m, emoji, animated) }.onFailure { toast(friendlyError(it)) }
         }
@@ -2159,16 +2209,16 @@ class TalarActivity : BaseDictActivity() {
             bubble.addView(q, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
         }
 
-        bubble.addView(
-            TextView(this).apply {
-                EmojiText.setText(this, highlightSearch(mentionSpans(m.text, textCol, mine)))
-                DictFontPrefs.apply(this, 14.5f, 16f)
-                setTextColor(textCol)
-                setLineSpacing(0f, 1.2f)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
-            },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }
-        )
+        val body = TextView(this).apply {
+            EmojiText.setText(this, highlightSearch(mentionSpans(m.text, textCol, mine)))
+            DictFontPrefs.apply(this, 14.5f, 16f)
+            setTextColor(textCol)
+            setLineSpacing(0f, 1.2f)
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+        }
+        bubble.addView(body, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+        speaker.bind(m.id, body, m.text) { highlightSearch(mentionSpans(m.text, textCol, mine)) }
+        bubble.addView(speaker.icon(m.id, textCol))
         com.example.persianfontkeyboard.translate.TranslateInline.attach(this, bubble, m.text, textCol, "talar")
 
         // زمان و وضعیت
@@ -2194,7 +2244,7 @@ class TalarActivity : BaseDictActivity() {
             },
             LinearLayout.LayoutParams(-2, -2)
         )
-        bubble.addView(metaRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        bubble.addView(metaRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2); gravity = Gravity.END })
 
         // واکنش‌ها: دو جایگاه جدا (ثابت و متحرک)؛ هر کاربر می‌تواند از هر کدام یکی زده باشد
         if (m.reactions.isNotEmpty() || m.reactionsAnim.isNotEmpty()) {

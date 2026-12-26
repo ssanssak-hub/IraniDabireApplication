@@ -508,11 +508,14 @@ class PlayScreen(private val st: GameStyle, private val vm: WordGameViewModel, p
                     a,
                     com.example.persianfontkeyboard.handwriting.HandwritingPad.Target(
                         insert = { piece -> vm.submitHandwriting(piece) },
-                        source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD
+                        source = com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD,
+                        anchor = { bPen },
+                        alive = { bPen.isShown }
                     )
                 )
             }
         }
+        act?.let { com.example.persianfontkeyboard.handwriting.ScreenInkFab.attach(it, bPen, com.example.persianfontkeyboard.handwriting.HandwritingQuick.SRC_PAD) }
         voiceRow.addView(bSpeak, st.lp(0, 1f))
         voiceRow.addView(bMic, st.lp(0, 1f))
         voiceRow.addView(bPen, st.lp(0, 1f))
