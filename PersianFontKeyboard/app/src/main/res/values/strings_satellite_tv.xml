@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- تماشای آنلاین شبکه‌های ماهواره‌ای: عنوان صفحه‌ها در مانیفست -->
-    <string name="label_satellite_tv_activity">تماشای آنلاین شبکه‌های ماهواره‌ای</string>
-    <string name="label_satellite_tv_player_activity">تماشای آنلاین شبکه‌های ماهواره‌ای (پخش‌کننده)</string>
-    <string name="label_translate_dub_settings_activity">تنظیمات ترجمه و دوبله</string>
-</resources>

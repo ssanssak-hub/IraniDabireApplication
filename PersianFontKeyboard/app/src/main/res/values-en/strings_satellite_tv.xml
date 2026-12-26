@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Watch satellite channels online: screen titles used in the manifest -->
-    <string name="label_satellite_tv_activity">Watch satellite channels online</string>
-    <string name="label_satellite_tv_player_activity">Watch satellite channels online (player)</string>
-    <string name="label_translate_dub_settings_activity">Translation and dubbing settings</string>
-</resources>
