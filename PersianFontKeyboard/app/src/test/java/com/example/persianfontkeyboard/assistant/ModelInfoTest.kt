@@ -47,4 +47,15 @@ class ModelInfoTest {
         val text = AttachReader.zipText(zip("notes.txt" to "salam", "p.bin" to "xx").inputStream())
         assertTrue("salam" in text && "p.bin" in text)
     }
+
+    @Test fun unsupportedFormatsExplainWhy() {
+        fun why(vararg names: String) = ModelInfo.unsupported(names.toList()).orEmpty()
+        assertTrue("AWQ" in why("qwen-awq.safetensors"))
+        assertTrue("SafeTensors" in why("model.safetensors", "config.json"))
+        assertTrue("NVIDIA" in why("rank0.engine"))
+        assertTrue("ExecuTorch" in why("llama.pte"))
+        assertTrue("litertlm" in why("gemma.tflite"))
+        assertTrue("genai_config.json" in why("model.onnx"))
+        assertTrue(why("notes.txt").isEmpty())
+    }
 }

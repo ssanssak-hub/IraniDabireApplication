@@ -21,6 +21,30 @@ object ModelInfo {
         if (file.isDirectory) ONNX.takeIf { File(file, ONNX_CONFIG).isFile }
         else file.inputStream().use { format(head(it)) }
 
+    /**
+     * قالب‌هایی که موتوری برای اجرایشان در برنامه نیست: دلیل و راه جایگزین، یا null.
+     * [names]: نام فایل انتخاب‌شده و فایل‌های داخل بسته یا پوشه.
+     */
+    fun unsupported(names: List<String>): String? {
+        val all = names.map { it.lowercase() }
+        fun has(vararg ext: String) = all.any { n -> ext.any { n.endsWith(it) } }
+        return when {
+            has(".safetensors") && all.any { "awq" in it } ->
+                "مدل AWQ برای کارت گرافیک رایانه ساخته شده و روی گوشی اجرا نمی‌شود. نسخهٔ GGUF (Q4_K_M) همین مدل را بگیرید."
+            has(".safetensors") ->
+                "فایل SafeTensors فقط وزن‌های مدل است و مستقیم اجرا نمی‌شود. نسخهٔ GGUF یا litertlm همین مدل را بگیرید، " +
+                    "یا روی رایانه با convert_hf_to_gguf.py (از llama.cpp) به GGUF تبدیل کنید."
+            has(".engine", ".trt", ".plan") ->
+                "موتور TensorRT فقط روی کارت گرافیک NVIDIA کار می‌کند و روی گوشی اجرا نمی‌شود."
+            has(".pte") -> "مدل ExecuTorch (‎.pte) هنوز پشتیبانی نمی‌شود. نسخهٔ litertlm یا GGUF همین مدل را بگیرید."
+            has(".tflite", ".task") ->
+                "فایل ‎.tflite یا ‎.task تنها برای گفت‌وگو کافی نیست. نسخهٔ litertlm (قالب تازهٔ TFLite برای مدل‌های زبانی) را بگیرید."
+            has(".onnx") ->
+                "فایل ONNX تنها کافی نیست: توکن‌ساز و genai_config.json هم لازم است. کل پوشهٔ مدل یا zip آن را اضافه کنید."
+            else -> null
+        }
+    }
+
     private fun head(input: InputStream): String {
         val bytes = ByteArray(8)
         var n = 0

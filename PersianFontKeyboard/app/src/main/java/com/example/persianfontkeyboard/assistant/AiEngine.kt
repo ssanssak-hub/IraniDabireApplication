@@ -35,8 +35,9 @@ interface AiEngine {
     fun close()
 }
 
-private class LiteRtEngine(context: Context, model: File, gpu: Boolean, vision: Boolean, audio: Boolean, threads: Int, maxTokens: Int?) : AiEngine {
-    private val engine = Engine(EngineConfig(modelPath = model.path, backend = if (gpu) Backend.GPU() else Backend.CPU(threads), maxNumTokens = maxTokens,
+private class LiteRtEngine(context: Context, model: File, npu: Boolean, gpu: Boolean, vision: Boolean, audio: Boolean, threads: Int, maxTokens: Int?) : AiEngine {
+    private val engine = Engine(EngineConfig(modelPath = model.path, backend = if (npu) Backend.NPU(nativeLibraryDir = context.applicationInfo.nativeLibraryDir)
+        else if (gpu) Backend.GPU() else Backend.CPU(threads), maxNumTokens = maxTokens,
         visionBackend = if (!vision) null else if (gpu) Backend.GPU() else Backend.CPU(), audioBackend = if (audio) Backend.CPU() else null, cacheDir = context.cacheDir.path))
 
     init { engine.initialize() }
@@ -199,15 +200,17 @@ object AiRuntime {
     private fun load(c: Context, images: Boolean, sound: Boolean): AiEngine {
         val model = AiModel.file(c)
         check(model.exists()) { "مدل نصب نیست" }
-        // اگر بار قبلی با GPU برنامه بسته شده، به CPU برمی‌گردد
-        if (crashedWhileLoading(c) != null && AiModel.useGpu(c)) {
+        // اگر بار قبلی با شتاب‌دهنده برنامه بسته شده، به CPU برمی‌گردد
+        if (crashedWhileLoading(c) != null && (AiModel.useGpu(c) || AiModel.useNpu(c))) {
             AiModel.setGpu(c, false)
-            AiData.error(c, "بار کردن با GPU برنامه را بست؛ GPU خاموش شد")
+            AiModel.setNpu(c, false)
+            AiData.error(c, "بار کردن با شتاب‌دهنده برنامه را بست؛ GPU و NPU خاموش شدند")
         }
         val gpu = AiModel.useGpu(c)
+        val npu = AiModel.useNpu(c)
         val plan = AiModel.plan(c)
         // availMem بعد از بار شدن مدل کم می‌شود؛ مدل بارشده فقط به خاطر آن دوباره بار نشود
-        val base = "${model.path}|${model.lastModified()}|$gpu"
+        val base = "${model.path}|${model.lastModified()}|$gpu|$npu"
         // موتور با بخش تصویر، برای متن هم می‌ماند تا دوباره بار نشود
         val vision = images || !plan.tight && loaded.startsWith("$base|true|")
         val audio = sound || !plan.tight && loaded == "$base|$vision|true"
@@ -221,17 +224,19 @@ object AiRuntime {
             if (format == ModelInfo.GGUF) GgufEngine(model, plan)
             else if (format == ModelInfo.ONNX) OnnxEngine(model, plan)
             else {
-                // به ترتیب: خواستهٔ کاربر، CPU، و در آخر تنظیم پیش‌فرض خود مدل
-                val attempts = listOf(gpu to plan.liteTokens, false to plan.liteTokens, false to null).distinct()
+                // به ترتیب: NPU (اگر روشن است)، خواستهٔ کاربر برای GPU، CPU، و در آخر تنظیم پیش‌فرض خود مدل
+                // هر تلاش: (NPU، GPU، سقف توکن)
+                val attempts = (if (npu) listOf(Triple(true, false, plan.liteTokens)) else emptyList()) +
+                    listOf(Triple(false, gpu, plan.liteTokens), Triple(false, false, plan.liteTokens), Triple(false, false, null)).distinct()
                 var result: AiEngine? = null
                 var failure: Throwable? = null
-                for ((useGpu, tokens) in attempts) {
+                for ((useNpu, useGpu, tokens) in attempts) {
                     try {
-                        result = LiteRtEngine(c, model, useGpu, vision, audio, plan.threads, tokens)
+                        result = LiteRtEngine(c, model, useNpu, useGpu, vision, audio, plan.threads, tokens)
                         break
                     } catch (t: Throwable) {
                         failure = t
-                        AiData.error(c, "بار کردن مدل (GPU=$useGpu, tokens=$tokens): ${t.message}")
+                        AiData.error(c, "بار کردن مدل (NPU=$useNpu, GPU=$useGpu, tokens=$tokens): ${t.message}")
                     }
                 }
                 result ?: throw failure!!

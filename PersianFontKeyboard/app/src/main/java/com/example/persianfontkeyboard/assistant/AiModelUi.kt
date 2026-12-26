@@ -179,6 +179,11 @@ object AiModelUi {
             isChecked = AiModel.useGpu(app)
             setOnCheckedChangeListener { _, on -> AiModel.setGpu(app, on) }
         })
+        box.addView(CheckBox(act).apply {
+            text = "استفاده از NPU (آزمایشی؛ مدل litertlm ساخته‌شده برای تراشهٔ همین گوشی. اگر نشد، خودکار GPU یا CPU)"
+            isChecked = AiModel.useNpu(app)
+            setOnCheckedChangeListener { _, on -> AiModel.setNpu(app, on) }
+        })
         val evalText = TextView(act).also { box.addView(it) }
         val eval = button("") { if (AiEvalRun.running) AiEvalRun.cancel() else AiEvalRun.start(app) }
         button("تاریخچهٔ آزمون‌ها") { history(act) }
@@ -248,13 +253,14 @@ object AiModelUi {
         val installed = AiModel.installed(app)
         lines.add(if (installed.isEmpty()) "❌ هیچ مدلی نصب نیست" else "مدل‌های نصب‌شده: " + installed.joinToString("، ") { AiModel.title(it) } +
             "\nمدل فعال: " + AiModel.title(AiModel.activeId(app)))
-        AiRuntime.crashedWhileLoading(app)?.let { lines.add("⚠️ برنامه هنگام بار کردن $it بسته شده؛ مدل سبک‌تر بگیرید و GPU را خاموش کنید") }
+        AiRuntime.crashedWhileLoading(app)?.let { lines.add("⚠️ برنامه هنگام بار کردن $it بسته شده؛ مدل سبک‌تر بگیرید و GPU و NPU را خاموش کنید") }
         if (specs.freeRam < 1_000_000_000L) lines.add("⚠️ رم آزاد کم است؛ برنامه‌های دیگر را ببندید")
         if (specs.freeSpace < 500_000_000L) lines.add("⚠️ فضای خالی کم است")
         if (installed.isNotEmpty()) AiModel.plan(app).let {
             lines.add("مدیر منابع: سطح ${it.step} از ۳ • حافظهٔ گفت‌وگو ${it.context} توکن • ${it.threads} رشتهٔ پردازنده")
         }
         lines.add("GPU: " + if (AiModel.useGpu(app)) "روشن" else "خاموش")
+        lines.add("NPU: " + if (AiModel.useNpu(app)) "روشن" else "خاموش")
         if (!AssistantPrefs.flag(app, "useModel", false)) lines.add("ℹ️ «استفاده از مدل برای جمله‌های نفهمیده» در تنظیمات دستیار خاموش است")
         lines.add("\nخطاهای اخیر:\n" + AiData.errors(app).ifBlank { "ثبت نشده" })
         return lines.joinToString("\n")

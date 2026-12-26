@@ -93,6 +93,8 @@ object AiModel {
 
     fun useGpu(c: Context) = prefs(c).getBoolean("gpu", false)
     fun setGpu(c: Context, on: Boolean) = prefs(c).edit().putBoolean("gpu", on).apply()
+    fun useNpu(c: Context) = prefs(c).getBoolean("npu", false)
+    fun setNpu(c: Context, on: Boolean) = prefs(c).edit().putBoolean("npu", on).apply()
 
     fun activate(c: Context, id: String): String {
         if (!isInstalled(c, id)) return "اول این مدل را دانلود کنید"
@@ -241,7 +243,8 @@ object AiModel {
             model != null -> adopt(c, temp, model)
             ModelInfo.format(stage) == ModelInfo.ONNX ->
                 adopt(c, stage, name.replace(Regex("(\\.tar)?\\.[A-Za-z0-9]+$"), "") + ".onnx")
-            else -> "مدلی پیدا نشد (gguf، litertlm یا پوشهٔ ONNX دارای genai_config.json)"
+            else -> ModelInfo.unsupported(listOf(name) + stage.list().orEmpty())
+                ?: "مدلی پیدا نشد (gguf، litertlm یا پوشهٔ ONNX دارای genai_config.json)"
         }
     }
 
@@ -263,7 +266,8 @@ object AiModel {
                 c.contentResolver.openInputStream(uri)!!.use { src -> File(stage, child).outputStream().use { out -> src.copyTo(out, 1 shl 16) } }
             }
         }
-        if (ModelInfo.format(stage) != ModelInfo.ONNX) "در این پوشه genai_config.json نیست (پوشهٔ خود مدل را انتخاب کنید)"
+        if (ModelInfo.format(stage) != ModelInfo.ONNX) ModelInfo.unsupported(stage.list().orEmpty().toList())
+            ?: "در این پوشه genai_config.json نیست (پوشهٔ خود مدل را انتخاب کنید)"
         else adopt(c, stage, "$folder.onnx")
     }
 
