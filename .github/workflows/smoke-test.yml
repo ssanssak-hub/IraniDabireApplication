@@ -13,6 +13,11 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/local/share/boost
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
@@ -36,12 +41,17 @@ jobs:
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0"
           echo "sdk.dir=$SDK" > PersianFontKeyboard/local.properties
+      # ساخت پیش از روشن کردن شبیه‌ساز، تا حافظه و زمان آن هدر نرود
+      - name: Build test APKs
+        working-directory: PersianFontKeyboard
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain
       - name: Run smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
-          disk-size: 8192M
+          disk-size: 6144M
+          ram-size: 4096M
           working-directory: PersianFontKeyboard
           script: gradle :app:connectedDebugAndroidTest --no-daemon --console=plain -Pandroid.testInstrumentationRunnerArguments.class=com.example.persianfontkeyboard.SmokeTest || { adb logcat -d -b crash > crash.log; exit 1; }
       - uses: actions/upload-artifact@v7
