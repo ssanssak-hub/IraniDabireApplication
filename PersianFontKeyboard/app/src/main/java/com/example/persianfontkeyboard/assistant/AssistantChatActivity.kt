@@ -543,6 +543,8 @@ class AssistantChatActivity : ComponentActivity() {
             askPassword("پشتیبان‌گیری", confirm = true) { password = it; backupTo.launch("dabireh-chats.dbchat") }
         }
         item("♻ بازیابی پشتیبان") { restoreFrom.launch(arrayOf("*/*")) }
+        item("🔎 جستجو در همین گفت‌وگو") { findInChat() }
+        item("📄 PDF کل گفت‌وگو") { exportChat() }
         item("📚 پوشهٔ دانش من") { knowledgeMenu() }
         item("📌 پاسخ‌های سنجاق‌شده") { pinMenu() }
         item("📌 سنجاق این گفت‌وگو", ChatStore.current.pinned) { ChatStore.current.pinned = !ChatStore.current.pinned; ChatStore.save(applicationContext) }
@@ -852,6 +854,7 @@ class AssistantChatActivity : ComponentActivity() {
                 show(); ask(last.first)
             }
         })
+        extras.addView(pill("✨ تغییر پاسخ") { rewrite(reply) })
         extras.addView(pill("🌿 شاخه") { branch(ChatStore.current.turns.indexOfFirst { it.second == reply.tag }) })
         extras.addView(pill("💡 پرسش بعدی") {
             if (working == null) suggest(ChatStore.current.turns.lastOrNull()?.first.orEmpty(), answerText())
@@ -1200,7 +1203,7 @@ class AssistantChatActivity : ComponentActivity() {
             val q = search.text.toString().trim()
             val found = ChatStore.chats.filter { c ->
                 (filter.isEmpty() || filter == "📁" + c.folder || c.tagList().any { filter == "#$it" }) &&
-                    (q.isEmpty() || c.turns.any { q in it.first || q in it.second } || q in c.draft || q in c.folder || q in c.tags)
+                    (q.isEmpty() || c.turns.any { q in it.first || q in it.second } || q in c.name || q in c.draft || q in c.folder || q in c.tags)
             }.sortedByDescending { it.pinned }
             if (found.isEmpty()) list.addView(TextView(this).apply { text = "گفت‌وگویی نیست"; setTextColor(faded); setPadding(px(12), px(12), px(12), 0) })
             found.forEach { chat ->
@@ -1214,6 +1217,9 @@ class AssistantChatActivity : ComponentActivity() {
                         val menu = PopupMenu(this@AssistantChatActivity, this)
                         menu.menu.add("اشتراک").setOnMenuItemClickListener {
                             share(chat.turns.joinToString("\n\n") { "🧑 ${it.first}\n🤖 ${plain(it.second)}" }); true
+                        }
+                        menu.menu.add("✏️ تغییر نام").setOnMenuItemClickListener {
+                            rename(chat) { render() }; true
                         }
                         menu.menu.add("📁 پوشه و برچسب").setOnMenuItemClickListener {
                             organize(chat) { refreshFilters(); render() }; true
@@ -1484,6 +1490,54 @@ class AssistantChatActivity : ComponentActivity() {
     }
 
     /** نگه‌داشتن پیام خود: کپی، یا ویرایش و فرستادن دوباره از همان‌جا. */
+    private fun plainTurns() = ChatStore.current.turns.map { it.first to plain(it.second) }
+
+    private fun findInChat() {
+        val box = EditText(this).apply { hint = "واژه یا عبارت"; maxLines = 1; inputType = InputType.TYPE_CLASS_TEXT }
+        dialog().setTitle("🔎 جستجو در همین گفت‌وگو").setView(box).setPositiveButton("جستجو") { _, _ ->
+            val found = ChatTools.search(plainTurns(), box.text.toString())
+            if (found.isEmpty()) Toast.makeText(this, "چیزی پیدا نشد", Toast.LENGTH_SHORT).show()
+            else dialog().setTitle("نتیجه‌ها").setItems(found.map { it.snippet }.toTypedArray()) { _, i -> jumpTo(found[i].turn) }
+                .setNegativeButton("بستن", null).show()
+        }.setNegativeButton("لغو", null).show()
+    }
+
+    /** به پیام کاربر در نوبتِ [turn] می‌رود. */
+    private fun jumpTo(turn: Int) {
+        val view = (0 until log.childCount).map { log.getChildAt(it) }.filter { it.tag == MINE }.getOrNull(turn) ?: return
+        scroll.post {
+            val place = android.graphics.Rect()
+            view.getDrawingRect(place)
+            scroll.offsetDescendantRectToMyCoords(view, place)
+            scroll.scrollTo(0, place.top)
+        }
+    }
+
+    private fun exportChat() {
+        val chat = ChatStore.current
+        if (chat.turns.isEmpty()) { Toast.makeText(this, "گفت‌وگو خالی است", Toast.LENGTH_SHORT).show(); return }
+        AnswerExport.pdf(this, ChatTools.transcript(chat.title(), plainTurns()))
+    }
+
+    private fun rewrite(reply: TextView) {
+        if (working != null || ChatStore.current.turns.lastOrNull()?.second != reply.tag) {
+            status.text = "فقط آخرین پاسخ را می‌توان تغییر داد"
+            return
+        }
+        dialog().setTitle("✨ پاسخ را…").setItems(ChatTools.REWRITES.map { it.first }.toTypedArray()) { _, i ->
+            if (working == null) ask(ChatTools.REWRITES[i].second)
+        }.show()
+    }
+
+    private fun rename(chat: ChatStore.Chat, done: () -> Unit) {
+        val box = EditText(this).apply { hint = "خالی = عنوان خودکار"; setText(chat.name); maxLines = 1; inputType = InputType.TYPE_CLASS_TEXT }
+        dialog().setTitle("نام گفت‌وگو").setView(box).setPositiveButton("ذخیره") { _, _ ->
+            chat.name = box.text.toString().trim().take(60)
+            ChatStore.save(applicationContext)
+            done()
+        }.setNegativeButton("لغو", null).show()
+    }
+
     private fun messageMenu(view: View, text: String, index: Int) {
         val menu = PopupMenu(this, view)
         menu.menu.add("کپی").setOnMenuItemClickListener { copy(text); true }

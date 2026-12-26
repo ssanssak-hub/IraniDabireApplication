@@ -16,13 +16,15 @@ object ChatStore {
         var draft = ""
         var folder = ""
         var tags = ""
+        /** نام دلخواه؛ تهی یعنی عنوان از اولین پرسش. */
+        var name = ""
         /** فایل انتخاب‌شده‌ای که هنوز به گفت‌وگو ارسال نشده. */
         var pending = false
         /** نشانی فیلم یا صدای پیوست، برای پخش‌کنندهٔ استودیو. */
         var media: String? = null
         /** شمارهٔ نوبت ← "نام\nمسیر تصویر". */
         val files = HashMap<Int, String>()
-        fun title() = (if (branch) "🌿 " else "") + (turns.firstOrNull()?.first?.replace('\n', ' ')?.take(40)
+        fun title() = (if (branch) "🌿 " else "") + (name.ifBlank { null } ?: turns.firstOrNull()?.first?.replace('\n', ' ')?.take(40)
             ?: if (draft.isNotBlank()) "✏️ " + draft.replace('\n', ' ').take(30) else "گفت‌وگوی تازه")
         fun tagList() = tags.split('،', ',', ' ').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct()
         fun worthKeeping() = !temp && !deleted && (turns.isNotEmpty() || file != null || draft.isNotBlank())
@@ -43,6 +45,7 @@ object ChatStore {
         chat.draft = json.optString("draft")
         chat.folder = json.optString("folder")
         chat.tags = json.optString("tags")
+        chat.name = json.optString("name")
         chat.pending = json.optBoolean("pending")
         chat.media = json.optString("media").ifEmpty { null }
         json.optJSONObject("files")?.let { f -> f.keys().forEach { k -> chat.files[k.toInt()] = f.getString(k) } }
@@ -80,7 +83,7 @@ object ChatStore {
         chat.files.forEach { (i, v) -> if (i >= cut) files.put((i - cut).toString(), v) }
         return JSONObject().put("files", files).put("pending", chat.pending).put("media", chat.media.orEmpty())
             .put("turns", turns).put("file", chat.file.orEmpty()).put("image", chat.image.orEmpty()).put("pinned", chat.pinned)
-            .put("branch", chat.branch).put("draft", chat.draft).put("folder", chat.folder).put("tags", chat.tags)
+            .put("branch", chat.branch).put("draft", chat.draft).put("folder", chat.folder).put("tags", chat.tags).put("name", chat.name)
     }
 
     /** گفت‌وگوی ارزشمند را وارد فهرست می‌کند. */
