@@ -5,7 +5,7 @@ import java.util.Calendar
 /** مقصدهای «برو به …»؛ صفحه‌های مدیریتی عمداً نیامده‌اند. */
 val DESTINATIONS = linkedMapOf(
     "صفحه اصلی" to "MainActivity", "طراحی ازاد" to "FreeDesignActivity", "فایل های ذخیره" to "SavedFilesActivity",
-    "ماهواره" to "SatelliteTvActivity", "استودیو صدا" to "AudioStudioActivity", "دانلود فونت" to "FontDownloadActivity",
+    "تلویزیون" to "TvRadioActivity", "استودیو صدا" to "AudioStudioActivity", "دانلود فونت" to "FontDownloadActivity",
     "جدول الفبا" to "AlphabetTableActivity", "واژه روز" to "DailyWordActivity", "ازمون" to "QuizActivity",
     "مبدل خط" to "ScriptConverterActivity", "موتور گفتار" to "dictionary.SttEngineActivity",
     "کتابخانه" to "library.presentation.LibraryActivity"
@@ -15,7 +15,7 @@ val DESTINATIONS = linkedMapOf(
 private val ALIASES = mapOf(
     "خانه" to "MainActivity", "منوی اصلی" to "MainActivity",
     "نقاشی" to "FreeDesignActivity", "فایل هام" to "SavedFilesActivity", "فایل های من" to "SavedFilesActivity",
-    "تلویزیون" to "SatelliteTvActivity", "استودیو اهنگ" to "AudioStudioActivity", "فونت ها" to "FontDownloadActivity",
+    "تلویزیون" to "TvRadioActivity", "استودیو اهنگ" to "AudioStudioActivity", "فونت ها" to "FontDownloadActivity",
     "جدول حروف" to "AlphabetTableActivity", "کوییز" to "QuizActivity", "تبدیل خط" to "ScriptConverterActivity",
     "کتاب ها" to "library.presentation.LibraryActivity", "دیکشنری" to "dictionary.DictionaryHubActivity",
     "لغت نامه" to "dictionary.DictionaryHubActivity", "دوربین ترجمه" to "translate.TranslateCameraActivity",

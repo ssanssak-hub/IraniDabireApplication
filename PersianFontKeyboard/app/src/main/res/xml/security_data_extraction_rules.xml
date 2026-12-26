@@ -7,6 +7,9 @@
         <exclude domain="file" path="offline_talar_reactions.jsonl" />
         <exclude domain="sharedpref" path="satellite_tv_secure.xml" />
         <exclude domain="file" path="satellite_tv_local" />
+        <exclude domain="file" path="tvradio" />
+        <exclude domain="file" path="tvradio_download" />
+        <exclude domain="sharedpref" path="tvradio_module.xml" />
         <!-- دستیار صوتی: فایل مدل (سقف پشتیبان ۲۵ مگابایت است) و جمله‌های نفهمیده که فقط روی گوشی می‌مانند -->
         <exclude domain="file" path="ai_model" />
         <exclude domain="sharedpref" path="voice_assistant.xml" />
@@ -18,6 +21,9 @@
         <exclude domain="file" path="offline_talar_reactions.jsonl" />
         <exclude domain="sharedpref" path="satellite_tv_secure.xml" />
         <exclude domain="file" path="satellite_tv_local" />
+        <exclude domain="file" path="tvradio" />
+        <exclude domain="file" path="tvradio_download" />
+        <exclude domain="sharedpref" path="tvradio_module.xml" />
         <!-- دستیار صوتی: فایل مدل (سقف پشتیبان ۲۵ مگابایت است) و جمله‌های نفهمیده که فقط روی گوشی می‌مانند -->
         <exclude domain="file" path="ai_model" />
         <exclude domain="sharedpref" path="voice_assistant.xml" />

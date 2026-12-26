@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.tvradio.TvRadioModule
+
 import com.example.persianfontkeyboard.FreeDesignActivity
 import com.example.persianfontkeyboard.dictionary.InscriptionSearchActivity
 import com.example.persianfontkeyboard.dictionary.StudyActivity
@@ -361,7 +363,7 @@ class AssistantChatActivity : ComponentActivity() {
             register("main", mainCommands)
             register(AssistantCore.GLOBAL, globalCommands(
                 open = { name ->
-                    startActivity(Intent().setClassName(this@AssistantChatActivity, "com.example.persianfontkeyboard.$name")
+                    if (!TvRadioModule.handles(this@AssistantChatActivity, name)) startActivity(Intent().setClassName(this@AssistantChatActivity, "com.example.persianfontkeyboard.$name")
                         .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                     "باز کردم"
                 },
@@ -463,7 +465,7 @@ class AssistantChatActivity : ComponentActivity() {
 
         val chips = LinearLayout(this)
         root.addView(HorizontalScrollView(this).apply { addView(chips); isHorizontalScrollBarEnabled = false })
-        listOf("این تصویر را توضیح بده", "نکته‌های مهم فایل را فهرست کن", "ادامه بده", "این را به میخی بنویس", "خلاصه کن", "ساده‌تر توضیح بده", "به انگلیسی ترجمه کن", "برو به ماهواره", "باتری چقدره").forEach { text ->
+        listOf("این تصویر را توضیح بده", "نکته‌های مهم فایل را فهرست کن", "ادامه بده", "این را به میخی بنویس", "خلاصه کن", "ساده‌تر توضیح بده", "به انگلیسی ترجمه کن", "برو به تلویزیون", "باتری چقدره").forEach { text ->
             chips.addView(pill(text) { submit(text) }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(px(4), px(6), px(4), px(6)) })
         }
 

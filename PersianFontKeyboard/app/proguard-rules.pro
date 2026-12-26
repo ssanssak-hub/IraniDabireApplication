@@ -65,3 +65,10 @@
 
 # junrar
 -dontwarn org.slf4j.**
+
+# ماژول دانلودی «تلویزیون و رادیو» از بیرون به کلاس‌های برنامه و کتابخانه‌ها دست می‌زند؛ اگر R8 روشن شد نباید حذف یا تغییرنام شوند
+-keep class com.example.persianfontkeyboard.** { *; }
+-keep class androidx.** { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.** { *; }
+-keep class com.google.android.** { *; }

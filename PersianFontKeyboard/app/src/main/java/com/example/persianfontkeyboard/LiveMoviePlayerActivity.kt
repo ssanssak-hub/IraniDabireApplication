@@ -146,9 +146,9 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private var dragging = false
     private var errorDialog: AlertDialog? = null
 
-    // ---------- امکانات مشترک با «تماشای آنلاین شبکه‌های ماهواره‌ای» ----------
+    // ---------- امکانات مشترک با «پخش زنده شبکه‌های تلویزیونی و رادیویی» ----------
     private class CastTarget(val url: String, val title: String, val mime: String?)
-    private var cast: SatCast? = null
+    private var cast: StreamCast? = null
     private val castLan = CastLanServer()
     private var castTarget: CastTarget? = null
     private var audioOnly = false
@@ -158,11 +158,11 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private var lastHighlightStamp = 0
 
     /** پایان ضبط (ضبط از همین پخش‌کننده): پیشنهاد «ساخت زیرنویس / دوبله». */
-    private val recListener = object : SatRecorder.Listener {
-        override fun onRecorderChanged(state: SatRecorder.State, file: File?, error: String?) {
+    private val recListener = object : StreamRecorder.Listener {
+        override fun onRecorderChanged(state: StreamRecorder.State, file: File?, error: String?) {
             refreshTitle()
             if (error != null) toast(error)
-            if (state == SatRecorder.State.IDLE) {
+            if (state == StreamRecorder.State.IDLE) {
                 val mine = recStartedHere
                 recStartedHere = false
                 if (mine && file != null && !isFinishing) {
@@ -270,7 +270,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             this, { player }, { subLines }, { subDelaySec }, { keyHash() },
             { bytes, name -> onSubtitleBytes(bytes, name) }, { toast(it) }
         )
-        // هدرهای لینک (Referer، …) برای خواندن جدای صدا هنگام ترجمه/دوبله (مثل پخش‌کنندهٔ ماهواره‌ای)
+        // هدرهای لینک (Referer، …) برای خواندن جدای صدا هنگام ترجمه/دوبله (مثل پخش‌کنندهٔ تلویزیون و رادیو)
         live.requestHeaders = headers.takeIf { it.isNotEmpty() }
         mixer = com.example.persianfontkeyboard.mediatext.ExtraAudioMixer(this, { player }, { keyHash() }, { toast(it) })
         dubUi = com.example.persianfontkeyboard.mediatext.DubUi(
@@ -286,7 +286,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         handler.post(tick)
         applyOrientationPolicy(resources.configuration)
         setupCast()
-        SatRecorder.addListener(recListener)
+        StreamRecorder.addListener(recListener)
         warnIfMetered()
     }
 
@@ -294,7 +294,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         handler.removeCallbacksAndMessages(null)
         MovieDownloadManager.removeListener(this)
         errorDialog?.dismiss()
-        SatRecorder.removeListener(recListener)
+        StreamRecorder.removeListener(recListener)
         saveProgress()
         try { if (cast?.casting == true) cast?.stopMedia() } catch (_: Throwable) { }
         try { cast?.release() } catch (_: Throwable) { }
@@ -1642,7 +1642,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             add(AppLang.t("🖼 ذخیره در گالری", "🖼 Save to the gallery")) { saveToGallery() }
             add(AppLang.t("📤 اشتراک‌گذاری", "📤 Share")) { shareFile() }
         }
-        // ── امکانات مشترک با پخش‌کنندهٔ ماهواره‌ای ──
+        // ── امکانات مشترک با پخش‌کنندهٔ تلویزیون و رادیو ──
         if (cast?.available == true) {
             add(AppLang.t("📺 ارسال به تلویزیون…", "📺 Send to the TV…")) { openCastChooser() }
             if (castOn()) add(AppLang.t("⏹ قطع ارسال به تلویزیون", "⏹ Stop casting")) { cast?.endSession() }
@@ -1891,7 +1891,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         if (castOn()) { castStartMs = p.currentPosition; sendOriginalToTv() } // در حال ارسال به تلویزیون بودیم: فیلم بعدی هم فرستاده شود
     }
 
-    // ------------------------------------------------------------------ امکانات مشترک با پخش‌کنندهٔ ماهواره‌ای
+    // ------------------------------------------------------------------ امکانات مشترک با پخش‌کنندهٔ تلویزیون و رادیو
     // ارسال به تلویزیون (Chromecast)، ضبط و کلیپ، فقط صدا، صرفه‌جویی در داده، بررسی لینک، تلاش دوبارهٔ شبکه
 
     /** شروع ارسال از این موقعیت (میلی‌ثانیه)؛ ‎-1 = از موقعیت فعلی. */
@@ -1908,13 +1908,13 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     private fun refreshTitle() {
         if (!::titleView.isInitialized) return
         val s = (if (castOn()) "📺 " else "") +
-            (if (SatRecorder.state == SatRecorder.State.RECORDING) "⏺ " else "") +
+            (if (StreamRecorder.state == StreamRecorder.State.RECORDING) "⏺ " else "") +
             (if (audioOnly) "🎧 " else "") + movieTitle
         if (titleView.text.toString() != s) titleView.text = s
     }
 
     private fun setupCast() {
-        val c = SatCast(this, { player }, {
+        val c = StreamCast(this, { player }, {
             val t = castTarget
             if (t == null) null else Triple(t.url, t.title, "")
         }) { on -> runOnUiThread { onCastState(on) } }
@@ -2101,7 +2101,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
             .showStyled()
     }
 
-    // ---- ضبط و کلیپ (برای لینک‌های اینترنتی؛ همان موتور پخش‌کنندهٔ ماهواره‌ای) ----
+    // ---- ضبط و کلیپ (برای لینک‌های اینترنتی؛ همان موتور پخش‌کنندهٔ تلویزیون و رادیو) ----
 
     private fun streamHttpUrl(): String? {
         val u = streamUrl ?: return null
@@ -2114,19 +2114,19 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
         return if (MovieFormat.isAdaptive(u)) u else null
     }
 
-    private fun recLabel(): String = when (SatRecorder.state) {
-        SatRecorder.State.IDLE -> AppLang.t("⏺ ضبط این پخش", "⏺ Record this stream")
-        SatRecorder.State.FINISHING -> AppLang.t("⏳ در حال ذخیره…", "⏳ Saving…")
-        SatRecorder.State.RECORDING -> "⏹ " + AppLang.t("توقف ضبط", "Stop recording") + " · " + MovieFormat.bytes(SatRecorder.currentSize, AppLang.isPersian)
+    private fun recLabel(): String = when (StreamRecorder.state) {
+        StreamRecorder.State.IDLE -> AppLang.t("⏺ ضبط این پخش", "⏺ Record this stream")
+        StreamRecorder.State.FINISHING -> AppLang.t("⏳ در حال ذخیره…", "⏳ Saving…")
+        StreamRecorder.State.RECORDING -> "⏹ " + AppLang.t("توقف ضبط", "Stop recording") + " · " + MovieFormat.bytes(StreamRecorder.currentSize, AppLang.isPersian)
     }
 
     private fun toggleRecord() {
-        when (SatRecorder.state) {
-            SatRecorder.State.RECORDING -> SatRecorder.stop()
-            SatRecorder.State.FINISHING -> {}
-            SatRecorder.State.IDLE -> {
+        when (StreamRecorder.state) {
+            StreamRecorder.State.RECORDING -> StreamRecorder.stop()
+            StreamRecorder.State.FINISHING -> {}
+            StreamRecorder.State.IDLE -> {
                 val u = recordableUrl() ?: return
-                val err = SatRecorder.start(this, movieTitle, u, headers, com.example.persianfontkeyboard.translate.LiveTranslateSettings.recordLimitMin(this))
+                val err = StreamRecorder.start(this, movieTitle, u, headers, com.example.persianfontkeyboard.translate.LiveTranslateSettings.recordLimitMin(this))
                 if (err != null) {
                     toast(err)
                 } else {
@@ -2144,7 +2144,7 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     /** کلیپ لحظه‌ای: آخرین N ثانیه یا N ثانیهٔ بعد، بدون دوباره‌رمزگذاری. */
     private fun clipNow() {
         val u = streamHttpUrl() ?: return
-        SatClip.showDialog(this, movieTitle, u, headers, 6.0, { f ->
+        StreamClip.showDialog(this, movieTitle, u, headers, 6.0, { f ->
             toast(AppLang.t("کلیپ ذخیره شد", "Clip saved"))
             if (!isFinishing) RecordFollowUp.showDialog(this, f, AppLang.t("کلیپ ذخیره شد", "Clip saved"))
         }, { toast(it) })
@@ -2187,10 +2187,10 @@ class LiveMoviePlayerActivity : AppCompatActivity(), MovieDownloadManager.Listen
     /** «🩺 بررسی این لینک»: علت مشکل را مرحله‌به‌مرحله نشان می‌دهد. */
     private fun runDiagnose() {
         val u = streamHttpUrl() ?: return
-        SatDiagnose.show(this, movieTitle, u, headers)
+        StreamDiagnose.show(this, movieTitle, u, headers)
     }
 
-    /** قطعی کوتاه شبکه در پخش اینترنتی: تا دو بار خودکار دوباره امتحان می‌شود (مثل پخش‌کنندهٔ ماهواره‌ای). */
+    /** قطعی کوتاه شبکه در پخش اینترنتی: تا دو بار خودکار دوباره امتحان می‌شود (مثل پخش‌کنندهٔ تلویزیون و رادیو). */
     private fun tryNetRetry(e: PlaybackException): Boolean {
         if (mode != MODE_STREAM || netRetries >= 2) return false
         if (e.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&

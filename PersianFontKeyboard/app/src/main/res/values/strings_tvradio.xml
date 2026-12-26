@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- پخش زنده شبکه‌های تلویزیونی و رادیویی: عنوان صفحه‌ها در مانیفست -->
+    <string name="label_tvradio_activity">پخش زنده شبکه‌های تلویزیونی و رادیویی</string>
+    <string name="label_tvradio_player_activity">پخش زنده شبکه‌های تلویزیونی و رادیویی (پخش‌کننده)</string>
+    <string name="label_translate_dub_settings_activity">تنظیمات ترجمه و دوبله</string>
+</resources>

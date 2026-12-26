@@ -281,7 +281,7 @@ class LiveMovieActivity : AppCompatActivity(), MovieDownloadManager.Listener {
         buildSourceCard()
         buildOptionsCard()
         buildActionsCard()
-        // «تماشای آنلاین شبکه‌های ماهواره‌ای» و «تنظیمات ترجمه و دوبله» به صفحهٔ «استودیو فیلم، زیرنویس و دوبله»
+        // «پخش زنده شبکه‌های تلویزیونی و رادیویی» و «تنظیمات ترجمه و دوبله» به صفحهٔ «استودیو فیلم، زیرنویس و دوبله»
         // (زیر «پخش زنده فیلم» و بالای «تبدیل چندرسانه به متن») منتقل شدند.
         buildDownloadsCard()
     }

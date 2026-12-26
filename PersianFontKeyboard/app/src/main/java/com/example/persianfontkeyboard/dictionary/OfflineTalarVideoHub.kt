@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.tvradio.TvRadioModule
+
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -24,7 +26,6 @@ import com.example.persianfontkeyboard.AutoSubtitleActivity
 import com.example.persianfontkeyboard.LiveMoviePlayerActivity
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.RecordFollowUp
-import com.example.persianfontkeyboard.SatelliteTvActivity
 import com.example.persianfontkeyboard.SubtitleBurnActivity
 import com.example.persianfontkeyboard.ThemeManager
 import com.example.persianfontkeyboard.showStyled
@@ -35,7 +36,7 @@ import java.io.File
  *  • پخش با پخش‌کنندهٔ پیشرفتهٔ «پخش زنده فیلم» (ترجمه و دوبلهٔ زنده، زیرنویس، سرعت، تصویر در تصویر، پخش روی تلویزیون)
  *  • زیرنویس و دوبله (همان پنجرهٔ «کارهای بعد از ضبط»: زیرنویس خودکار، ترجمه، دوبله، یک‌کلیکی)
  *  • باز کردن در استودیوی فیلم و زیرنویس خودکار
- *  • رفتن به «تماشای آنلاین شبکه‌های ماهواره‌ای»
+ *  • رفتن به «پخش زنده شبکه‌های تلویزیونی و رادیویی»
  * و پخش‌کنندهٔ فیلم‌های شکل‌دار (دایره، ستاره، قلب، …).
  */
 object OfflineTalarVideoHub {
@@ -126,8 +127,9 @@ object OfflineTalarVideoHub {
             { RecordFollowUp.showDialog(act, playable(act, file, att), AppLang.t("زیرنویس / دوبله برای این فیلم", "Subtitles / dubbing for this video")) })
         items.add(AppLang.t("🎬 باز کردن در استودیو فیلم (زیرنویس، افکت، موسیقی)", "🎬 Open in the video studio (subtitles, effects, music)") to { openStudio(act, file, att) })
         items.add(AppLang.t("📝 زیرنویس خودکار از صدای فیلم", "📝 Auto subtitles from the video's audio") to { openAutoSubtitle(act, file, att) })
-        items.add(AppLang.t("📺 شبکه‌های ماهواره‌ای (پخش آنلاین)", "📺 Satellite channels (online playback)") to {
-            try { act.startActivity(Intent(act, SatelliteTvActivity::class.java)) } catch (_: Throwable) { }
+        val tvLock = if (TvRadioModule.isReady()) "" else "🔒 "
+        items.add(tvLock + AppLang.t("📺 شبکه‌های تلویزیونی و رادیویی (پخش آنلاین)", "📺 TV and radio channels (live)") to {
+            TvRadioModule.open(act)
         })
         if (att != null) {
             items.add(AppLang.t("↗ پخش با برنامهٔ دیگر", "↗ Play with another app") to {

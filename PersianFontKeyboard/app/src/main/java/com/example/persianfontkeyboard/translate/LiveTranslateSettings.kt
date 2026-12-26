@@ -179,7 +179,7 @@ object LiveTranslateSettings {
     fun advMinLeadSec(c: Context): Int = p(c).getInt("adv_min_lead", 120).coerceIn(0, 600)
     fun setAdvMinLeadSec(c: Context, v: Int) = p(c).edit().putInt("adv_min_lead", v.coerceIn(0, 600)).apply()
 
-    // ─────────── ضبط شبکه‌های ماهواره‌ای و کار بعد از ضبط ───────────
+    // ─────────── ضبط شبکه‌های تلویزیونی و رادیویی و کار بعد از ضبط ───────────
 
     /** بعد از پایان ضبط چه شود: [REC_NONE] فقط ذخیره، [REC_SUBTITLE] ساخت زیرنویس، [REC_DUB] دوبله، [REC_BOTH] هر دو. */
     const val REC_NONE = 0

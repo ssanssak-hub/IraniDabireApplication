@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.tvradio.TvRadioModule
+
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -426,7 +428,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
         configurePreview()
         buildLiveMovieCard()
-        buildSatelliteCard()
+        buildTvRadioCard()
         buildTranslateDubCard()
         buildMediaToTextCard()
         buildMediaCard()
@@ -447,9 +449,9 @@ class SubtitleBurnActivity : AppCompatActivity() {
         }
     }
 
-    /** ورودی «تماشای آنلاین شبکه‌های ماهواره‌ای» (فهرست کانال‌های IPTV)؛ زیر «پخش زنده فیلم». */
-    private fun buildSatelliteCard() {
-        val c = card(AppLang.t("تماشای آنلاین شبکه‌های ماهواره‌ای", "Watch satellite channels online"))
+    /** ورودی «پخش زنده شبکه‌های تلویزیونی و رادیویی» (فهرست کانال‌های IPTV)؛ زیر «پخش زنده فیلم». */
+    private fun buildTvRadioCard() {
+        val c = card(AppLang.t("پخش زنده شبکه‌های تلویزیونی و رادیویی", "Live TV and radio channels"))
         label(
             c,
             AppLang.t(
@@ -457,19 +459,28 @@ class SubtitleBurnActivity : AppCompatActivity() {
                 "Open a list of TV channels (Persian and foreign) and watch live, with live translation and dubbing for HLS channels. Expired links can be refreshed from inside the app."
             ), 12f
         ).setTextColor(secondaryAttr())
-        button(c, AppLang.t("📡 تماشای آنلاین شبکه‌های ماهواره‌ای", "📡 Watch satellite channels online")) {
-            startActivity(Intent(this, SatelliteTvActivity::class.java))
+        tvRadioButton = button(c, "") { TvRadioModule.open(this) }
+        button(c, AppLang.t("⚙ دانلود و مدیریت این بخش", "⚙ Download and manage this part")) {
+            startActivity(Intent(this, com.example.persianfontkeyboard.tvradio.TvRadioManagerActivity::class.java))
         }
+        refreshTvRadioButton()
     }
 
-    /** «تنظیمات ترجمه و دوبله»: مشترک برای پخش زنده فیلم، شبکه‌های ماهواره‌ای و تبدیل چندرسانه به متن. */
+    private var tvRadioButton: Button? = null
+
+    private fun refreshTvRadioButton() {
+        tvRadioButton?.text = if (TvRadioModule.isReady()) AppLang.t("📡 پخش زنده شبکه‌های تلویزیونی و رادیویی", "📡 Live TV and radio channels")
+        else AppLang.t("🔒 قفل است — برای استفاده دانلود کنید", "🔒 Locked — download to use")
+    }
+
+    /** «تنظیمات ترجمه و دوبله»: مشترک برای پخش زنده فیلم، شبکه‌های تلویزیونی و رادیویی و تبدیل چندرسانه به متن. */
     private fun buildTranslateDubCard() {
         val c = card(AppLang.t("تنظیمات ترجمه و دوبله", "Translation and dubbing settings"))
         label(
             c,
             AppLang.t(
-                "زبان و ظاهر زیرنویس زنده، دوبله، موتورهای گفتار و ترجمه، و کارهای بعد از ضبط؛ مشترک برای پخش زنده فیلم، شبکه‌های ماهواره‌ای و تبدیل چندرسانه به متن. داخل پلیر هم از منوی «🌐 تنظیمات ترجمه و دوبله» در دسترس است.",
-                "Live subtitle language and look, dubbing, speech and translation engines, and what happens after a recording; shared by the live movie player, satellite channels and media-to-text. Also available in the player from the “🌐 Translation and dubbing settings” menu."
+                "زبان و ظاهر زیرنویس زنده، دوبله، موتورهای گفتار و ترجمه، و کارهای بعد از ضبط؛ مشترک برای پخش زنده فیلم، شبکه‌های تلویزیونی و رادیویی و تبدیل چندرسانه به متن. داخل پلیر هم از منوی «🌐 تنظیمات ترجمه و دوبله» در دسترس است.",
+                "Live subtitle language and look, dubbing, speech and translation engines, and what happens after a recording; shared by the live movie player, TV and radio channels and media-to-text. Also available in the player from the “🌐 Translation and dubbing settings” menu."
             ), 12f
         ).setTextColor(secondaryAttr())
         button(c, AppLang.t("🌐 تنظیمات ترجمه و دوبله", "🌐 Translation and dubbing settings")) {
@@ -1940,6 +1951,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshTvRadioButton()
         // اگر پردازش در پس‌زمینه ادامه داشته و کاربر برگشته، صفحه باید وضعیت واقعی را نشان دهد
         val running = SubtitleProcessingService.isRunning
         if (running != processingShown) {

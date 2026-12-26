@@ -36,7 +36,7 @@ object FfmpegHttpsBridge {
         val has = try { FfmpegSupport.supportsHttps() } catch (_: Throwable) { false }
         if (has) return Handle(url, null)
         return try {
-            val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SatRepo.DEFAULT_UA
+            val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: StreamNet.DEFAULT_UA
             val px = LocalHlsProxy(headers, ua)
             if (px.start()) Handle(px.wrap(url), px) else Handle(url, null)
         } catch (_: Throwable) {

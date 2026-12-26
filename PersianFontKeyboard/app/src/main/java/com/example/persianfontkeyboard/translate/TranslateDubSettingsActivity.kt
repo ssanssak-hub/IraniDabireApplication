@@ -22,7 +22,7 @@ import com.example.persianfontkeyboard.mediatext.MediaTranscriber
  * «تنظیمات ترجمه و دوبله» (پیش‌تر پنجرهٔ «ترجمهٔ زنده» داخل پلیر).
  *
  * یک صفحهٔ مشترک برای این بخش‌هاست و همهٔ تغییرها همان لحظه ذخیره می‌شوند (دکمهٔ «اعمال» لازم نیست):
- *  • پخش زنده فیلم  • تماشای آنلاین شبکه‌های ماهواره‌ای  • تبدیل چندرسانه به متن و برعکس + ترجمه
+ *  • پخش زنده فیلم  • پخش زنده شبکه‌های تلویزیونی و رادیویی  • تبدیل چندرسانه به متن و برعکس + ترجمه
  *  • ساخت زیرنویس و دوبلهٔ فیلم‌های ضبط‌شده
  *
  * همهٔ مقدارها در [LiveTranslateSettings] نگه داشته می‌شوند، پس همین پنجرهٔ داخل پلیر
@@ -116,8 +116,8 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
         top.addView(
             label(
                 AppLang.t(
-                    "این تنظیمات برای «پخش زنده فیلم»، «تماشای آنلاین شبکه‌های ماهواره‌ای»، «تبدیل چندرسانه به متن و برعکس + ترجمه» و فیلم‌های ضبط‌شده مشترک است و همان لحظه ذخیره می‌شود.",
-                    "These settings are shared by the Live movie player, Satellite channels, Media ↔ text + translation and recorded videos, and are saved instantly."
+                    "این تنظیمات برای «پخش زنده فیلم»، «پخش زنده شبکه‌های تلویزیونی و رادیویی»، «تبدیل چندرسانه به متن و برعکس + ترجمه» و فیلم‌های ضبط‌شده مشترک است و همان لحظه ذخیره می‌شود.",
+                    "These settings are shared by the Live movie player, TV and radio channels, Media ↔ text + translation and recorded videos, and are saved instantly."
                 ), 11.5f, secondary = true
             ), lp(6)
         )
@@ -140,7 +140,7 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
             AppLang.t("📍 کجا اعمال شود", "📍 Where it applies"),
             AppLang.t("همین دو کلید در صفحهٔ «موتور ترجمه ← مکان‌ها» هم هست.", "The same two switches also exist in Translation engine → Places.")
         )
-        switchRow(where, AppLang.t("پخش زنده فیلم و تماشای آنلاین شبکه‌های ماهواره‌ای", "Live movie player and Satellite channels"),
+        switchRow(where, AppLang.t("پخش زنده فیلم و پخش زنده شبکه‌های تلویزیونی و رادیویی", "Live movie player and TV and radio channels"),
             TranslateSettings.placeEnabled(c, LiveTranslateSettings.PLACE)) {
             TranslateSettings.setPlaceEnabled(c, LiveTranslateSettings.PLACE, it); refreshStatus()
         }
@@ -293,7 +293,7 @@ class TranslateDubSettingsActivity : BaseDictActivity() {
 
         // ── ضبط شبکه‌ها ──
         val rec = section(
-            AppLang.t("⏺ ضبط شبکه‌های ماهواره‌ای", "⏺ Recording satellite channels"),
+            AppLang.t("⏺ ضبط شبکه‌های تلویزیونی و رادیویی", "⏺ Recording TV and radio channels"),
             AppLang.t(
                 "در پخش‌کنندهٔ شبکه‌ها دکمهٔ «ضبط» هست. ضبط بدون افت کیفیت ذخیره می‌شود و بعد از پایان می‌توانید زیرنویس یا دوبله بسازید.",
                 "The channel player has a Record button. Recordings are saved losslessly and, once finished, you can make subtitles or dubbing from them."

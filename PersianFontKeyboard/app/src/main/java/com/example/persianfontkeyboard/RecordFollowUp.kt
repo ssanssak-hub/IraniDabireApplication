@@ -29,7 +29,7 @@ object RecordFollowUp {
         fun mark(mode: Int, text: String) = (if (def == mode) "✓ " else "") + text
         val items = ArrayList<Pair<String, () -> Unit>>()
         // زیرنویس زنده‌ای که هنگام ضبط ذخیره شده: مستقیم به فیلم در استودیو وصل می‌شود
-        val live = SatLiveSubs.srtFor(file)
+        val live = StreamLiveSubs.srtFor(file)
         if (live != null) {
             items.add(AppLang.t("💬 ساخت فیلم با زیرنویس زندهٔ ذخیره‌شده در استودیو", "💬 Make a video with the saved live subtitles in the studio") to
                 { openInStudio(act, file.absolutePath, live.absolutePath) })
@@ -68,7 +68,7 @@ object RecordFollowUp {
 
     /** شروع بی‌درنگ صف یک‌کلیکی برای [file]. */
     fun oneClick(ctx: Context, file: File) {
-        val live = SatLiveSubs.srtFor(file)
+        val live = StreamLiveSubs.srtFor(file)
         if (live != null) openInStudio(ctx, file.absolutePath, live.absolutePath, autoBurn = true)
         else startSubtitleJob(ctx, file.absolutePath, file.name, LiveTranslateSettings.REC_ONECLICK)
     }

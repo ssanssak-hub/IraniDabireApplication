@@ -114,6 +114,9 @@
 
     <application
         android:name=".StudioApp"
+        android:appComponentFactory=".tvradio.TvRadioComponentFactory"
+        tools:replace="android:appComponentFactory"
+        tools:targetApi="28"
         android:largeHeap="true"
         android:allowBackup="true"
         android:fullBackupContent="@xml/security_backup_rules"
@@ -131,9 +134,12 @@
         <!-- Chromecast: گیرندهٔ پیش‌فرض (پخش لینک عمومی) -->
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.example.persianfontkeyboard.SatCastOptionsProvider" />
+            android:value="com.example.persianfontkeyboard.StreamCastOptionsProvider" />
 
         <!-- keyboard|keyboardHidden|navigation: وصل و قطع شدن کیبورد/ماوس فیزیکی صفحه را از نو نمی‌سازد و متن نوشته‌شده نمی‌پرد -->
+        <!-- دانلود و مدیریت ماژول «پخش زنده شبکه‌های تلویزیونی و رادیویی» -->
+        <activity android:name=".tvradio.TvRadioManagerActivity" android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -358,26 +364,26 @@
             android:resizeableActivity="true"
             android:label="@string/label_live_movie_player_activity" />
 
-        <!-- تماشای آنلاین شبکه‌های ماهواره‌ای (پخش‌کنندهٔ IPTV): فهرست کانال‌ها و پخش‌کنندهٔ زنده -->
+        <!-- پخش زنده شبکه‌های تلویزیونی و رادیویی (پخش‌کنندهٔ IPTV): فهرست کانال‌ها و پخش‌کنندهٔ زنده -->
         <activity
-            android:name=".SatelliteTvActivity"
+            android:name=".TvRadioActivity" android:enabled="false"
             android:exported="false"
-            android:label="@string/label_satellite_tv_activity" />
+            android:label="@string/label_tvradio_activity" />
 
         <!-- رادیو آفلاین: باز کردن رادیوی FM خود گوشی و دفترچهٔ موج‌ها -->
-        <activity android:name=".SatRadioHubActivity" android:exported="false" />
-        <activity android:name=".SatLanRadioActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-        <activity android:name=".SatRadioArchiveActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-        <activity android:name=".SatRadioGalaxyActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
-        <activity android:name=".SatSunriseActivity" android:exported="false" />
-        <service android:name=".SatRadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
-        <receiver android:name=".RadioAlarmReceiver" android:exported="false">
+        <activity android:name=".TvrRadioHubActivity" android:enabled="false" android:exported="false" />
+        <activity android:name=".TvrLanRadioActivity" android:enabled="false" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".TvrRadioArchiveActivity" android:enabled="false" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".TvrRadioGalaxyActivity" android:enabled="false" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".TvrSunriseActivity" android:enabled="false" android:exported="false" />
+        <service android:name=".TvrRadioService" android:enabled="false" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".RadioAlarmReceiver" android:enabled="false" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".RadioWidget" android:exported="true" android:label="📻 رادیو">
+        <receiver android:name=".RadioWidget" android:enabled="false" android:exported="true" android:label="📻 رادیو">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -385,16 +391,16 @@
         </receiver>
 
         <activity
-            android:name=".SatFmRadioActivity"
+            android:name=".TvrFmRadioActivity" android:enabled="false"
             android:exported="false" />
 
         <activity
-            android:name=".SatelliteTvPlayerActivity"
+            android:name=".TvRadioPlayerActivity" android:enabled="false"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
-            android:label="@string/label_satellite_tv_player_activity" />
+            android:label="@string/label_tvradio_player_activity" />
 
         <service
             android:name=".MovieDownloadService"
@@ -963,7 +969,7 @@
                 android:resource="@xml/daily_word_widget_info" />
         </receiver>
 
-        <!-- تنظیمات ترجمه و دوبله (مشترک: پخش زنده فیلم، شبکه‌های ماهواره‌ای، تبدیل چندرسانه به متن) -->
+        <!-- تنظیمات ترجمه و دوبله (مشترک: پخش زنده فیلم، شبکه‌های تلویزیونی و رادیویی، تبدیل چندرسانه به متن) -->
         <activity
             android:name=".translate.TranslateDubSettingsActivity"
             android:exported="false"

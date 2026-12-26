@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.tvradio.TvRadioModule
+
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
@@ -181,7 +183,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
             val text = core.writeStep(s)
             when {
                 s.startsWith(OPEN) -> {
-                    act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard." + s.removePrefix(OPEN))
+                    if (!TvRadioModule.handles(act, s.removePrefix(OPEN))) act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard." + s.removePrefix(OPEN))
                         .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                     next(1500)
                 }
@@ -316,7 +318,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
         core.learned = PrefShortcuts(act, "voice_learned")
         core.register(AssistantCore.GLOBAL, globalCommands(
             open = { name ->
-                act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.$name")
+                if (!TvRadioModule.handles(act, name)) act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.$name")
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 "باز کردم"
             },

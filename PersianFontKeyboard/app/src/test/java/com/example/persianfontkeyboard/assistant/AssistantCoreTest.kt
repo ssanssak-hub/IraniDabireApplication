@@ -53,8 +53,8 @@ class AssistantCoreTest {
     }
 
     @Test fun stageFour() {
-        say("کیبورد را فارسی کن سپس برو به ماهواره", "شماره‌ها را نشان بده")
-        assertEquals("", listOf("farsi", "SatelliteTvActivity", "numbers"), ran)
+        say("کیبورد را فارسی کن سپس برو به تلویزیون", "شماره‌ها را نشان بده")
+        assertEquals("", listOf("farsi", "TvRadioActivity", "numbers"), ran)
         assertEquals("", 3, spokenNumber("شماره سه"))
         assertEquals("", 12, spokenNumber("۱۲"))
     }

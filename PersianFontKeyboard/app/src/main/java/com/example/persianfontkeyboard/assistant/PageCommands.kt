@@ -61,7 +61,7 @@ fun pageCommands(act: Activity): List<VoiceCommand> {
                 }
             )
         }
-        "SatelliteTvPlayerActivity" -> listOf(
+        "TvRadioPlayerActivity" -> listOf(
             command("nextChannel", "کانال بعدی", "بعدی", "بزن بعدی", "برو کانال بعدی") { press(button("⏭"), "کانال بعدی") },
             command("previousChannel", "کانال قبلی", "قبلی", "بزن قبلی", "برو کانال قبلی") { press(button("⏮"), "کانال قبلی") },
             command("play", "پخش کن", "پخش", "ادامه بده") {

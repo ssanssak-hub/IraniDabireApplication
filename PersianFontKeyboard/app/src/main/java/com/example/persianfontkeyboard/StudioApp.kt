@@ -19,6 +19,8 @@ class StudioApp : Application() {
         // و Context برنامه هم (حتی در اندروید ۱۲ به پایین) منابع را به زبان انتخابی بدهد.
         AppLang.preload(base)
         super.attachBaseContext(AppLang.wrap(base))
+        // ماژول دانلودی تلویزیون و رادیو (اگر نصب است) پیش از هر Activity/Receiver بارگذاری می‌شود
+        com.example.persianfontkeyboard.tvradio.TvRadioModule.init(this)
     }
 
     override fun onCreate() {
@@ -55,8 +57,8 @@ class StudioApp : Application() {
             com.example.persianfontkeyboard.onboarding.OnboardingUpdateScheduler.ensureScheduled(this)
             // بررسی دوره‌ایِ نسخهٔ جدید فونت‌ها (فقط اگر کاربر اعلان/دانلود خودکار را روشن کرده باشد)
             FontUpdateScheduler.ensureScheduled(this)
-            // به‌روزرسانی روزانهٔ لینک‌های «تماشای آنلاین شبکه‌های ماهواره‌ای» (فقط اگر کاربر آن بخش را پذیرفته و خاموشش نکرده)
-            SatUpdateScheduler.ensureScheduled(this)
+            // به‌روزرسانی روزانهٔ لینک‌های «پخش زنده شبکه‌های تلویزیونی و رادیویی» (فقط اگر کاربر آن بخش را پذیرفته و خاموشش نکرده)
+            com.example.persianfontkeyboard.tvradio.TvRadioModule.onAppStart(this)
         }, "startup-scheduling").start()
         // همگام‌سازی خودکار «پی‌دی‌اف‌های ذخیره‌شده» با «فایل‌های من» (فرهنگ واژگان)
         com.example.persianfontkeyboard.library.sync.PdfSync.start(this)

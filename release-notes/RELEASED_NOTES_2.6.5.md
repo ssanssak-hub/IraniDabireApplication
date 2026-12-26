@@ -63,7 +63,7 @@
 - 🎵 ترجمه و دوبلهٔ فیلم، تبدیل صدا و فیلم به متن و متن به صدا با خروجی
 - 📺 ارسال فیلم به تلویزیون (Chromecast) با کنترل از گوشی و ادامهٔ پخش
 - 🎬 انتخاب فیلم اصلی، نسخهٔ دوبله یا زیرنویس‌دار، یا ترجمهٔ زنده روی گوشی
-- 📡 همین انتخاب هنگام ارسال کانال ماهواره‌ای
+- 📡 همین انتخاب هنگام ارسال کانال تلویزیونی
 - 🔗 امکانات مشترک دو پخش‌کننده: ضبط، کلیپ، فقط صدا، صرفه‌جویی داده، بررسی لینک، تلاش دوباره، قفل صفحه و مینی‌پلیر
 - 🎙 ارسال هدرهای لینک به موتور دوبله و ساخت زیرنویس از منوی ⋮
 - ✨ پررنگ‌شدن کلمهٔ در حال گفتن در زیرنویس زنده (ترجمه، متن اصلی یا هر دو)
@@ -178,7 +178,7 @@ Changes in version 2.6.5 compared to versions 2.3.45 and 2.6.0 of the applicatio
 - 🎵 Video translation and dubbing, speech/video-to-text and text-to-speech with export
 - 📺 Cast movies to TV (Chromecast) with phone controls and resume
 - 🎬 Choose original, dubbed or subtitled version, or live translation on the phone
-- 📡 The same choice when casting satellite channels
+- 📡 The same choice when casting TV and radio channels
 - 🔗 Shared player tools: recording, clips, audio only, data saver, link check, retry, screen lock and mini player
 - 🎙 Link headers reach the dubbing engine; make subtitles from the ⋮ menu
 - ✨ Current-word highlighting in live subtitles (translation, original or both)

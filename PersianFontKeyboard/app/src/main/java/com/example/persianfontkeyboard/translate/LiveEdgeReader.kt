@@ -1,12 +1,13 @@
 package com.example.persianfontkeyboard.translate
 
+import com.example.persianfontkeyboard.StreamNet
+
 import android.content.Context
 import android.net.ConnectivityManager
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.FfmpegSupport
-import com.example.persianfontkeyboard.SatRepo
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -225,7 +226,7 @@ class LiveEdgeReader(
         var proxy: LocalHlsProxy? = null
         var ffUrl = mediaUrl
         if (mediaUrl.startsWith("https", true) && !FfmpegSupport.supportsHttps()) {
-            val ua = p.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SatRepo.DEFAULT_UA
+            val ua = p.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: StreamNet.DEFAULT_UA
             val px = LocalHlsProxy(p.headers, ua)
             if (!px.start()) {
                 try { FFmpegKitConfig.closeFFmpegPipe(pipe) } catch (_: Throwable) { }
@@ -338,7 +339,7 @@ class LiveEdgeReader(
     }
 
     private fun buildArgs(mediaUrl: String, headers: Map<String, String>, fromEnd: Int, pipe: String): Array<String> {
-        val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SatRepo.DEFAULT_UA
+        val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: StreamNet.DEFAULT_UA
         val extra = StringBuilder()
         for ((k, v) in headers) {
             if (k.equals("User-Agent", true)) continue
@@ -378,7 +379,7 @@ class LiveEdgeReader(
                 connectTimeout = HTTP_TIMEOUT_MS
                 readTimeout = HTTP_TIMEOUT_MS
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SatRepo.DEFAULT_UA)
+                setRequestProperty("User-Agent", headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: StreamNet.DEFAULT_UA)
                 for ((k, v) in headers) {
                     if (k.equals("User-Agent", true)) continue
                     val value = v.replace("\r", "").replace("\n", "")

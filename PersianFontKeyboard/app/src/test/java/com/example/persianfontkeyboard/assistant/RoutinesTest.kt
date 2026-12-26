@@ -15,9 +15,9 @@ class RoutinesTest {
     }
 
     @Test fun parsesSpokenDefinition() {
-        val made = Routines.parse("وقتی گفتم خبر در صفحه ماهواره یعنی کانال بعدی سپس صبر کن دو ثانیه") { "SatelliteTvActivity" }?.first!!
+        val made = Routines.parse("وقتی گفتم خبر در صفحه تلویزیون یعنی کانال بعدی سپس صبر کن دو ثانیه") { "TvRadioActivity" }?.first!!
         assertEquals("خبر", made.name)
-        assertEquals("SatelliteTvActivity", made.page)
+        assertEquals("TvRadioActivity", made.page)
         assertEquals(2, made.steps.size)
         assertEquals(2, Routines.waitSeconds(made.steps[1]))
         assertNull(Routines.parse("ساعت چنده") { null })

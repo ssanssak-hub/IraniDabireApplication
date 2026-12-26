@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Live TV and radio channels: screen titles used in the manifest -->
+    <string name="label_tvradio_activity">Live TV and radio channels</string>
+    <string name="label_tvradio_player_activity">Live TV and radio channels (player)</string>
+    <string name="label_translate_dub_settings_activity">Translation and dubbing settings</string>
+</resources>
