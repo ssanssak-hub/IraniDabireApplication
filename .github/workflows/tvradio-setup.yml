@@ -1,0 +1,52 @@
+name: TV and radio setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'کار مورد نظر'
+        type: choice
+        options:
+          - remove-old-files
+          - generate-keys
+        default: remove-old-files
+
+permissions:
+  contents: write
+
+jobs:
+  remove-old-files:
+    if: ${{ inputs.action == 'remove-old-files' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Delete files that were moved or renamed
+        run: |
+          while IFS= read -r f; do
+            [ -n "$f" ] && git rm -q --ignore-unmatch -- "$f"
+          done < tools/tvradio/old-files.txt
+          git config user.email "action@github.com"
+          git config user.name "GitHub Action"
+          if git diff --staged --quiet; then echo "nothing to delete"; else
+            git commit -m "Remove files moved to the TV and radio module"
+            git push
+          fi
+
+  generate-keys:
+    if: ${{ inputs.action == 'generate-keys' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse on a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::مخزن عمومی است و فایل کلیدها را دیگران می‌توانند دانلود کنند. کلیدها را روی دستگاه خودتان بسازید: python3 tools/tvradio/tvr.py keygen --out keys"
+          exit 1
+      - uses: actions/checkout@v6
+      - run: |
+          pip install --quiet cryptography
+          python3 tools/tvradio/tvr.py keygen --out keys
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tvradio-keys-delete-after-download
+          path: keys/
+          retention-days: 1

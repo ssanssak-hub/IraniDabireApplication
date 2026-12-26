@@ -1,0 +1,185 @@
+name: TV and radio module
+
+on:
+  workflow_dispatch:
+    inputs:
+      send_to_public:
+        description: 'فقط زیپِ آماده در ریلیز همین مخزن را به مخزن عمومی بفرست (بدون ساخت دوباره)'
+        type: boolean
+        default: false
+      version_name:
+        description: 'نام نسخهٔ ماژول (خالی = 1.شمارهٔ اجرا)'
+        type: string
+        default: ''
+      changelog:
+        description: 'تغییرات این نسخه (به کاربر نشان داده می‌شود)'
+        type: string
+        default: 'به‌روزرسانی کانال‌ها و بهبودها'
+      reset_baseline:
+        description: 'مبنای سازگاری را از آخرین APK دوباره بساز (ماژول برای APKهای قدیمی‌تر پیشنهاد نمی‌شود)'
+        type: boolean
+        default: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  TAG: tv-radio-module
+  DEST_REPO: ssanssak-hub/Ancient-Iranian-script-download-
+  TVRADIO_ZIP_KEY: ${{ secrets.TVRADIO_ZIP_KEY }}
+  TVRADIO_SIGN_PUBLIC: ${{ secrets.TVRADIO_SIGN_PUBLIC }}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tvradio-module
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !inputs.send_to_public }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check secrets
+        env:
+          PRIVATE: ${{ secrets.TVRADIO_SIGN_PRIVATE }}
+        run: |
+          [ -n "$TVRADIO_ZIP_KEY" ] && [ -n "$TVRADIO_SIGN_PUBLIC" ] && [ -n "$PRIVATE" ] \
+            || { echo "::error::سه Secret لازم است؛ ورک‌فلوی «TV and radio setup» را ببینید"; exit 1; }
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.2'
+          cache-disabled: true
+          validate-wrappers: false
+
+      - name: Android SDK and Python packages
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          timeout 12m "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          echo "sdk.dir=$SDK" > PersianFontKeyboard/local.properties
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          pip install --quiet cryptography
+
+      - name: App compiles WITHOUT the module
+        working-directory: PersianFontKeyboard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: gradle :app:compileReleaseKotlin --no-daemon --console=plain --stacktrace
+
+      - name: Compile with the module and collect its classes
+        working-directory: PersianFontKeyboard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          gradle :app:compileReleaseKotlin -PtvRadioModule=true --no-daemon --console=plain --stacktrace
+          python3 ../tools/tvradio/tvr.py collect --build app/build --sources tvradio-module/src/main/java --out "$RUNNER_TEMP/classes"
+
+      - name: Unit tests (app + module)
+        working-directory: PersianFontKeyboard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: gradle :app:testDebugUnitTest -PtvRadioModule=true --no-daemon --console=plain --continue
+
+      - name: Build dex
+        run: |
+          mkdir -p "$RUNNER_TEMP/module/assets"
+          mapfile -t CLASSES < <(find "$RUNNER_TEMP/classes" -name '*.class')
+          "$SDK/build-tools/36.0.0/d8" --release --min-api 24 --lib "$SDK/platforms/android-36/android.jar" \
+            --output "$RUNNER_TEMP/module" "${CLASSES[@]}"
+          cp PersianFontKeyboard/tvradio-module/assets/* "$RUNNER_TEMP/module/assets/"
+
+      - name: Check against the released APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESET: ${{ inputs.reset_baseline }}
+        run: |
+          set -euo pipefail
+          APK_TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName) \
+            || { echo "::error::اول APK را با ورک‌فلوی بیلد منتشر کنید"; exit 1; }
+          gh release download "$APK_TAG" --repo "$GITHUB_REPOSITORY" -p dabire_irani_iranian_script.apk -D "$RUNNER_TEMP/base"
+          APK="$RUNNER_TEMP/base/dabire_irani_iranian_script.apk"
+          python3 tools/tvradio/tvr.py embedded --apk "$APK"
+          HOST_API=$(grep -oP 'const val HOST_API = \K[0-9]+' PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/tvradio/TvRadioModule.kt)
+          BASE="host-api$HOST_API.json.gz"
+          if [ "$RESET" = "true" ] || ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p "$BASE" -D . 2>/dev/null; then
+            python3 tools/tvradio/tvr.py symbols --apk "$APK" --build "${APK_TAG##*.}" --out "$BASE"
+          fi
+          python3 tools/tvradio/tvr.py symbols --apk "$APK" --build "${APK_TAG##*.}" --out latest.json.gz
+          echo "— سازگاری با آخرین APK"
+          python3 tools/tvradio/tvr.py compat --module "$RUNNER_TEMP/module" --symbols latest.json.gz
+          echo "— سازگاری با قدیمی‌ترین APK پشتیبانی‌شده"
+          python3 tools/tvradio/tvr.py compat --module "$RUNNER_TEMP/module" --symbols "$BASE"
+          echo "BASE_FILE=$BASE" >> "$GITHUB_ENV"
+          echo "MIN_BUILD=$(python3 tools/tvradio/tvr.py base-build --symbols "$BASE")" >> "$GITHUB_ENV"
+          echo "HOST_API=$HOST_API" >> "$GITHUB_ENV"
+
+      - name: Encrypt and sign
+        env:
+          TVRADIO_SIGN_PRIVATE: ${{ secrets.TVRADIO_SIGN_PRIVATE }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          python3 tools/tvradio/tvr.py pack --input "$RUNNER_TEMP/module" --out tvradio-module.zip --json tvradio-module.json \
+            --version-code "$GITHUB_RUN_NUMBER" --version-name "${VERSION_NAME:-1.$GITHUB_RUN_NUMBER}" \
+            --host-api "$HOST_API" --min-app-build "$MIN_BUILD" --changelog "$CHANGELOG"
+
+      - name: Test that the app code can open it
+        run: |
+          bash tools/tvradio/test_package.sh tvradio-module.zip
+          python3 tools/tvradio/test_download.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tvradio-module
+          path: |
+            tvradio-module.zip
+            tvradio-module.json
+          retention-days: 7
+
+      - name: Release in this repository (never marked as latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --latest=false --title "ماژول تلویزیون و رادیو" --notes "فایل ماژول دانلودی «پخش زنده شبکه‌های تلویزیونی و رادیویی»"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$BASE_FILE"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber tvradio-module.zip
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber tvradio-module.json
+
+  send:
+    if: ${{ inputs.send_to_public }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Get the existing zip and verify it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p tvradio-module.zip -p tvradio-module.json
+          [ "$(sha256sum tvradio-module.zip | cut -d' ' -f1)" = "$(jq -r .sha256 tvradio-module.json)" ]
+          bash tools/tvradio/test_package.sh tvradio-module.zip
+      - name: Upload to the public repository
+        env:
+          GH_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          gh release view "$TAG" --repo "$DEST_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$DEST_REPO" \
+            --latest=false --title "ماژول تلویزیون و رادیو" --notes "این فایل را خود برنامه دانلود می‌کند."
+          gh release upload "$TAG" --repo "$DEST_REPO" --clobber tvradio-module.zip
+          gh release upload "$TAG" --repo "$DEST_REPO" --clobber tvradio-module.json

@@ -570,7 +570,7 @@ jobs:
         id: changelog
         working-directory: ${{ github.workspace }}
         run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || echo "")
 
           USE_NOTES=false
           if [ -f release-notes/RELEASE_NOTES.md ]; then
@@ -637,6 +637,9 @@ jobs:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
           # توکن: sherpa.gradle با آن فهرست فایل‌های kotlin-api را از GitHub API می‌خواند (محدودیت نرخ ندارد)
           GITHUB_TOKEN: ${{ github.token }}
+          # کلیدهای ماژول «تلویزیون و رادیو» (کلید خصوصی امضا اینجا لازم نیست)
+          TVRADIO_ZIP_KEY: ${{ secrets.TVRADIO_ZIP_KEY }}
+          TVRADIO_SIGN_PUBLIC: ${{ secrets.TVRADIO_SIGN_PUBLIC }}
           # نسخهٔ قفل‌شدهٔ مسیر سبک (فقط وقتی AAR استفاده نمی‌شود؛ خالی = جدیدترین 1.x، پشتیبان 1.13.8 ← 1.13.7)
           ORG_GRADLE_PROJECT_sherpaVersion: ${{ inputs.use_sherpa_aar && '' || inputs.sherpa_version }}
         run: |
@@ -701,6 +704,27 @@ jobs:
           echo "✅ فایل APK موجود است: $FILE"
 
       # مدل VAD باید دقیقاً همان فایلِ آماده‌شده، داخل APK و AAB باشد؛ وگرنه Release ساخته نمی‌شود
+      - name: TV and radio module stays outside the APK
+        run: |
+          python3 ../tools/tvradio/tvr.py symbols --apk "renamed/dabire_irani_iranian_script.apk" \
+            --build "$GITHUB_RUN_NUMBER" --out "$RUNNER_TEMP/host.json.gz"
+
+      # فقط هشدار: آیا ماژولی که الان منتشر شده با این APK تازه کار می‌کند؟
+      - name: Published module still works with this APK
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TVRADIO_ZIP_KEY: ${{ secrets.TVRADIO_ZIP_KEY }}
+          TVRADIO_SIGN_PUBLIC: ${{ secrets.TVRADIO_SIGN_PUBLIC }}
+        run: |
+          gh release download tv-radio-module --repo "$GITHUB_REPOSITORY" -p tvradio-module.zip -D "$RUNNER_TEMP/tvr" \
+            || { echo "هنوز ماژولی منتشر نشده"; exit 0; }
+          java -m jdk.compiler/com.sun.tools.javac.Main -nowarn -d "$RUNNER_TEMP/tvr/bin" \
+            app/src/main/java/com/example/persianfontkeyboard/tvradio/TvRadioPackage.java ../tools/tvradio/VerifyPackage.java
+          java -cp "$RUNNER_TEMP/tvr/bin" VerifyPackage "$RUNNER_TEMP/tvr/tvradio-module.zip" "$RUNNER_TEMP/tvr/open"
+          python3 ../tools/tvradio/tvr.py compat --module "$RUNNER_TEMP/tvr/open" --symbols "$RUNNER_TEMP/host.json.gz" \
+            || { echo "::warning::ماژول منتشرشده با این APK سازگار نیست؛ ورک‌فلوی ماژول را دوباره اجرا کنید"; exit 1; }
+
       - name: Verify Silero VAD inside APK & AAB
         env:
           VERSION: ${{ steps.app_version.outputs.VERSION }}
@@ -978,7 +1002,7 @@ jobs:
           fi
 
           echo "🗑️  در حال حذف Release های قبلی (به‌جز $NEW_TAG)..."
-          echo "$RELEASES" | jq -r --arg tag "$NEW_TAG" '.[] | select(.tag_name != $tag) | "\(.id) \(.tag_name)"' | while read -r id tag; do
+          echo "$RELEASES" | jq -r --arg tag "$NEW_TAG" '.[] | select(.tag_name != $tag and .tag_name != "tv-radio-module") | "\(.id) \(.tag_name)"' | while read -r id tag; do
             echo "  ➜ حذف Release: $tag (id=$id)"
             curl -s -X DELETE "${AUTH[@]}" "$API/releases/$id"
             curl -s -X DELETE "${AUTH[@]}" "$API/git/refs/tags/$tag"
