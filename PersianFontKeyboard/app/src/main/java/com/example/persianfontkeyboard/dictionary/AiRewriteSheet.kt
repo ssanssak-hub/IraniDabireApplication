@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** دستور دادن به همان هوش مصنوعی و تنظیمات دکمهٔ ✨ صفحهٔ اصلی. */
-object ChatAi {
+object RewriteAi {
     fun ready(act: AppCompatActivity): Boolean {
         if (AiOnline.ready(act)) return true
         Toast.makeText(act, AppLang.t("اول هوش مصنوعی را تنظیم کنید.", "Set up the AI first."), Toast.LENGTH_LONG).show()
@@ -145,12 +145,12 @@ object AiRewriteSheet {
         val waiting = AppLang.t("⏳ در حال آماده‌سازی…", "⏳ Working…")
 
         fun ai(order: String) {
-            if (!ChatAi.ready(act)) return
+            if (!RewriteAi.ready(act)) return
             running?.set(true)
             val id = ++runId
             setResult(waiting, false)
             val full = if (emojify.isChecked) "$order و ایموجی‌های مناسب اضافه کن." else order
-            running = ChatAi.run(act, full, original, { p -> if (id == runId) setResult(p, false) }) { out, err ->
+            running = RewriteAi.run(act, full, original, { p -> if (id == runId) setResult(p, false) }) { out, err ->
                 if (id == runId) setResult(out ?: ("⚠️ " + err), out != null)
             }
         }

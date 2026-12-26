@@ -123,9 +123,10 @@ object DabirehCore {
     private val backGroup = setOf('c', 'ɟ')
 
     /**
-     * k و g بعدشان فقط u، o، ow، ā؛ c و ɟ بعدشان فقط u، e، a، ey، i.
-     * اگر پس از k/g یکی از a e i آمد ← c/ɟ؛ اگر پس از c/ɟ یکی از o ā آمد ← k/g. (پس از u تغییری نمی‌کند.)
-     * فقط وقتی کاربر اجازه داده باشد به کار برده شود.
+     * رفتار ک و گ با مصوتی که **بعد** از آن‌ها می‌آید (مصوت پیشین اثری ندارد):
+     *  • پیش از u، o، ow، ā ← k / g  (سِکوت = sIkut)
+     *  • پیش از a، e، ey، i  ← c / ɟ  (کلید دبیره K / G)
+     * اگر واژهٔ لاتین خلاف این باشد و کاربر اجازه داده باشد، اصلاح می‌شود.
      */
     fun fixBackFrontLatin(s: String): String {
         val a = s.toCharArray()
@@ -135,7 +136,7 @@ object DabirehCore {
             val nx = a[i + 1].lowercaseChar()
             if (low in frontGroup && nx in setOf('a', 'e', 'i')) {
                 a[i] = if (low == 'k') 'c' else 'ɟ'
-            } else if (low in backGroup && nx in setOf('o', 'ā')) {
+            } else if (low in backGroup && nx in setOf('o', 'u', 'ā')) {
                 a[i] = if (low == 'c') 'k' else 'g'
             }
         }
@@ -658,9 +659,12 @@ object DabirehCore {
     }
 
     /**
-     * گزینش k,g یا K,G (لاتین c,ɟ):
-     *  • پس از مصوت و پیش از همخوان یا پایان واژه ← K,G (مانند سَگ sAG، پاک paK).
-     *  • پیش از مصوت: ā و o ← k,g ؛ a و e و i ← K,G ؛ پیش از u بر پایهٔ مصوت پیشین.
+     * گزینش k,g یا K,G (لاتین c,ɟ) برای ک و گ. کلیدها: a = ā ، A = a ، I = e ، U = o ، u = u ، i = i.
+     *  • پیش از مصوت، فقط همان مصوتِ **بعد** تعیین‌کننده است:
+     *      ā، o، ow، u ← k,g   (کار kar ، سِکوت sIkut ، گُل gUl)
+     *      a، e، ey، i ← K,G   (کَم KAm ، سِکه sIKI ، گیر Gir)
+     *  • وقتی مصوتی بعد از آن نیامده (پایان واژه یا پیش از همخوان): پس از مصوت ← K,G (سَگ sAG، پاک paK)
+     *    و در غیر این صورت k,g.
      * همخوان تشدیددار (kk / gg) یکجا بررسی می‌شود تا هر دو یکسان نوشته شوند.
      */
     private fun chooseBackFront(keys: List<String>): List<String> {
@@ -679,9 +683,7 @@ object DabirehCore {
             val nx = if (keys.getOrNull(end) == KASRA_END) 'I' else keys.getOrNull(end)?.firstOrNull()
             val back = when {
                 nx == null || nx !in vowelKeys -> !afterVowel
-                nx != 'u' -> nx == 'a' || nx == 'U'
-                pv != null && pv in vowelKeys && pv != 'u' -> pv == 'a' || pv == 'U'
-                else -> true
+                else -> nx == 'a' || nx == 'U' || nx == 'u'
             }
             for (j in i until end) res[j] = if (back) k else k.uppercase()
             i = end

@@ -361,7 +361,7 @@ object KeyboardAi {
 
     /** حالت بدون پنجره: فقط در صورت خواست کاربر، «بازگرداندن» گذرا. */
     private fun notice(act: Activity, undo: () -> Unit) {
-        if (ChatSettings.flag(act, "starQuietUndo", false)) StarPill.undo(act, undo)
+        if (ChatSettings.flag(act, "starQuietUndo", false)) StarPill.undo(act, undo = undo)
     }
 
     fun applied(act: Activity, undo: () -> Unit, message: String = "در متن نوشته شد.") {
@@ -469,6 +469,89 @@ object KeyboardAi {
         fun count(kind: Int) = parts.filter { it.kind == kind }.sumOf { p -> p.text.split(Regex("\\s+")).count { it.isNotEmpty() } }
         val changed = maxOf(count(TextDiff.ADDED), count(TextDiff.REMOVED))
         return if (changed == 0) "✅ بدون تغییر در واژه‌ها" else "✅ ${StarPill.digits(changed.toLong())} کلمه تغییر کرد"
+    }
+
+    private fun ancient(act: Activity, edit: EditText) {
+        val (from, to) = range(edit)
+        val text = edit.text.substring(from, to)
+        if (text.length > 2000) { Toast.makeText(act, "حداکثر ۲۰۰۰ نویسه انتخاب کنید", Toast.LENGTH_SHORT).show(); return }
+        fun put(result: String, keep: Boolean) {
+            val undo = apply(edit, from, to, text, result, keep)
+            StarStore.record(act, text, result)
+            applied(act, undo)
+        }
+        AncientWrite.show(act, text, listOf("جایگزین متن من" to { r: String -> put(r, false); Unit },
+            "زیر متن اضافه کن" to { r: String -> put(r, true); Unit }))
+    }
+
+    private fun versions(act: Activity, edit: EditText) {
+        val (from, to) = range(edit)
+        val text = edit.text.substring(from, to)
+        if (text.isBlank() || text.length > 4000) {
+            Toast.makeText(act, "متنی بنویسید (حداکثر ۴۰۰۰ نویسه)", Toast.LENGTH_SHORT).show(); return
+        }
+        ChatSettings.requireName(act) {
+            val app = act.applicationContext
+            if (!AiOnline.ready(app)) {
+                Toast.makeText(act, "اول یک مدل نصب کنید یا مدل آنلاین را تنظیم کنید", Toast.LENGTH_LONG).show()
+                return@requireName
+            }
+            val cancel = AtomicBoolean(false)
+            val box = android.widget.LinearLayout(act).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 16, 48, 16) }
+            val status = TextView(act).also { box.addView(it) }
+            val dialog = AlertDialog.Builder(act).setTitle("🎭 سه نسخه").setView(ScrollView(act).apply { addView(box) })
+                .setNegativeButton("بستن", null).setOnDismissListener { cancel.set(true) }.create()
+            dialog.show()
+            val styles = listOf("کوتاه" to "کوتاه‌تر", "رسمی" to "رسمی", "صمیمی" to "صمیمی و دوستانه")
+            AiRuntime.executor.execute {
+                for ((label, style) in styles) {
+                    if (cancel.get()) break
+                    act.runOnUiThread { status.text = "در حال نوشتن نسخهٔ $label…" }
+                    val result = runCatching {
+                        Markdown.parse(ChatLogic.clean(AiOnline.ask(app, ChatLogic.SYSTEM + ChatSettings.system(app),
+                            "این متن را $style بازنویسی کن. فقط متن نهایی را بده:\n$text", { cancel.get() }))).text.trim()
+                    }
+                    act.runOnUiThread {
+                        if (cancel.get()) return@runOnUiThread
+                        val answer = result.getOrDefault("")
+                        box.addView(TextView(act).apply {
+                            textSize = 16f; setPadding(0, 24, 0, 0); setTextIsSelectable(true)
+                            this.text = "— $label —\n" + answer.ifEmpty { result.exceptionOrNull()?.message ?: "جوابی نیامد" }
+                        })
+                        if (answer.isEmpty()) return@runOnUiThread
+                        fun button(name: String, run: () -> Unit) =
+                            box.addView(android.widget.Button(act).apply { this.text = name; setOnClickListener { run() } })
+                        fun put(keep: Boolean) {
+                            val undo = apply(edit, from, to, text, answer, keep)
+                            StarStore.record(app, text, answer)
+                            dialog.dismiss()
+                            applied(act, undo)
+                        }
+                        button("جایگزین با «$label»") { put(false) }
+                        button("زیر متن اضافه کن") { put(true) }
+                    }
+                }
+                act.runOnUiThread { status.text = "" }
+            }
+        }
+    }
+
+    fun run(act: Activity, edit: EditText, order: String, openChat: (Int, Int, String, String) -> Unit) {
+        val (from, to) = range(edit)
+        val text = edit.text.substring(from, to)
+        if (text.isBlank() || text.length > 6000) {
+            Toast.makeText(act, "متنی بنویسید (حداکثر ۶۰۰۰ نویسه)", Toast.LENGTH_SHORT).show(); return
+        }
+        // «ترجمه» به زبان مقصدی که در تنظیمات ✨ انتخاب شده
+        val real = if (order == TRANSLATE) LANGUAGES.getOrNull(ChatSettings.int(act, "starLang", 0))?.second ?: TRANSLATE else order
+        ChatSettings.requireName(act) {
+            // برای «دو بار زدن = تکرار آخرین دستور»
+            if (order.isNotEmpty()) ChatSettings.set(act, "lastOrder", order)
+            // «پرسش از متن» همیشه گفت‌وگو لازم دارد
+            if (order.isEmpty() || ChatSettings.int(act, "starMode", ChatSettings.STAR_HERE) == ChatSettings.STAR_CHAT)
+                openChat(from, to, text, real.replace(STEP, "\nسپس "))
+            else inPlace(act, edit, from, to, text, real, openChat)
+        }
     }
 
     private fun inPlace(act: Activity, edit: EditText, from: Int, to: Int, text: String, order: String,

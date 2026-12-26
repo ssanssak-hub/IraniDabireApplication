@@ -19,7 +19,7 @@ import android.widget.Toast
 import java.io.File
 
 /** آلبوم عکس‌های تالار (عکس‌های «حالت عکاسی» و «تالار من»): دیدن، ذخیره در گوشی و ارسال. */
-class VrAlbum(private val act: Activity, private val extras: VrExtras) {
+internal class VrAlbum(private val act: Activity, private val extras: VrExtras) {
     private var pending: File? = null
 
     private fun files(): List<File> = listOf("vr_gallery", "vr_myhall")

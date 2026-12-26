@@ -480,12 +480,12 @@ class OfflineTalarAttachMenu(
                 toast(AppLang.t("اول عنوان یا متن را بنویسید.", "Write a title or some text first."))
                 return
             }
-            if (!ChatAi.ready(act)) return
+            if (!RewriteAi.ready(act)) return
             aiStop?.set(true)
             val before = body.text.toString()
             val prefix = if (append && before.isNotBlank()) before.trimEnd() + "\n\n" else ""
             counter.text = AppLang.t("⏳ هوش مصنوعی می‌نویسد…", "⏳ AI is writing…")
-            aiStop = ChatAi.run(act, order, source, { part -> body.setText(prefix + part) }) { out, err ->
+            aiStop = RewriteAi.run(act, order, source, { part -> body.setText(prefix + part) }) { out, err ->
                 if (out != null) body.setText(prefix + out) else {
                     body.setText(before)
                     toast(err ?: "")

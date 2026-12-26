@@ -50,6 +50,18 @@ class DabirehCoreTest {
         assertEquals("kud", DabirehCore.fixBackFrontLatin("kud"))
     }
 
+    /** ک و گ تنها پیرو مصوتِ بعدشان‌اند، نه مصوت پیشین. */
+    @Test fun backFrontFollowsTheNextVowelOnly() {
+        assertEquals("sIkut", DabirehCore.persianToKeys("سِکوت"))
+        assertEquals("sIgu", DabirehCore.persianToKeys("سِگو"))
+        assertEquals("sAkUn", DabirehCore.persianToKeys("سَکُن"))
+        assertEquals("sIKI", DabirehCore.persianToKeys("سِکه"))
+        assertEquals("sAG", DabirehCore.persianToKeys("سَگ"))
+        assertEquals("sIkut", DabirehCore.latinToKeys(DabirehCore.fixBackFrontLatin("sekut")))
+        assertEquals("kud", DabirehCore.fixBackFrontLatin("cud"))
+        assertEquals("gur", DabirehCore.fixBackFrontLatin("ɟur"))
+    }
+
     @Test fun zalRuleKeepsOnlyListedWords() {
         assertEquals("aZr", DabirehCore.persianToKeys("آذر", true))
         assertTrue(DabirehCore.persianToKeys("ذهن", true).startsWith("z"))
