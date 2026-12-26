@@ -483,7 +483,8 @@ object DabirehCore {
 
     private const val MARKS = "[\u064B-\u0652]*"
     private val yeWord = Regex("[\u0621-\u0655\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200C]+")
-    private val yeEnd = Regex("(?<=$LETTER$MARKS)([اآو]$MARKS)[یي](\u0650?)$")
+    // اندروید (ICU) در پس‌نگری طول بی‌کران (* یا +) را نمی‌پذیرد و کل کلاس از کار می‌افتد
+    private val yeEnd = Regex("(?<=$LETTER[\\u064B-\\u0652]{0,8})([اآو]$MARKS)[یي](\u0650?)$")
     // «ی» پیش از این واژه‌ها نشانهٔ اضافه نیست (چای را، چای و قند)
     private val yeNext = Regex("^[ \\t]+(?!(?:و|را|که|است|هم|نیز|از|به|در|با|تا)(?!$LETTER))$LETTER")
 
@@ -722,6 +723,16 @@ object DabirehCore {
      * فهرست کوتاه «کدام قاعده روی کدام واژه اعمال شد» و هشدارهای ابهام، برای نمایش زیر خروجی مبدل.
      * فقط برای ورودی فارسی-عربی است. هر خط یک واژه و یک قاعده دارد؛ هشدار با ⚠ شروع می‌شود.
      */
+    /** برای هر ک/گ در [keys] می‌گوید چرا این‌طور نوشته شده است. */
+    fun kgReasons(keys: String): List<String> = keys.indices.filter { keys[it] in "kgKG" }.map { i ->
+        val c = keys[i]
+        when (keys.getOrNull(i + 1)) {
+            'a', 'U', 'u' -> "«$c»: مصوتِ بعدش ā، o یا u است"
+            'A', 'I', 'i' -> "«$c»: مصوتِ بعدش a، e یا i است"
+            else -> "«$c»: بعدش مصوتی نیامده؛ پس از مصوت K/G و در غیر آن k/g نوشته می‌شود"
+        }
+    }
+
     fun explainRules(
         persian: String, igiAll: Boolean = false, uvDamma: Boolean = true,
         exceptions: Map<String, String> = emptyMap(), maxLines: Int = 10

@@ -23,6 +23,8 @@ class StudioApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // پیش از همه، تا کرشِ هنگام شروع هم ثبت شود
+        CrashReport.install(this)
         registerActivityLifecycleCallbacks(com.example.persianfontkeyboard.assistant.AssistantHost)
         // موتور بومی Vosk جداشدنی است (اگر دانلود شده باشد پیدایش می‌کند)؛ فقط Context را نگه می‌دارد
         VoskRuntime.attach(this)

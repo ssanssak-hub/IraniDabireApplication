@@ -1240,6 +1240,17 @@ class IraniLearnActivity : AppCompatActivity() {
         }
         lay.addView(TextView(ctx).apply { text = "واژه‌هایی که اینجا ثبت کنید همیشه با نگارشِ شما به دبیره ایرانی تبدیل می‌شوند و بر همهٔ قاعده‌ها مقدم‌اند."; textSize = 12f })
         eFa.setText(word); eKeys.setText(spelled)
+        // «چرا این‌طور نوشت؟» برای واژه‌ای که لمس شده است
+        if (word.isNotEmpty()) {
+            val why = DabirehCore.explainRules(word, LearnSettings.igiRule(ctx), LearnSettings.uvRule(ctx), LearnSettings.exceptionMap(ctx))
+                .filterNot { it.contains("ک / گ") } + DabirehCore.kgReasons(spelled)
+            lay.addView(TextView(ctx).apply {
+                textSize = 13f
+                text = "چرا «$spelled»؟\n" +
+                    (if (why.isEmpty()) "قاعدهٔ ویژه‌ای ندارد؛ حرف به حرف نوشته شده است." else why.joinToString("\n") { "• $it" }) +
+                    "\nاگر درست نیست، شکل درست را در کادر دوم بنویسید و «افزودن» را بزنید.\n"
+            })
+        }
         lay.addView(eFa); lay.addView(eKeys); lay.addView(addBtn); lay.addView(msg); lay.addView(list)
         refresh()
         AlertDialog.Builder(ctx).setTitle("استثناهای من").setView(ScrollView(ctx).also { it.addView(lay) }).setPositiveButton("بستن", null).show()
