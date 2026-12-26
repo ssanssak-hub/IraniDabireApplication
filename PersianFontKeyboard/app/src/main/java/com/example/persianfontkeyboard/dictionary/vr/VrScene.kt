@@ -176,11 +176,17 @@ internal object VrSceneBuilder {
      * [stands] = پایه‌های زیر بلورهای تعاملی را هم بساز. بلورها فقط در حالت عینک و OpenXR هستند؛
      * در نمایش عادی تنظیم‌ها در پنل ⚙ روی صفحه‌اند و تالار پایه و بلور ندارد.
      */
-    fun build(theme: VrTheme = VrTheme.CLASSIC, stands: Boolean = true): VrSceneMeshes {
+    fun build(theme: VrTheme = VrTheme.CLASSIC, stands: Boolean = true, ruined: Boolean = false): VrSceneMeshes {
         val stone = VrMeshBuilder()
         val wood = VrMeshBuilder()
         val plain = VrMeshBuilder()
         val sky = VrMeshBuilder()
+
+        if (ruined) {
+            ruins(stone, plain, sky, theme)
+            if (stands) pedestals(stone, plain, theme)
+            return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
+        }
 
         shell(stone, wood, sky, theme)
         columns(stone, plain, theme)
@@ -198,6 +204,110 @@ internal object VrSceneBuilder {
         if (theme == VrTheme.PERSEPOLIS) { persepolisDecor(plain, theme); cyrusCylinder(stone, plain, theme) }
 
         return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
+    }
+
+    /** تخت جمشیدِ امروز: آسمان باز، دیوارهای فروریخته، ستون‌های شکسته و افتاده، و آوار. */
+    private fun ruins(stone: VrMeshBuilder, plain: VrMeshBuilder, sky: VrMeshBuilder, theme: VrTheme) {
+        val rnd = Random(330)   // ۳۳۰ پیش از میلاد، سال آتش‌سوزی؛ چیدمان همیشه یکسان است
+        // دشت دورادور و سنگ‌فرش تالار
+        stone.quad(-40f, -0.02f, 40f, 40f, -0.02f, 40f, 40f, -0.02f, -40f, -40f, -0.02f, -40f, 0f, 1f, 0f, 20f, 20f, 0.72f, 0.62f, 0.46f)
+        stone.quad(-HX, 0f, HZ, HX, 0f, HZ, HX, 0f, -HZ, -HX, 0f, -HZ, 0f, 1f, 0f, HX, HZ, 0.80f, 0.74f, 0.66f)
+        // آسمان روز: چهار دیوارهٔ دور و سقف
+        fun skyV(x: Float, y: Float, z: Float) {
+            val k = (y / 30f).coerceIn(0f, 1f)
+            sky.v(x, y, z, 0f, -1f, 0f, 0f, 0f, 0.80f - 0.50f * k, 0.87f - 0.32f * k, 0.95f - 0.07f * k)
+        }
+        fun skyQuad(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, cx: Float, cy: Float, cz: Float, dx: Float, dy: Float, dz: Float) {
+            skyV(ax, ay, az); skyV(bx, by, bz); skyV(cx, cy, cz); skyV(ax, ay, az); skyV(cx, cy, cz); skyV(dx, dy, dz)
+        }
+        val f = 40f; val top = 30f
+        skyQuad(-f, -1f, -f, f, -1f, -f, f, top, -f, -f, top, -f)
+        skyQuad(-f, -1f, f, f, -1f, f, f, top, f, -f, top, f)
+        skyQuad(-f, -1f, -f, -f, -1f, f, -f, top, f, -f, top, -f)
+        skyQuad(f, -1f, -f, f, -1f, f, f, top, f, f, top, -f)
+        skyQuad(-f, top, -f, f, top, -f, f, top, f, -f, top, f)
+        // کوه رحمت
+        for ((mz, shade, peak) in listOf(Triple(-36f, 0.50f, 13f), Triple(-31f, 0.60f, 9f))) {
+            var x = -38f; var h = peak * 0.6f
+            for (i in 0 until 19) {
+                val next = peak * (0.6f + 0.4f * abs(sin(i * 2.3f + mz)))
+                plain.tri(floatArrayOf(x, 0f, mz), floatArrayOf(x + 4f, 0f, mz), floatArrayOf(x + 4f, next, mz), shade, shade * 0.85f, shade * 0.7f)
+                plain.tri(floatArrayOf(x, 0f, mz), floatArrayOf(x + 4f, next, mz), floatArrayOf(x, h, mz), shade, shade * 0.85f, shade * 0.7f)
+                x += 4f; h = next
+            }
+        }
+
+        // دیوارها: تکه‌سنگ‌های نیمه‌ریخته؛ پشت هر لوح آن‌قدر مانده که نوشته سر جایش باشد
+        val slotZ = VrHallLayout.slots.filter { it.index < VrHallLayout.TEXT_SLOTS }.map { it.cz }.distinct()
+        for (side in floatArrayOf(-1f, 1f)) {
+            var z = -HZ
+            while (z < HZ - 0.01f) {
+                val c = z + 0.35f
+                val h = if (slotZ.any { abs(c - it) < 1.95f }) 3.1f + rnd.nextFloat() * 0.35f else 0.5f + rnd.nextFloat() * 1.4f
+                stone.box(side * (HX + 0.16f), h / 2f, c, 0.3f, h, 0.69f, 0.88f, 0.80f, 0.68f, 1f)
+                z += 0.7f
+            }
+        }
+        for (end in floatArrayOf(-1f, 1f)) {
+            var x = -HX
+            while (x < HX - 0.01f) {
+                val c = x + 0.4f
+                val half = if (end < 0f) 3.5f else 1.3f
+                val h = if (abs(c) < half) 4.4f + rnd.nextFloat() * 0.3f else 0.5f + rnd.nextFloat() * 1.6f
+                stone.box(c, h / 2f, end * (HZ + 0.16f), 0.79f, h, 0.3f, 0.86f, 0.78f, 0.66f, 1f)
+                x += 0.8f
+            }
+        }
+
+        // ستون‌ها: چندتا ایستاده، بیشترشان شکسته؛ تکه‌های استوانه‌ای کنارشان افتاده
+        VrHallLayout.columns.forEachIndexed { i, c ->
+            val x = c[0]; val z = c[1]
+            val inward = if (x < 0f) 1f else -1f
+            if (i == 1 || i == 6 || i == 9) {
+                persepolisColumn(stone, plain, x, z, theme.columnSegments)
+                return@forEachIndexed
+            }
+            stone.box(x, 0.13f, z, 1.05f, 0.26f, 1.05f, 0.80f, 0.72f, 0.60f)
+            stone.cylinder(x, 0.26f, z, 0.46f, 0.18f, 1, theme.columnSegments, 0.84f, 0.76f, 0.64f)
+            val h = when { i == 3 || i == 12 -> 3.7f; i % 4 == 0 -> 0f; else -> 0.5f + rnd.nextFloat() * 2f }
+            if (h > 0f) {
+                stone.cylinder(x, 0.44f, z, 0.31f, h, 1, theme.columnSegments, 0.90f, 0.82f, 0.70f)
+                // لبهٔ دندانه‌دارِ شکستگی
+                for (k in 0 until 9) {
+                    val a0 = (2.0 * PI * k / 9).toFloat(); val a1 = (2.0 * PI * (k + 1) / 9).toFloat()
+                    val am = (a0 + a1) / 2f
+                    val y = 0.44f + h
+                    plain.tri(floatArrayOf(x + cos(a0) * 0.31f, y, z + sin(a0) * 0.31f), floatArrayOf(x + cos(a1) * 0.31f, y, z + sin(a1) * 0.31f),
+                        floatArrayOf(x + cos(am) * 0.22f, y + 0.08f + rnd.nextFloat() * 0.34f, z + sin(am) * 0.22f), 0.70f, 0.62f, 0.50f)
+                }
+            }
+            if (i % 2 == 0) {   // دو تکهٔ افتاده، کج و جدا از هم
+                stone.cylinder(x + inward * 0.55f, 0.31f, z + 0.5f, 0.31f, 1.1f, 2, theme.columnSegments, 0.86f, 0.78f, 0.66f)
+                stone.cylinder(x + inward * 0.9f - 0.35f, 0.31f, z - 0.9f, 0.31f, 0.7f, 0, theme.columnSegments, 0.82f, 0.74f, 0.62f)
+            }
+        }
+        // سرستونِ گاوِ افتاده
+        for ((px, pz) in listOf(5.3f to 2.1f, -5.2f to -6.6f)) {
+            stone.box(px, 0.24f, pz, 1.3f, 0.45f, 0.45f, 0.82f, 0.74f, 0.62f)
+            stone.box(px + 0.78f, 0.2f, pz + 0.1f, 0.34f, 0.38f, 0.34f, 0.84f, 0.76f, 0.64f)
+        }
+        // آوار
+        repeat(260) {
+            val alongWall = it % 3 != 0
+            val x = if (alongWall) (if (rnd.nextBoolean()) 1f else -1f) * (5.6f + rnd.nextFloat() * 2.1f) else -5.5f + rnd.nextFloat() * 11f
+            val z = -HZ + 0.4f + rnd.nextFloat() * (HZ * 2 - 0.8f)
+            val s = if (alongWall) 0.1f + rnd.nextFloat() * 0.3f else 0.04f + rnd.nextFloat() * 0.09f
+            val tone = 0.55f + rnd.nextFloat() * 0.3f
+            stone.box(x, s * 0.3f, z, s, s * 0.6f, s * (0.6f + rnd.nextFloat()), tone, tone * 0.9f, tone * 0.75f, 1f)
+        }
+        // آنچه از نقش سربازان مانده (بعضی ریخته‌اند)
+        for (side in floatArrayOf(-1f, 1f)) for (i in 0 until 34) {
+            if (i % 5 == 3 || i % 7 == 2) continue
+            val wx = side * (HX - 0.04f); val zc = -12.9f + i * 0.78f
+            plain.box(wx, 0.42f, zc, 0.06f, 0.58f, 0.26f, 0.66f, 0.59f, 0.48f, 1f)
+            plain.box(wx, 0.85f, zc, 0.07f, 0.30f, 0.30f, 0.62f, 0.55f, 0.45f, 1f)
+            if (i % 3 != 0) plain.box(wx, 1.10f, zc - 0.03f, 0.07f, 0.13f, 0.13f, 0.66f, 0.59f, 0.48f, 1f)
+        }
     }
 
     private fun shell(stone: VrMeshBuilder, wood: VrMeshBuilder, sky: VrMeshBuilder, theme: VrTheme) {
@@ -289,7 +399,16 @@ internal object VrSceneBuilder {
         stone.box(x, 0.1f, z, 1.5f, 0.2f, 0.9f, 0.55f, 0.5f, 0.45f)
         stone.box(x, 0.55f, z, 1.15f, 0.7f, 0.6f, 0.7f, 0.65f, 0.58f)
         stone.box(x, 0.95f, z, 1.35f, 0.1f, 0.75f, 0.55f, 0.5f, 0.45f)
-        stone.box(7.86f, 2.6f, z, 0.12f, 2.24f, 4.24f, 0.55f, 0.45f, 0.32f)
+        // پایه و پشت‌بندِ لوح ترجمه (خود متن با بافت کشیده می‌شود)
+        val bx = VrCharacters.BOARD_X; val bz = VrCharacters.BOARD_Z
+        val k = 0.7071f
+        for (s in floatArrayOf(-0.68f, 0.68f)) {
+            val px = bx + s * k + 0.05f; val pz = bz + s * k - 0.05f
+            plain.beam(px, 0f, pz, px, 2.2f, pz, 0.07f, 0.35f, 0.24f, 0.14f)
+        }
+        for (yy in floatArrayOf(0.62f, 2.18f)) {
+            plain.beam(bx - 0.78f * k + 0.03f, yy, bz - 0.78f * k - 0.03f, bx + 0.78f * k + 0.03f, yy, bz + 0.78f * k - 0.03f, 0.08f, 0.55f, 0.45f, 0.32f)
+        }
         // چهارچوب زرین ویترین
         val r = rgbF(theme.carpetTrim, 0); val g = rgbF(theme.carpetTrim, 1); val b = rgbF(theme.carpetTrim, 2)
         for (cx in floatArrayOf(x - 0.64f, x + 0.64f)) for (cz in floatArrayOf(z - 0.34f, z + 0.34f)) {
@@ -365,8 +484,8 @@ internal object VrSceneBuilder {
                 val zc = -13f + i * 0.9f
                 for (k in 0 until 3) plain.box(wx, 4.6f + k * 0.14f, zc, 0.08f, 0.14f, 0.6f - k * 0.2f, cr, cg, cb, 1f)
             }
-            for (i in 0 until 9) {
-                val zc = -11.73f + i * 3.12f
+            for (i in 0 until 7) {   // سرو فقط در فاصلهٔ میان لوح‌ها، تا روی نوشته نیفتد
+                val zc = -12.6f + i * 4.2f
                 for (k in 0 until 6) plain.box(wx, 1.45f + k * 0.16f, zc, 0.07f, 0.17f, 0.42f - k * 0.065f, 0.42f, 0.47f, 0.32f, 1f)
             }
             // رزت‌های زرین زیر نوار بالا

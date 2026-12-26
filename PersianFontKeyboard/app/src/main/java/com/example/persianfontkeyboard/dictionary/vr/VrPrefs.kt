@@ -108,6 +108,10 @@ object VrPrefs {
     fun setTimeHour(c: Context, h: Int) { p(c).edit().putInt(K_TIME_H, h.coerceIn(0, 23)).apply() }
 
     /** نقشهٔ کوچک و ردیاب مکان. */
+    /** دکمه‌هایی که کاربر خواسته روی صفحهٔ بازی باشند (باقی فقط در ⚙ هستند). */
+    fun hudButtons(c: Context): Set<String> = p(c).getStringSet("vr_hud_buttons", setOf("jump"))!!.toSet()
+    fun setHudButtons(c: Context, ids: Set<String>) { p(c).edit().putStringSet("vr_hud_buttons", ids).apply() }
+
     fun minimap(c: Context): Boolean = p(c).getBoolean(K_MINIMAP, true)
     fun setMinimap(c: Context, on: Boolean) { p(c).edit().putBoolean(K_MINIMAP, on).apply() }
 

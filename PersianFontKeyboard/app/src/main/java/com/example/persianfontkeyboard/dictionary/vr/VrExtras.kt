@@ -181,7 +181,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
 
     fun menu() {
         val items = arrayOf("🔎 شکار کتیبه", "✍️ نام من به خط میخی", "📷 حالت عکاسی", "❓ کوییز تاریخ",
-            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "💬 گفت‌وگو با تندیس", "➕ بیشتر", "📔 دفترچهٔ کاوشگر", "🏛 ویرانه / آبادی تخت جمشید", "🌙 شب تخت جمشید", "📸 عکس یادگاری", "🎉 سرگرمی‌ها")
+            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "💬 گفت‌وگو با تندیس", "➕ بیشتر", "📔 دفترچهٔ کاوشگر", "🏛 تخت جمشید: آن روز و امروز", "🌙 شب تخت جمشید", "📸 عکس یادگاری", "🎉 سرگرمی‌ها")
         AlertDialog.Builder(act).setTitle("امکانات").setItems(items) { _, i ->
             when (i) {
                 0 -> info("کتیبه‌ها: ${Integer.bitCount(r.found)} از ${words.size}",
@@ -200,7 +200,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                     if (s < 0) info("عکس یادگاری", "اول کنار یکی از تندیس‌ها بایستید.") else photo("یادگاری با " + VrHero.values()[s].title)
                 }
                 11 -> extraFun.menu()
-                8 -> r.ruin = if (r.ruin > 0.5f) 0f else 1f
+                8 -> more?.plus?.thenAndNow()
             }
             Unit
         }.show()
@@ -265,6 +265,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                             textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(8f, 0f, 0f, android.graphics.Color.BLACK)
                         })
                     more?.save(b); share(b)
+                    Toast.makeText(act, "در آلبوم قفسهٔ کتاب‌ها هم ذخیره شد.", Toast.LENGTH_SHORT).show()
                 } else info("عکاسی", "گرفتن عکس ناموفق بود.")
             }, handler)
         }, 3000)

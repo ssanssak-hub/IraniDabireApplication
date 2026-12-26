@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -65,6 +66,26 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     private lateinit var controls: VrControlView
     private lateinit var actionRow: LinearLayout
     private lateinit var extras: VrExtras
+    private lateinit var album: VrAlbum
+    private lateinit var stereoExitBtn: TextView
+    private val hudViews = HashMap<String, View>()
+
+    private class HudAction(val id: String, val label: () -> String, val run: () -> Unit)
+
+    private val cameras = listOf("اول‌شخص", "اکشن", "روبه‌رو", "از بالا")
+
+    private val actions by lazy {
+        listOf(
+            HudAction("mode", { AppLang.t("🥽 حالت عینک", "🥽 Headset mode") }) { toggleMode() },
+            HudAction("extras", { "✨ امکانات" }) { extras.menu() },
+            HudAction("charter", { "📜 منشور کوروش" }) { showCyrusInfo() },
+            HudAction("camera", { "🎥 دوربین: ${cameras[renderer.cameraMode]}" }) { renderer.cameraMode = (renderer.cameraMode + 1) % cameras.size },
+            HudAction("hero", { "👑 ${VrHero.values()[renderer.hero].title}" }) { nextHero() },
+            HudAction("run", { if (renderer.running) "🏃 دویدن" else "🚶 راه‌رفتن" }) { renderer.running = !renderer.running },
+            HudAction("album", { "🖼 آلبوم عکس" }) { album.show() },
+            HudAction("jump", { "⤒ پرش" }) { doJump() }
+        )
+    }
     private lateinit var more: VrMore
     private lateinit var plus: VrPlus
     private lateinit var hud: FrameLayout
@@ -171,35 +192,34 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         modeBtn = pill("") { toggleMode() }
         VrJump.load(this)
         renderer.art = VrCharacters.loadArt(this)
-        val cameras = listOf("اول‌شخص", "اکشن", "روبه‌رو", "از بالا")
-        lateinit var camBtn: TextView
-        camBtn = pill("🎥 دوربین: ${cameras[0]}") {
-            renderer.cameraMode = (renderer.cameraMode + 1) % cameras.size
-            camBtn.text = "🎥 دوربین: ${cameras[renderer.cameraMode]}"
-        }
         extras = VrExtras(this, renderer, glView, hud)
         more = VrMore(this, renderer, extras) { t -> renderer.setTheme(t); onThemeChanged(t) }
         extras.more = more
         plus = VrPlus(this, renderer, more) { renderer.setTheme(VrTheme.PERSEPOLIS); onThemeChanged(VrTheme.PERSEPOLIS) }
         more.plus = plus
+        album = VrAlbum(this, extras)
+        more.openAlbum = { album.show() }
         actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            addView(pill("✨ امکانات") { extras.menu() })
-            addView(pill("📜 منشور کوروش") { showCyrusInfo() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-            addView(camBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-            lateinit var heroBtn: TextView
-            heroBtn = pill("👑 ${VrHero.values()[0].title}") { nextHero(); heroBtn.text = "👑 ${VrHero.values()[renderer.hero].title}" }
-            addView(heroBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-            lateinit var runBtn: TextView
-            runBtn = pill("🚶 راه‌رفتن") {
-                renderer.running = !renderer.running
-                runBtn.text = if (renderer.running) "🏃 دویدن" else "🚶 راه‌رفتن"
-            }
-            addView(runBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-            addView(pill("⤒ پرش") { doJump() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         }
-        hud.addView(actionRow, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(12), dp(64)) })
+        for (action in actions.filter { it.id != "mode" }) {
+            val v: View = if (action.id == "jump") {
+                VrJumpButton(this).apply { setOnClickListener { doJump() } }
+            } else {
+                pill(action.label()) { action.run(); refreshPanel() }
+            }
+            val size = if (action.id == "jump") dp(60) else -2
+            actionRow.addView(v, LinearLayout.LayoutParams(size, size).apply { topMargin = dp(8) })
+            hudViews[action.id] = v
+        }
+        hud.addView(actionRow, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(16), dp(24)) })
+        // در حالت عینک: برگشت به نمای عادی، در نوار سیاهِ میان دو چشم
+        stereoExitBtn = pill("🖥") { toggleMode() }.apply { contentDescription = AppLang.t("نمایش عادی", "Normal view") }
+        hud.addView(stereoExitBtn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(8), 0, 0) })
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (stereo) toggleMode() else finish() }
+        })
         hintView = pill("")
         hintView.textSize = 12.5f
         miniMap = VrMiniMapView(this, renderer)
@@ -213,8 +233,10 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             visibility = View.GONE
             isVerticalScrollBarEnabled = false
         }
-        hud.addView(panelHost, FrameLayout.LayoutParams(dp(250), resources.displayMetrics.heightPixels - dp(84), Gravity.TOP or Gravity.START).apply { setMargins(dp(12), dp(64), 0, 0) })
+        hud.addView(panelHost, FrameLayout.LayoutParams(dp(290), -1, Gravity.TOP or Gravity.START).apply { setMargins(dp(12), dp(64), 0, dp(12)) })
         hud.addView(modeBtn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(12), dp(12), 0) })
+        // پنل ⚙ باید روی دکمه‌ها و نقشه باشد
+        panelHost.bringToFront()
         hud.addView(hintView, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(16)) })
         setContentView(hud)
 
@@ -275,8 +297,9 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         modeBtn.text = if (stereo) AppLang.t("🖥 نمایش عادی", "🖥 Normal view") else AppLang.t("🥽 حالت عینک", "🥽 Headset mode")
         val chrome = if (stereo) View.GONE else View.VISIBLE
         topStart.visibility = chrome
-        modeBtn.visibility = chrome
         actionRow.visibility = chrome
+        stereoExitBtn.visibility = if (stereo) View.VISIBLE else View.GONE
+        applyHudButtons()
         miniMap.visibility = if (!stereo && VrPrefs.minimap(this)) View.VISIBLE else View.GONE
         if (stereo) panelHost.visibility = View.GONE
         if (stereo) {
@@ -327,6 +350,11 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
             setPadding(dp(10), dp(4), dp(10), dp(10))
             visibility = View.GONE
         }
+        col.addView(TextView(this).apply {
+            text = AppLang.t("☑ = دکمه روی صفحهٔ بازی هم باشد", "☑ = also show the button on screen")
+            setTextColor(0xFFD4AF37.toInt()); textSize = 12f; setPadding(dp(4), dp(8), dp(4), 0)
+        })
+        for (action in actions) addActionRow(col, action)
         addRow(col, { AppLang.t("تم: ", "Theme: ") + renderer.currentTheme().title }) { cycleTheme() }
         addRow(col, { AppLang.t("آب‌وهوا: ", "Weather: ") + renderer.currentWeather().title }) { cycleWeather() }
         addRow(col, {
@@ -415,8 +443,34 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         panelRows.add(tv to text)
     }
 
+    private fun addActionRow(parent: LinearLayout, action: HudAction) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tv = pill(action.label()) {
+            if (action.id != "camera" && action.id != "hero" && action.id != "run" && action.id != "jump") panelHost.visibility = View.GONE
+            action.run(); refreshPanel()
+        }
+        tv.textSize = 13.5f
+        val pin = pill("") {
+            val ids = VrPrefs.hudButtons(this)
+            VrPrefs.setHudButtons(this, if (action.id in ids) ids - action.id else ids + action.id)
+            applyHudButtons(); refreshPanel()
+        }
+        row.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(pin, LinearLayout.LayoutParams(dp(48), -2).apply { leftMargin = dp(6) })
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        panelRows.add(tv to action.label)
+        panelRows.add(pin to { if (action.id in VrPrefs.hudButtons(this)) "☑" else "☐" })
+    }
+
+    private fun applyHudButtons() {
+        val ids = VrPrefs.hudButtons(this)
+        for ((id, v) in hudViews) v.visibility = if (id in ids) View.VISIBLE else View.GONE
+        modeBtn.visibility = if (!stereo && "mode" in ids) View.VISIBLE else View.GONE
+    }
+
     private fun refreshPanel() {
         for ((tv, f) in panelRows) tv.text = f()
+        for (a in actions) (hudViews[a.id] as? TextView)?.text = a.label()
     }
 
     private fun togglePanel() {
@@ -512,6 +566,10 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         runOnUiThread { content.onWeather(weather) }
     }
 
+    override fun onAlbum() {
+        runOnUiThread { album.show() }
+    }
+
     override fun onOrbPressed(index: Int) {
         runOnUiThread { content.onOrb(index) }
     }
@@ -545,7 +603,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         android.app.AlertDialog.Builder(this)
             .setTitle("استوانهٔ کوروش (منشور حقوق بشر)")
             .setMessage("استوانه‌ای از گِل پخته به درازای حدود ۲۳ سانتی‌متر، با خط میخی و زبان اکدی بابلی، که پس از گشودن بابل در سال ۵۳۹ پیش از میلاد به فرمان کوروش بزرگ نوشته شد.\n\n" +
-                "در آن از ورود بی‌جنگ به بابل، آرامش مردم، برداشتن بیگاری، بازگرداندن تندیس خدایان به نیایشگاه‌ها و بازگشت مردمان به سرزمین‌شان سخن رفته است.\n\n" +
+                "ترجمهٔ بخش‌های اصلی (سطرهای ۲۰ تا ۳۶):\n" + VrCharacters.CHARTER_TEXT + "\n\n" +
                 "بسیاری آن را نخستین منشور حقوق بشر می‌خوانند، هرچند برخی تاریخ‌دانان آن را بیانیهٔ شاهانه به سنت میان‌رودان می‌دانند.\n\n" +
                 "این استوانه در ۱۸۷۹ در بابل (نه تخت جمشید) پیدا شد و اکنون در موزهٔ بریتانیاست؛ آنچه در تالار می‌بینید بازسازی نمادین است. در تم تخت جمشید، کمی جلوتر از نقطهٔ شروع و سمت راست قرار دارد.")
             .setPositiveButton("بستن", null)
@@ -555,6 +613,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VrAlbum.SAVE && resultCode == RESULT_OK) data?.data?.let { album.onSaveTarget(it) }
         if (requestCode == VrMore.VOICE && resultCode == RESULT_OK) {
             data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { more.ask(it) }
         }

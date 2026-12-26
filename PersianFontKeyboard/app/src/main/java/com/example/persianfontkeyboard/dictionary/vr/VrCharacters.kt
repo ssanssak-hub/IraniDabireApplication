@@ -343,86 +343,118 @@ internal object VrCharacters {
         return m.toArray()
     }
 
-    /** سفرهٔ هفت‌سین (۱) یا یلدا (۲). */
-    fun feastMesh(season: Int): FloatArray {
-        val m = VrMeshBuilder()
-        val x = -1.8f; val z = 9f
-        m.box(x, 0.3f, z, 1.8f, 0.6f, 0.9f, 0.5f, 0.12f, 0.12f)
-        if (season == 1) {
-            val colors = intArrayOf(0x3FA34D, 0xC0392B, 0xE6C27A, 0xEDEDE0, 0x7B3F00, 0xF4D03F, 0x8E44AD)
-            colors.forEachIndexed { i, c -> m.ball(c, 0.68f, 0.09f, 0.09f, 0.09f, x = x - 0.72f + i * 0.24f, z = z + 0.15f) }
-            m.box(x, 0.9f, z - 0.3f, 0.45f, 0.6f, 0.04f, 0.65f, 0.8f, 0.85f)   // آینه
-        } else {
-            m.ball(0x1E6B30, 0.82f, 0.3f, 0.22f, 0.22f, x = x - 0.4f, z = z)
-            m.ball(0xD8323C, 0.83f, 0.24f, 0.18f, 0.02f, x = x - 0.4f, z = z + 0.22f)
-            for (i in 0 until 6) m.ball(0xA61B29, 0.71f, 0.11f, 0.11f, 0.11f, x = x + 0.15f + (i % 3) * 0.22f, z = z - 0.12f + (i / 3) * 0.24f)
-        }
-        return m.toArray()
-    }
+    // آلبوم عکس روی قفسهٔ کتاب‌های دیوار ورودی (رو به -z)
+    private const val ALBUM_X = -2.7f
+    private const val ALBUM_Y = 1.84f
+    private const val ALBUM_Z = 13.34f
+    private const val ALBUM_W = 0.9f
+    private const val ALBUM_H = 0.6f
 
-    /** قاب عکس روی دیوار چپ. */
-    fun frameMesh(i: Int): FloatArray {
+    fun albumMesh(): FloatArray {
         val m = VrMeshBuilder()
-        val z = 11f - i * 3f
-        fun put(u: Float, v: Float) = m.p(-7.74f, 3.5f - 1.2f * v, z - 2.4f * u, 1f, 0f, 0f, u, v, 0xFFFFFF)
+        m.box(ALBUM_X, ALBUM_Y, ALBUM_Z + 0.08f, ALBUM_W + 0.04f, ALBUM_H + 0.04f, 0.1f, 0.83f, 0.69f, 0.22f)
+        fun put(u: Float, v: Float) = m.p(ALBUM_X + ALBUM_W * (0.5f - u), ALBUM_Y + ALBUM_H * (0.5f - v), ALBUM_Z, 0f, 0f, -1f, u, v, 0xFFFFFF)
         put(0f, 0f); put(0f, 1f); put(1f, 1f); put(0f, 0f); put(1f, 1f); put(1f, 0f)
         return m.toArray()
     }
 
-    /** استوانهٔ توپر و بشکه‌ای با دو سر بسته و سطح ناهموار. */
+    /** فاصلهٔ برخورد پرتو با آلبوم، یا −۱. */
+    fun hitAlbum(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Float {
+        if (dz <= 1e-4f) return -1f
+        val t = (ALBUM_Z - oz) / dz
+        if (t <= 0f || abs(ox + dx * t - ALBUM_X) > ALBUM_W / 2f || abs(oy + dy * t - ALBUM_Y) > ALBUM_H / 2f) return -1f
+        return t
+    }
+
+    /** استوانهٔ توپر و بشکه‌ای؛ بدنه و هر دو سر با خط میخی. */
     fun cylinderMesh(): FloatArray {
         val m = VrMeshBuilder()
         val n = 40; val segs = 64
+        fun chip(x: Float, a: Float) = exp(-((x - 0.3f) * (x - 0.3f) / 0.006f + (a - 1.1f) * (a - 1.1f) / 0.12f)) +
+            0.7f * exp(-((x + 0.45f) * (x + 0.45f) / 0.004f + (a - 4.2f) * (a - 4.2f) / 0.2f))
+        fun radius(t: Float, a: Float): Float {
+            val x = -0.45f + 0.9f * t
+            val bump = 0.012f * sin(5f * a + x * 23f) + 0.008f * sin(13f * a - x * 61f)
+            return (0.152f + 0.07f * sin(PI.toFloat() * t)) * (1f + bump - 0.2f * chip(x, a))
+        }
         fun put(i: Int, j: Int) {
-            val t = (i - 1).coerceIn(0, n) / n.toFloat()
+            val t = i / n.toFloat()
             val x = -0.45f + 0.9f * t
             val a = (2 * PI * j / segs).toFloat()
-            val end = i == 0 || i == n + 2
-            val chip = exp(-((x - 0.3f) * (x - 0.3f) / 0.006f + (a - 1.1f) * (a - 1.1f) / 0.12f)) +
-                0.7f * exp(-((x + 0.45f) * (x + 0.45f) / 0.004f + (a - 4.2f) * (a - 4.2f) / 0.2f))
-            val bump = 0.012f * sin(5f * a + x * 23f) + 0.008f * sin(13f * a - x * 61f)
-            val r = if (end) 0f else (0.152f + 0.07f * sin(PI.toFloat() * t)) * (1f + bump - 0.2f * chip)
-            val side = if (i <= 1) -1f else if (i >= n + 1) 1f else 0f
-            val slope = -0.45f * cos(PI.toFloat() * t)
-            val cap = i <= 0 || i >= n + 2
-            m.p(2.4f + x, 1.25f + r * cos(a), 7f + r * sin(a), if (side != 0f && cap) side else slope + side * 0.5f, cos(a), sin(a),
-                if (cap) 0.003f else 0.012f + 0.985f * t, j / segs.toFloat(), 0xFFFFFF, 1f - 0.35f * chip)
+            val r = radius(t, a)
+            m.p(2.4f + x, 1.25f + r * cos(a), 7f + r * sin(a), -0.45f * cos(PI.toFloat() * t), cos(a), sin(a),
+                0.012f + 0.985f * t, j / segs.toFloat(), 0xFFFFFF, 1f - 0.35f * chip(x, a))
         }
-        for (i in 0 until n + 2) for (j in 0 until segs) {
+        for (i in 0 until n) for (j in 0 until segs) {
             put(i, j); put(i + 1, j); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i, j + 1)
+        }
+        // دو سر: نگاشت تخت از همان بافتِ نوشته‌دار (بافت ۲ به ۱ است، پس u نصفِ v)
+        for (side in floatArrayOf(-1f, 1f)) {
+            val t = if (side < 0f) 0f else 1f
+            fun cap(j: Int, center: Boolean) {
+                val a = (2 * PI * j / segs).toFloat()
+                val r = if (center) 0f else radius(t, a)
+                m.p(2.4f + side * 0.45f, 1.25f + r * cos(a), 7f + r * sin(a), side, 0f, 0f,
+                    0.5f - side * r * sin(a) * 0.55f, 0.5f - r * cos(a) * 1.1f, 0xFFFFFF)
+            }
+            for (j in 0 until segs) { cap(j, true); cap(j, false); cap(j + 1, false) }
         }
         return m.toArray()
     }
 
-    /** لوح متن روی دیوار راست. */
+    /** لوح ترجمهٔ منشور: تابلوی ایستاده روی زمین، کنار ویترین استوانه و کمی رو به ورودی. */
     fun wallMesh(): FloatArray {
         val m = VrMeshBuilder()
-        fun put(u: Float, v: Float) = m.p(7.76f, 3.6f - 2f * v, 5f + 4f * u, -1f, 0f, 0f, u, v, 0xFFFFFF)
+        val cx = BOARD_X; val cz = BOARD_Z
+        val k = 0.7071f
+        // رو به (-x, +z)؛ راستِ بیننده (+x, +z)
+        fun put(u: Float, v: Float) = m.p(cx + (u - 0.5f) * 1.5f * k, 2.15f - 1.5f * v, cz + (u - 0.5f) * 1.5f * k, -k, 0f, k, u, v, 0xFFFFFF)
         put(0f, 0f); put(0f, 1f); put(1f, 1f); put(0f, 0f); put(1f, 1f); put(1f, 0f)
         return m.toArray()
     }
 
+    const val BOARD_X = 3.9f
+    const val BOARD_Z = 6.0f
+
+    /** ۰..۵ تصویرهای assets؛ ۶ لوح منشور؛ ۷ جلد اوستا؛ ۸ جلد دیوان حافظ؛ ۹ برچسب آلبوم. */
     fun loadArt(context: android.content.Context): List<android.graphics.Bitmap> =
         listOf("cyrus", "darius", "surena", "nader", "reza", "cylinder").map { n ->
             context.assets.open("vr_heroes/$n.jpg").use { android.graphics.BitmapFactory.decodeStream(it)!! }
-        } + charterBitmap()
+        } + charterBitmap() + VrFeast.coverBitmap("اوستا", "Avesta", 0xFF1F4D34.toInt()) +
+            VrFeast.coverBitmap("دیوان حافظ", "شب یلدا", 0xFF3B1F5C.toInt()) +
+            VrFeast.coverBitmap("آلبوم عکس", "برای دیدن لمس کنید", 0xFF6B2A1A.toInt())
 
-    /** متن دیوار؛ بازگوییِ کوتاهِ مضمون استوانه، نه ترجمهٔ واژه‌به‌واژه. */
+    /**
+     * ترجمهٔ فارسیِ بخش‌های اصلیِ استوانه (سطرهای ۲۰ تا ۳۶) از متن اکدی، بر پایهٔ خوانش‌های انگلیسیِ پژوهشی.
+     * [..] یعنی بخشی کوتاه شده است.
+     */
+    const val CHARTER_TEXT =
+        "«من کوروش‌ام، شاه جهان، شاه بزرگ، شاه نیرومند، شاه بابل، شاه سومر و اکد، شاه چهار گوشهٔ جهان؛ " +
+        "پسر کمبوجیه، شاه بزرگ، شاه شهر انشان؛ نوهٔ کوروش، شاه انشان؛ از تبار چیش‌پیش، شاه انشان. [..]\n" +
+        "آنگاه که با آشتی به بابل درآمدم، در میان شادی و سرور بر تخت شاهی در کاخ فرمانروایی نشستم. [..]\n" +
+        "سپاه بزرگم با آرامش در بابل گام برداشت. نگذاشتم کسی در سومر و اکد هراس بیافریند. " +
+        "در پیِ آسایش شهر بابل و همهٔ نیایشگاه‌هایش برآمدم. مردم بابل را که بیگاریِ ناسزاوار بر آنان نهاده شده بود، " +
+        "از خستگی رهاندم و بندشان را گشودم. [..]\n" +
+        "خدایانِ شهرهای آن‌سوی دجله را، که نیایشگاه‌هایشان دیرزمانی ویران بود، به جای خود بازگرداندم " +
+        "و برایشان جایگاه همیشگی ساختم. همهٔ مردمانشان را گرد آوردم و به خانه‌هایشان بازگرداندم.»"
+
+    /** لوح کنار استوانه: ترجمهٔ سطرهای اصلی. */
     private fun charterBitmap(): android.graphics.Bitmap {
-        val bmp = android.graphics.Bitmap.createBitmap(1024, 512, android.graphics.Bitmap.Config.ARGB_8888)
+        val bmp = android.graphics.Bitmap.createBitmap(1024, 1024, android.graphics.Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(bmp)
         c.drawColor(0xFFE6D3A8.toInt())
-        val text = "منشور کوروش بزرگ\n(گزیدهٔ مضمون)\n\n" +
-            "منم کوروش، شاه جهان.\n" +
-            "سپاه من بی‌جنگ و آرام به بابل درآمد.\n" +
-            "نگذاشتم کسی مردم را بترساند.\n" +
-            "بیگاری ناروا را از آنان برداشتم.\n" +
-            "تندیس خدایان را به نیایشگاه‌هایشان بازگرداندم.\n" +
-            "مردمان پراکنده را گرد آوردم و به خانه‌هایشان بازفرستادم."
-        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3A2410.toInt(); textSize = 40f }
-        c.translate(32f, 24f)
-        android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 960)
-            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build().draw(c)
+        val text = "استوانهٔ کوروش بزرگ\n(ترجمهٔ بخش‌های اصلی)\n\n" + CHARTER_TEXT
+        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3A2410.toInt() }
+        var size = 44f
+        var layout: android.text.StaticLayout
+        do {   // بزرگ‌ترین قلمی که همهٔ متن در لوح جا شود
+            paint.textSize = size
+            layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 960)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+            size -= 2f
+        } while (layout.height > 984 && size > 20f)
+        c.translate(32f, (1024 - layout.height) / 2f)
+        layout.draw(c)
         return bmp
     }
 }

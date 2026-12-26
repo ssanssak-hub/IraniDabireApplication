@@ -98,6 +98,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun onWeatherChanged(weather: VrWeather) {}
         /** بلور بازی (۲) یا راهنمای صوتی (۳) لمس شد (روی نخ OpenGL). */
         fun onOrbPressed(index: Int) {}
+        /** آلبوم عکسِ روی قفسه انتخاب شد. */
+        fun onAlbum() {}
         /** دکمهٔ روی کارت ترجمه لمس/نگاه شد: ۰ = بلندگو (تلفظ)، ۱ = دست‌خط (روی نخ OpenGL). */
         fun onCardButton(index: Int) {}
     }
@@ -180,9 +182,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 col = mix(col, uFogCol, fog * fog * 0.8);
                 col *= uDay;
                 if (uRuin > 0.001) {
-                    float rnd = fract(sin(dot(floor(vWorld.xz * 1.7), vec2(12.9, 78.2))) * 437.5);
-                    if (vWorld.y > mix(6.5, 2.2 + 1.2 * rnd, uRuin)) discard;
-                    col = mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))) * vec3(1.1, 0.98, 0.8), uRuin * 0.8);
+                    col = mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))) * vec3(1.1, 0.98, 0.8), uRuin * 0.35);
                 }
                 gl_FragColor = vec4(enc(min(col, vec3(1.4))), base.a);
             }
@@ -340,6 +340,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val persepolis = theme == VrTheme.PERSEPOLIS
         val people = VrCharacters.STATUES.toMutableList()
         if (guideOn) people.add(floatArrayOf(guideX, guideZ))
+        if (season != 0) people.addAll(VrFeast.OBSTACLES)
         if (System.currentTimeMillis() - peerSeen < 3000) people.add(floatArrayOf(peerX, peerZ))
         if (persepolis) {
             people.addAll(VrCharacters.ALTARS)
@@ -358,7 +359,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private val heroBatch = arrayOfNulls<Batch>(64)
     /** ۰ تا ۴ چهره‌ها، ۵ استوانه، ۶ متن دیوار. */
     @Volatile var art: List<Bitmap> = emptyList()
-    private val artTex = IntArray(7)
+    private val artTex = IntArray(10)
     @Volatile var running = false
     @Volatile var found = 0
     @Volatile var crown = false
@@ -367,9 +368,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile var guideZ = 0f
     @Volatile var guideYaw = 0f
     @Volatile var season = 0
-    @Volatile var photos: List<Bitmap> = emptyList()
-    private val photoTex = IntArray(6)
     @Volatile var ruin = 0f
+    private var builtRuined = false
+    private fun wantRuin(t: VrTheme) = t == VrTheme.PERSEPOLIS && ruin > 0.5f
     @Volatile var liveClock = false
     @Volatile var chest = false
     @Volatile var peerX = 0f
@@ -379,7 +380,6 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile var peerSeen = 0L
     val playerFacing get() = Math.toDegrees(-bodyYaw.toDouble()).toFloat()
     private var sRuin = -1; private var sDay = -1
-    private var shownPhotos: List<Bitmap>? = null
     val playerX get() = posX
     val playerZ get() = posZ
     private val handGrip = BooleanArray(2)
@@ -607,7 +607,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
      * (بلندگو و دست‌خط). دکمه‌ها جلوی دیوارند و اگر از لوح نزدیک‌تر باشند برنده می‌شوند.
      */
     private fun pickAll(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): VrPick? {
-        val base = VrPicker.pickWithOrb(ox, oy, oz, dx, dy, dz, orbsActive()) { present(it) }
+        var base = VrPicker.pickWithOrb(ox, oy, oz, dx, dy, dz, orbsActive()) { present(it) }
+        if (!builtRuined) {
+            val at = VrCharacters.hitAlbum(ox, oy, oz, dx, dy, dz)
+            val b = base
+            if (at > 0f && (b == null || at <= b.t || b.kind == VrPick.KIND_WAYPOINT)) base = VrPick(VrPick.KIND_ALBUM, 0, at)
+        }
         val cs = cardSlot
         if (cardTex == 0 || cs !in 0 until VrHallLayout.TEXT_SLOTS || !present(cs)) return base
         val b = VrCard.hitButton(VrHallLayout.slots[cs], ox, oy, oz, dx, dy, dz) ?: return base
@@ -726,7 +731,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         try {
             // زمینهٔ تازه: همهٔ شناسه‌های قبلی بی‌اعتبارند
             sceneProg = 0; retProg = 0; distProg = 0
-            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null; heroBatch.fill(null); artTex.fill(0); photoTex.fill(0); shownPhotos = null
+            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null; heroBatch.fill(null); artTex.fill(0)
             bannerBatch = null; chandBatch = null
             builtTheme = null
             quadVbo = 0; distVbo = 0
@@ -826,7 +831,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             if (b != null && b.vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(b.vbo), 0)
         }
         val stands = orbsActive()
-        val meshes = VrSceneBuilder.build(t, stands)
+        builtRuined = wantRuin(t)
+        val meshes = VrSceneBuilder.build(t, stands, builtRuined)
         builtStands = stands
         stoneBatch = upload(meshes.stone)
         woodBatch = upload(meshes.wood)
@@ -1059,6 +1065,10 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun perform(p: VrPick) {
         if (p.kind == VrPick.KIND_CARD) {
             listener.onCardButton(p.id)
+            return
+        }
+        if (p.kind == VrPick.KIND_ALBUM) {
+            listener.onAlbum()
             return
         }
         if (p.kind == VrPick.KIND_ORB) {
@@ -1813,7 +1823,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glUniform1f(sTime, t)
         GLES20.glUniform1f(sGamma, outGamma)
         GLES20.glUniform3fv(sLights, 8, lightArr, 0)
-        GLES20.glUniform1f(sRuin, if (builtTheme == VrTheme.PERSEPOLIS) ruin else 0f)
+        GLES20.glUniform1f(sRuin, if (builtRuined) 1f else 0f)
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val day = if (!liveClock) floatArrayOf(1f, 1f, 1f) else when (hour) {
             in 5..9 -> floatArrayOf(1f, 0.9f, 0.82f)
@@ -1829,6 +1839,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glUniform1f(sLightGain, env.gain)
         GLES20.glUniform3f(sFogCol, env.fog[0], env.fog[1], env.fog[2])
         GLES20.glUniform1f(sFogDist, env.fogDist)
+        if (builtRuined) {   // امروز همیشه زیر آفتاب است
+            GLES20.glUniform3f(sAmbient, 0.66f, 0.63f, 0.57f)
+            GLES20.glUniform3f(sFogCol, 0.72f, 0.80f, 0.90f)
+            GLES20.glUniform1f(sFogDist, 70f)
+            GLES20.glUniform3f(sDay, 1.08f, 1.04f, 0.96f)
+        }
 
         // هندسهٔ ایستا (مختصات جهانی؛ ماتریس مدل = یکه)
         setModel(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f)
@@ -1836,9 +1852,9 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         drawBatch(stoneBatch, stoneTex)
         drawBatch(woodBatch, woodTex)
         drawBatch(plainBatch, whiteTex)
-        drawSwayers(t)
+        if (!builtRuined) drawSwayers(t)
         // آسمان (شب ستاره‌ای / روز / سقف غار): بدون نورپردازی، رنگ از رأس‌ها
-        setLook(env.sky[0], env.sky[1], env.sky[2], 1f, 0f, true)
+        if (builtRuined) setLook(1f, 1f, 1f, 1f, 0f, true) else setLook(env.sky[0], env.sky[1], env.sky[2], 1f, 0f, true)
         drawBatch(skyBatch, whiteTex)
 
         // لوح‌ها
@@ -1873,13 +1889,13 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             bindSceneVbo(quadVbo)
         }
 
-        if (art.size == 7 && builtTheme == VrTheme.PERSEPOLIS) {
+        if (art.size > 7 && builtTheme == VrTheme.PERSEPOLIS && !builtRuined) {
             drawMesh(30, artTexture(5)) { VrCharacters.cylinderMesh() }
             drawMesh(31, artTexture(6)) { VrCharacters.wallMesh() }
             bindSceneVbo(quadVbo)
         }
-        if (art.size == 7) {
-            VrCharacters.STATUES.forEachIndexed { i, p ->
+        if (art.size > 7) {
+            if (!builtRuined) VrCharacters.STATUES.forEachIndexed { i, p ->
                 // فقط تندیس‌های نزدیک رسم می‌شوند تا روانی حفظ شود
                 if (abs(p[1] - posZ) < 9f) drawStatue(i, p[0], p[1])
             }
@@ -1894,25 +1910,25 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             }
             bindSceneVbo(quadVbo)
         }
-        if (art.size == 7) {
+        if (art.size > 7) {
             if (guideOn) drawStatue(if (hero == 0) 1 else 0, guideX, guideZ, guideYaw)
             drawMesh(34, whiteTex) { VrCharacters.gateMesh() }
             val s = season
-            if (s != 0) drawMesh(34 + s, whiteTex) { VrCharacters.feastMesh(s) }
-            val list = photos
-            if (list !== shownPhotos) {
-                list.forEachIndexed { i, b -> photoTex[i] = texture(b, false, false, photoTex[i]) }
-                shownPhotos = list
+            if (s == 1 || s == 2) {
+                drawMesh(34 + s, whiteTex) { VrFeast.mesh(s) }
+                drawMesh(44 + s, artTexture(6 + s)) { VrFeast.book(s) }
             }
-            list.indices.forEach { i -> drawMesh(37 + i, photoTex[i]) { VrCharacters.frameMesh(i) } }
+            if (!builtRuined) {   // آلبوم عکس روی قفسهٔ کتاب‌ها
+                drawMesh(47, artTexture(9)) { VrCharacters.albumMesh() }
+            }
             if (chest) drawMesh(43, whiteTex) { VrCharacters.chestMesh() }
             if (festival) drawMesh(61, whiteTex) { VrCharacters.torchPole() }
-            if (builtTheme == VrTheme.PERSEPOLIS) drawWalkers()
+            if (builtTheme == VrTheme.PERSEPOLIS && !builtRuined) drawWalkers()
             if (System.currentTimeMillis() - peerSeen < 3000) drawStatue(peerHero, peerX, peerZ, peerYaw)
             bindSceneVbo(quadVbo)
         }
         // کاراکتر تاریخی (در نماهای بیرونی؛ در VR گوشی فقط نمای اکشن)
-        if (art.size == 7 && cameraMode != 0) drawHero(base)
+        if (art.size > 7 && cameraMode != 0) drawHero(base)
 
         // ───── شفاف‌ها (بدون نوشتن عمق) ─────
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -1920,7 +1936,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
         // نشان فروهر (دو حرف فونت برنامه) بالای لوح بزرگ و بالای در خروج، فقط در تم تخت جمشید
-        if (th == VrTheme.PERSEPOLIS) {
+        if (th == VrTheme.PERSEPOLIS && !builtRuined) {
             for (k in 0..1) {
                 val tex = sigilTex[k]
                 if (tex == 0) continue
@@ -2023,7 +2039,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         var rx = view[0]; var rz = view[8]
         val rl = max(1e-4f, sqrt(rx * rx + rz * rz))
         rx /= rl; rz /= rl
-        for (i in VrHallLayout.lights.indices) {
+        if (!builtRuined) for (i in VrHallLayout.lights.indices) {
             val l = VrHallLayout.lights[i]
             val gu = env.gust
             val fl = 0.26f + 0.05f * sin(t * 11f + i * 1.9f) + 0.03f * sin(t * 17f + i) +
@@ -2041,7 +2057,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         // چلچراغ و هالهٔ بلورها
         run {
             val cy = VrHallLayout.CHANDELIER_Y + 0.2f
-            for (k in 0 until 8) {
+            if (!builtRuined) for (k in 0 until 8) {
                 val a = (PI / 4.0 * k).toFloat()
                 val fl = 0.2f + 0.04f * sin(t * 9f + k * 1.7f) + 0.02f * sin(t * 15f + k)
                 setLook(1f, 1f, 1f, 0.95f, 0f, true)
@@ -2070,7 +2086,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         drawWeather(t, th)
         if (festival) drawNightLights(t)
         drawLightningBolt(th)
-        drawSunShafts(t, th)
+        if (!builtRuined) drawSunShafts(t, th)
         drawHud(t)
 
         if (xrActive) {
@@ -2527,12 +2543,13 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     /** تصویرهای تازهٔ لوح‌ها و کارت را (روی نخ OpenGL) به بافت تبدیل می‌کند. */
     private fun uploadPending() {
         val bt = builtTheme
-        if (bt != null && (bt !== theme || builtStands != orbsActive()) && sceneProg != 0) {
+        if (bt != null && (bt !== theme || builtStands != orbsActive() || builtRuined != wantRuin(theme)) && sceneProg != 0) {
             try {
                 applyThemeGl(theme)
             } catch (_: Throwable) {
                 builtTheme = theme   // نشد؛ با همین تم ادامه می‌دهیم تا هر فریم تکرار نشود
                 builtStands = orbsActive()
+                builtRuined = wantRuin(theme)
             }
         }
         synchronized(lock) {

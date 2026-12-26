@@ -7,7 +7,6 @@ import android.graphics.*
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.widget.EditText
-import android.widget.SeekBar
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.example.persianfontkeyboard.dictionary.InscriptionSearchActivity
@@ -29,7 +28,7 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
 
     fun menu() {
         val items = arrayOf("📜 کتیبه‌خوان دوربین", "⏳ تخت جمشید: آن روز و امروز", if (socket == null) "👥 ورود به تالار دونفره" else "👥 خروج از تالار دونفره",
-            "🔐 معمای مُهر داریوش", "🖼 تالار من: افزودن اثر", "📤 فرستادن تالار من", "📥 گرفتن تالار دوست", "🕰 نور ساعت واقعی: ${if (r.liveClock) "روشن" else "خاموش"}")
+            "🔐 معمای مُهر داریوش", "🖼 تالار من: افزودن اثر به آلبوم", "📤 فرستادن تالار من", "📥 گرفتن تالار دوست", "🕰 نور ساعت واقعی: ${if (r.liveClock) "روشن" else "خاموش"}")
         AlertDialog.Builder(act).setTitle("پیشرفته").setItems(items) { _, i ->
             when (i) {
                 0 -> act.startActivity(Intent(act, InscriptionSearchActivity::class.java))
@@ -45,15 +44,11 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
         }.show()
     }
 
-    private fun thenAndNow() {
+    fun thenAndNow() {
         toPersepolis()
-        val bar = SeekBar(act).apply { max = 100; progress = (r.ruin * 100).toInt() }
-        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar, v: Int, user: Boolean) { r.ruin = v / 100f }
-            override fun onStartTrackingTouch(s: SeekBar) {}
-            override fun onStopTrackingTouch(s: SeekBar) {}
-        })
-        AlertDialog.Builder(act).setTitle("روزگار داریوش ← → ویرانهٔ امروز (نمایش نمادین)").setView(bar).setPositiveButton("باشه", null).show()
+        val items = arrayOf("🏛 آن روز: کاخ آبادِ داریوش", "🏚 امروز: ویرانه با ستون‌های شکسته")
+        AlertDialog.Builder(act).setTitle("تخت جمشید: آن روز و امروز (بازسازی نمادین)")
+            .setSingleChoiceItems(items, if (r.ruin > 0.5f) 1 else 0) { d, i -> r.ruin = i.toFloat(); d.dismiss() }.show()
     }
 
     /** فقط جا و کاراکتر روی شبکهٔ محلی پخش می‌شود. */
@@ -129,7 +124,7 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
                     add(out.toByteArray()); n++
                 }
             }
-            more.loadGallery()
+            more.toast("به آلبوم قفسهٔ کتاب‌ها افزوده شد.")
         }.onFailure { more.toast("این فایل خوانده نشد.") }
     }
 

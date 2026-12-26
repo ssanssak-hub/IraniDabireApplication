@@ -8,9 +8,11 @@ import android.graphics.*
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.Toast
 import com.example.persianfontkeyboard.assistant.AiRuntime
 import java.io.File
@@ -79,7 +81,6 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
         val c = java.util.Calendar.getInstance()
         val m = c.get(java.util.Calendar.MONTH) + 1; val day = c.get(java.util.Calendar.DAY_OF_MONTH)
         r.season = if ((m == 3 && day >= 19) || (m == 4 && day <= 2)) 1 else if (m == 12 && day in 20..21) 2 else 0
-        loadGallery()
         handler.removeCallbacks(tick); handler.post(tick)
     }
 
@@ -98,13 +99,20 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
                 2 -> typeQuestion()
                 3 -> voiceQuestion()
                 4 -> workshop()
-                5 -> r.season = if (r.season == 1) 0 else 1
-                6 -> r.season = if (r.season == 2) 0 else 2
-                7 -> x.info("گالری من", "سه عکس آخرِ «حالت عکاسی» روی دیوار چپ تالار، نزدیک ورودی، آویخته می‌شوند. الان: ${r.photos.size} عکس.")
+                5 -> feast(1)
+                6 -> feast(2)
+                7 -> openAlbum()
             }
             if (i == 8) plus?.menu()
             Unit
         }.show()
+    }
+
+    var openAlbum: () -> Unit = {}
+
+    private fun feast(season: Int) {
+        r.season = if (r.season == season) 0 else season
+        if (r.season != 0) toast("سفره سمت چپِ تالار، نزدیک ورودی، چیده شد.")
     }
 
     private fun typeQuestion() {
@@ -143,29 +151,17 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
         val signs = listOf("𐎠" to "آ", "𐎲" to "ب", "𐎭" to "د", "𐎶" to "م", "𐏁" to "ش")
         val (sign, name) = signs.random()
         val pad = ClayPad(act, sign)
-        AlertDialog.Builder(act).setTitle("نشانهٔ «$name» را روی گِل بکشید").setView(pad)
+        val box = FrameLayout(act).apply { addView(pad, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL)) }
+        AlertDialog.Builder(act).setTitle("نشانهٔ «$name» را روی گِل بکشید").setView(box)
             .setPositiveButton("امتیاز") { _, _ -> x.info("امتیاز شما", "${pad.score()} از ۱۰۰") }
             .setNegativeButton("بستن", null).show()
     }
 
+    /** عکس با اندازهٔ کامل در آلبوم می‌ماند (۳۰ عکس آخر). */
     fun save(photo: Bitmap) {
         dir.mkdirs()
-        File(dir, "${System.currentTimeMillis()}.jpg").outputStream().use {
-            // عکس بدون کشیدگی در قاب ۲ به ۱ می‌نشیند
-            val framed = Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888)
-            val k = minOf(512f / photo.width, 256f / photo.height)
-            val w = photo.width * k; val h = photo.height * k
-            Canvas(framed).drawBitmap(photo, null, RectF(256 - w / 2, 128 - h / 2, 256 + w / 2, 128 + h / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-            framed.compress(Bitmap.CompressFormat.JPEG, 85, it)
-        }
-        loadGallery()
-    }
-
-    fun loadGallery() {
-        val files = dir.listFiles()?.sortedByDescending { it.name } ?: emptyList()
-        files.drop(3).forEach { it.delete() }
-        val own = File(act.filesDir, "vr_myhall").listFiles()?.sortedByDescending { it.name } ?: emptyList()
-        r.photos = (files.take(3) + own.take(3)).mapNotNull { BitmapFactory.decodeFile(it.path) }
+        File(dir, "${System.currentTimeMillis()}.jpg").outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        dir.listFiles()?.sortedByDescending { it.name }?.drop(30)?.forEach { it.delete() }
     }
 
     companion object {
@@ -189,7 +185,11 @@ private class ClayPad(c: Context, sign: String) : View(c) {
         Canvas(target).drawText(sign, 150f, 210f, p)
     }
 
-    override fun onMeasure(w: Int, h: Int) { val s = MeasureSpec.getSize(w); setMeasuredDimension(s, s) }
+    // در حالت افقی ارتفاع صفحه کم است؛ لوح مربع باید با عنوان و دکمه‌ها در آن جا شود
+    override fun onMeasure(w: Int, h: Int) {
+        val side = minOf(MeasureSpec.getSize(w), (resources.displayMetrics.heightPixels * 0.55f).toInt())
+        setMeasuredDimension(side, side)
+    }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(0xFFB27A50.toInt())

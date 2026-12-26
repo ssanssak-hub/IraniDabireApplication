@@ -179,6 +179,7 @@ class VrPick(val kind: Int, val id: Int, val t: Float) {
         KIND_SLOT -> id
         KIND_WAYPOINT -> 100 + id
         KIND_CARD -> CODE_CARD + id
+        KIND_ALBUM -> CODE_ALBUM
         else -> CODE_ORB + id
     }
 
@@ -188,6 +189,8 @@ class VrPick(val kind: Int, val id: Int, val t: Float) {
         const val KIND_ORB = 3
         /** دکمهٔ روی کارت ترجمه (۰ = بلندگو، ۱ = دست‌خط). */
         const val KIND_CARD = 4
+        const val KIND_ALBUM = 5
+        const val CODE_ALBUM = 180
         const val CODE_ORB = 150
         const val CODE_CARD = 170
         const val CODE_FLOOR = 200
