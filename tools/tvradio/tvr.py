@@ -74,7 +74,7 @@ def class_info(data):
 
 def collect(a):
     sources = {f for _, _, fs in os.walk(a.sources) for f in fs if f.endswith(".kt")}
-    found = {}
+    found, every = {}, {}
     for root, _, files in os.walk(a.build):
         for f in files:
             if not f.endswith(".class"):
@@ -82,8 +82,14 @@ def collect(a):
             path = os.path.join(root, f)
             with open(path, "rb") as fh:
                 name, source = class_info(fh.read())
-            if name.startswith("com/example/persianfontkeyboard/") and source in sources:
-                found[name] = path
+            if name.startswith("com/example/persianfontkeyboard/"):
+                every[name] = path
+                if source in sources:
+                    found[name] = path
+    # کلاس‌هایی که از تابع‌های inline کتابخانه (sortedBy، groupingBy، …) ساخته می‌شوند نام فایل سورس
+    # کتابخانه را دارند؛ با نام کلاس بیرونی‌شان شناخته می‌شوند
+    outers = {n.split("$")[0] for n in found}
+    found.update({n: p for n, p in every.items() if "$" in n and n.split("$")[0] in outers})
     shutil.rmtree(a.out, ignore_errors=True)
     for name, path in found.items():
         target = os.path.join(a.out, name + ".class")
