@@ -566,6 +566,13 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         runOnUiThread { content.onWeather(weather) }
     }
 
+    override fun onInfo(kind: Int) {
+        runOnUiThread {
+            val (title, body) = VrInfo.cards[kind]
+            android.app.AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("باشه", null).show()
+        }
+    }
+
     override fun onAlbum() {
         runOnUiThread { album.show() }
     }

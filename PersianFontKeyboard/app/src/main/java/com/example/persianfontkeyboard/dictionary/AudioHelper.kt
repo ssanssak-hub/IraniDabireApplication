@@ -70,8 +70,10 @@ class AudioHelper(private val ctx: Context) {
         w: WordEntity,
         onError: (String) -> Unit,
         slow: Boolean = false,
-        onDone: ((Boolean) -> Unit)? = null
+        onDone: ((Boolean) -> Unit)? = null,
+        speakHook: SpeakHook? = null
     ) {
+        hook = speakHook
         val f = AudioStore.file(ctx, w.audioPath)
         // اگر کاربر خواسته باشد، افکتِ موتور گفتار روی صدای ضبط‌شده/لینک هم اعمال می‌شود
         val fx = SpeechSettings.fx(ctx)
@@ -83,7 +85,7 @@ class AudioHelper(private val ctx: Context) {
             w.audioUrl.startsWith("https://") ->
                 if (fxOn) playSourceWithFx(w.audioUrl, "u|${w.audioUrl}", fx, onError, slow, onDone) { playUrl(w.audioUrl, onError, slow, onDone) }
                 else playUrl(w.audioUrl, onError, slow, onDone)
-            else -> speakWord(w, onError, slow, onDone)
+            else -> speakPlan(SpeechSettings.plan(ctx, w.phonetic, w.farsi), onError, slow, onDone, speakHook)
         }
     }
 

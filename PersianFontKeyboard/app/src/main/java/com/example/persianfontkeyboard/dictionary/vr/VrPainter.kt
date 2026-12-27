@@ -327,6 +327,10 @@ object VrPainter {
                 val rr = 0.24f * r * k + 0.06f * r
                 c.drawArc(RectF(cx + 0.06f * r - rr, cy - rr, cx + 0.06f * r + rr, cy + rr), -48f, 96f, false, line)
             }
+        } else if (kind == VrCard.BTN_TRACE) {
+            // نشانگشت روی نقطه‌چین: مشق
+            for (k in 0..4) c.drawCircle(cx - 0.44f * r + k * 0.22f * r, cy + 0.36f * r, 0.055f * r, solid)
+            c.drawLine(cx + 0.3f * r, cy - 0.45f * r, cx - 0.05f * r, cy + 0.08f * r, Paint(line).apply { strokeWidth = r * 0.24f })
         } else {
             // مداد + خط دست‌نویس زیر آن
             val s2 = 0.70710678f
@@ -385,13 +389,14 @@ object VrPainter {
         val width = W - 140
 
         // واژه: میان دو دکمه (پهنای کمتر تا زیر آیکون‌ها نرود)
-        val wordW = (VrCard.TEX_W - 2f * (VrCard.buttonCx(VrCard.BTN_SPEAKER) + VrCard.BTN_RADIUS + 22f)).toInt()
+        val wordW = (VrCard.TEX_W - 2f * (VrCard.TEX_W - VrCard.buttonCx(VrCard.BTN_TRACE) + VrCard.BTN_RADIUS + 12f)).toInt()
         val op = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = originalTf; color = argb(theme.cardOriginal) }
         val ol = fit(original, op, wordW, 130, 84f, 34f, rtl = false)
         drawCentered(c, ol, wordW, W / 2f, 96f)
 
         cardButton(c, VrCard.BTN_SPEAKER, speaking, theme)
         cardButton(c, VrCard.BTN_HANDWRITING, handMode != 0, theme)
+        cardButton(c, VrCard.BTN_TRACE, false, theme)
 
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(theme.accent, 0x88); strokeWidth = 3f }
         c.drawLine(W * 0.2f, 176f, W * 0.8f, 176f, line)

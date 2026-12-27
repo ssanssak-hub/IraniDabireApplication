@@ -46,9 +46,25 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
 
     fun thenAndNow() {
         toPersepolis()
-        val items = arrayOf("🏛 آن روز: کاخ آبادِ داریوش", "🏚 امروز: ویرانه با ستون‌های شکسته")
-        AlertDialog.Builder(act).setTitle("تخت جمشید: آن روز و امروز (بازسازی نمادین)")
-            .setSingleChoiceItems(items, if (r.ruin > 0.5f) 1 else 0) { d, i -> r.ruin = i.toFloat(); d.dismiss() }.show()
+        val label = android.widget.TextView(act).apply { gravity = android.view.Gravity.CENTER; textSize = 15f }
+        fun show(p: Int) { label.text = "امروز (ویرانه) ${p * 10}٪ ← → آن روز ${100 - p * 10}٪" }
+        val bar = android.widget.SeekBar(act).apply {
+            max = 10; progress = Math.round(r.ruin * 10)
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar, p: Int, user: Boolean) = show(p)
+                override fun onStartTrackingTouch(s: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar) { r.ruin = s.progress / 10f }
+            })
+        }
+        show(bar.progress)
+        val box = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 24, 48, 24); addView(label); addView(bar)
+        }
+        val d = AlertDialog.Builder(act).setTitle("تخت جمشید: آن روز و امروز (بازسازی نمادین)").setView(box)
+            .setPositiveButton("بستن", null).create()
+        d.window?.apply { clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); setGravity(android.view.Gravity.BOTTOM) }
+        d.show()
     }
 
     /** فقط جا و کاراکتر روی شبکهٔ محلی پخش می‌شود. */

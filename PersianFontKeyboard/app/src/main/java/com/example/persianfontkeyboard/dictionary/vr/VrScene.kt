@@ -132,6 +132,29 @@ internal class VrMeshBuilder {
     }
 
     /**
+     * بدنهٔ چرخشی توپر دور محور عمودی: [prof] جفت‌های (ارتفاع، شعاع) از پایین به بالا؛ [flutes] شیارِ
+     * فرورفته با عمق نسبیِ [depth] که داخلشان سایه می‌خورد. بالا و پایین بسته است.
+     */
+    fun revolve(cx: Float, cz: Float, prof: FloatArray, flutes: Int, depth: Float, r: Float, g: Float, b: Float) {
+        val seg = if (flutes > 0) flutes * 4 else 24
+        fun put(i: Int, s: Int, cap: Float) {
+            val a = (2.0 * PI * s / seg).toFloat()
+            val cut = if (flutes > 0) kotlin.math.abs(sin(a * flutes / 2f)) else 1f   // ۰ = لبهٔ تیز، ۱ = ته شیار
+            val rad = prof[i * 2 + 1] * (1f - depth * cut)
+            val sh = if (cap != 0f) 0.95f else 1f - depth * 4f * cut
+            v(cx + cos(a) * rad, prof[i * 2], cz + sin(a) * rad, if (cap != 0f) 0f else cos(a), cap, if (cap != 0f) 0f else sin(a),
+                s * 1.6f / seg, prof[i * 2] / 2f, r * sh, g * sh, b * sh)
+        }
+        val n = prof.size / 2
+        for (s in 0 until seg) {
+            for (i in 0 until n - 1) { put(i, s, 0f); put(i + 1, s, 0f); put(i + 1, s + 1, 0f); put(i, s, 0f); put(i + 1, s + 1, 0f); put(i, s + 1, 0f) }
+            for ((i, up) in listOf(0 to -1f, n - 1 to 1f)) {
+                v(cx, prof[i * 2], cz, 0f, up, 0f, 0.5f, 0.5f, r, g, b); put(i, s, up); put(i, s + 1, up)
+            }
+        }
+    }
+
+    /**
      * استوانه؛ [axis] ۰=X ، ۱=Y ، ۲=Z. حلقهٔ آغازین در (cx,cy,cz) است و به اندازهٔ [length] در جهت محور ادامه دارد.
      */
     fun cylinder(
@@ -160,6 +183,20 @@ internal class VrMeshBuilder {
             v(px(c1, s1, length), py(c1, s1, length), pz(c1, s1, length), nxf(c1, s1), nyf(c1, s1), nzf(c1, s1), u1, vm, r, g, b)
             v(px(c0, s0, length), py(c0, s0, length), pz(c0, s0, length), nxf(c0, s0), nyf(c0, s0), nzf(c0, s0), u0, vm, r, g, b)
         }
+        // دو سرِ بسته، تا ستون‌ها و تکه‌های افتاده لولهٔ توخالی دیده نشوند
+        for (end in 0..1) {
+            val t = length * end; val n = if (end == 0) -1f else 1f
+            fun put(a: Float, rr: Float) {
+                val c = cos(a) * rr; val d = sin(a) * rr
+                v(if (axis == 0) cx + t else cx + c, if (axis == 1) cy + t else if (axis == 0) cy + c else cy + d,
+                    if (axis == 2) cz + t else cz + d, if (axis == 0) n else 0f, if (axis == 1) n else 0f, if (axis == 2) n else 0f,
+                    0.5f + c / tile, 0.5f + d / tile, r, g, b)
+            }
+            for (i in 0 until seg) {
+                val a0 = (2.0 * PI * i / seg).toFloat(); val a1 = (2.0 * PI * (i + 1) / seg).toFloat()
+                put(0f, 0f); put(a0, radius); put(a1, radius)
+            }
+        }
     }
 }
 
@@ -176,14 +213,14 @@ internal object VrSceneBuilder {
      * [stands] = پایه‌های زیر بلورهای تعاملی را هم بساز. بلورها فقط در حالت عینک و OpenXR هستند؛
      * در نمایش عادی تنظیم‌ها در پنل ⚙ روی صفحه‌اند و تالار پایه و بلور ندارد.
      */
-    fun build(theme: VrTheme = VrTheme.CLASSIC, stands: Boolean = true, ruined: Boolean = false): VrSceneMeshes {
+    fun build(theme: VrTheme = VrTheme.CLASSIC, stands: Boolean = true, ruin: Float = 0f): VrSceneMeshes {
         val stone = VrMeshBuilder()
         val wood = VrMeshBuilder()
         val plain = VrMeshBuilder()
         val sky = VrMeshBuilder()
 
-        if (ruined) {
-            ruins(stone, plain, sky, theme)
+        if (ruin > 0f) {
+            ruins(stone, plain, sky, theme, 1f - ruin.coerceAtMost(1f))
             if (stands) pedestals(stone, plain, theme)
             return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
         }
@@ -207,7 +244,9 @@ internal object VrSceneBuilder {
     }
 
     /** تخت جمشیدِ امروز: آسمان باز، دیوارهای فروریخته، ستون‌های شکسته و افتاده، و آوار. */
-    private fun ruins(stone: VrMeshBuilder, plain: VrMeshBuilder, sky: VrMeshBuilder, theme: VrTheme) {
+    private fun ruins(stone: VrMeshBuilder, plain: VrMeshBuilder, sky: VrMeshBuilder, theme: VrTheme, restore: Float) {
+        /** بلندیِ نیمه‌بازسازی‌شده بین ویرانه و کامل. */
+        fun up(broken: Float, full: Float) = broken + (full - broken) * restore
         val rnd = Random(330)   // ۳۳۰ پیش از میلاد، سال آتش‌سوزی؛ چیدمان همیشه یکسان است
         // دشت دورادور و سنگ‌فرش تالار
         stone.quad(-40f, -0.02f, 40f, 40f, -0.02f, 40f, 40f, -0.02f, -40f, -40f, -0.02f, -40f, 0f, 1f, 0f, 20f, 20f, 0.72f, 0.62f, 0.46f)
@@ -243,7 +282,7 @@ internal object VrSceneBuilder {
             var z = -HZ
             while (z < HZ - 0.01f) {
                 val c = z + 0.35f
-                val h = if (slotZ.any { abs(c - it) < 1.95f }) 3.1f + rnd.nextFloat() * 0.35f else 0.5f + rnd.nextFloat() * 1.4f
+                val h = up(if (slotZ.any { abs(c - it) < 1.95f }) 3.1f + rnd.nextFloat() * 0.35f else 0.5f + rnd.nextFloat() * 1.4f, VrHallLayout.HEIGHT)
                 stone.box(side * (HX + 0.16f), h / 2f, c, 0.3f, h, 0.69f, 0.88f, 0.80f, 0.68f, 1f)
                 z += 0.7f
             }
@@ -253,7 +292,7 @@ internal object VrSceneBuilder {
             while (x < HX - 0.01f) {
                 val c = x + 0.4f
                 val half = if (end < 0f) 3.5f else 1.3f
-                val h = if (abs(c) < half) 4.4f + rnd.nextFloat() * 0.3f else 0.5f + rnd.nextFloat() * 1.6f
+                val h = up(if (abs(c) < half) 4.4f + rnd.nextFloat() * 0.3f else 0.5f + rnd.nextFloat() * 1.6f, VrHallLayout.HEIGHT)
                 stone.box(c, h / 2f, end * (HZ + 0.16f), 0.79f, h, 0.3f, 0.86f, 0.78f, 0.66f, 1f)
                 x += 0.8f
             }
@@ -263,13 +302,13 @@ internal object VrSceneBuilder {
         VrHallLayout.columns.forEachIndexed { i, c ->
             val x = c[0]; val z = c[1]
             val inward = if (x < 0f) 1f else -1f
-            if (i == 1 || i == 6 || i == 9) {
+            if (i == 1 || i == 6 || i == 9 || (i * 5 % 14) / 14f < restore) {   // ستون‌ها یکی‌یکی برپا می‌شوند
                 persepolisColumn(stone, plain, x, z, theme.columnSegments)
                 return@forEachIndexed
             }
             stone.box(x, 0.13f, z, 1.05f, 0.26f, 1.05f, 0.80f, 0.72f, 0.60f)
             stone.cylinder(x, 0.26f, z, 0.46f, 0.18f, 1, theme.columnSegments, 0.84f, 0.76f, 0.64f)
-            val h = when { i == 3 || i == 12 -> 3.7f; i % 4 == 0 -> 0f; else -> 0.5f + rnd.nextFloat() * 2f }
+            val h = up(when { i == 3 || i == 12 -> 3.7f; i % 4 == 0 -> 0f; else -> 0.5f + rnd.nextFloat() * 2f }, 4.2f)
             if (h > 0f) {
                 stone.cylinder(x, 0.44f, z, 0.31f, h, 1, theme.columnSegments, 0.90f, 0.82f, 0.70f)
                 // لبهٔ دندانه‌دارِ شکستگی
@@ -287,12 +326,12 @@ internal object VrSceneBuilder {
             }
         }
         // سرستونِ گاوِ افتاده
-        for ((px, pz) in listOf(5.3f to 2.1f, -5.2f to -6.6f)) {
+        for ((px, pz) in if (restore < 0.5f) listOf(5.3f to 2.1f, -5.2f to -6.6f) else emptyList()) {
             stone.box(px, 0.24f, pz, 1.3f, 0.45f, 0.45f, 0.82f, 0.74f, 0.62f)
             stone.box(px + 0.78f, 0.2f, pz + 0.1f, 0.34f, 0.38f, 0.34f, 0.84f, 0.76f, 0.64f)
         }
         // آوار
-        repeat(260) {
+        repeat((260 * (1f - restore)).toInt()) {
             val alongWall = it % 3 != 0
             val x = if (alongWall) (if (rnd.nextBoolean()) 1f else -1f) * (5.6f + rnd.nextFloat() * 2.1f) else -5.5f + rnd.nextFloat() * 11f
             val z = -HZ + 0.4f + rnd.nextFloat() * (HZ * 2 - 0.8f)
@@ -348,19 +387,12 @@ internal object VrSceneBuilder {
 
     /** ستون پارسی: پایهٔ زنگوله‌ای، تنهٔ شیاردار، سرستون با پیچ‌های دوسو و دو گاوِ پشت‌به‌پشت. ارتفاع کل = ۶ متر. */
     private fun persepolisColumn(stone: VrMeshBuilder, plain: VrMeshBuilder, x: Float, z: Float, segs: Int) {
-        // کرسی و پایهٔ زنگوله‌ای
+        // کرسی و پایهٔ زنگوله‌ایِ گلبرگ‌دار
         stone.box(x, 0.13f, z, 1.05f, 0.26f, 1.05f, 0.80f, 0.77f, 0.72f)
-        stone.cylinder(x, 0.26f, z, 0.46f, 0.18f, 1, segs, 0.86f, 0.82f, 0.76f)
-        stone.cylinder(x, 0.44f, z, 0.38f, 0.22f, 1, segs, 0.90f, 0.86f, 0.80f)
-        // تنه (y از ۰٫۶۶ تا ۴٫۶۰) و شیارهای عمودی
-        stone.cylinder(x, 0.66f, z, 0.31f, 3.94f, 1, segs, 0.92f, 0.88f, 0.82f)
-        val flutes = 12
-        for (k in 0 until flutes) {
-            val a = (2.0 * PI * k / flutes).toFloat()
-            val fx = x + cos(a) * 0.314f
-            val fz = z + sin(a) * 0.314f
-            plain.beam(fx, 0.9f, fz, fx, 4.4f, fz, 0.035f, 0.50f, 0.46f, 0.40f)
-        }
+        stone.revolve(x, z, floatArrayOf(0.26f, 0.48f, 0.32f, 0.50f, 0.40f, 0.47f, 0.52f, 0.39f, 0.62f, 0.34f), 24, 0.06f, 0.86f, 0.82f, 0.76f)
+        stone.revolve(x, z, floatArrayOf(0.62f, 0.34f, 0.67f, 0.37f, 0.72f, 0.33f), 0, 0f, 0.90f, 0.86f, 0.80f)
+        // تنهٔ توپر و شیاردار، کمی باریک‌شونده به سمت بالا (y از ۰٫۷۲ تا ۴٫۶۰)
+        stone.revolve(x, z, floatArrayOf(0.72f, 0.320f, 2.0f, 0.312f, 3.3f, 0.295f, 4.60f, 0.270f), maxOf(12, segs), 0.075f, 0.93f, 0.89f, 0.82f)
         // گردن و سرستون
         stone.cylinder(x, 4.60f, z, 0.35f, 0.12f, 1, segs, 0.80f, 0.76f, 0.70f)
         stone.cylinder(x, 4.72f, z, 0.44f, 0.16f, 1, segs, 0.90f, 0.86f, 0.80f)
@@ -444,11 +476,6 @@ internal object VrSceneBuilder {
             for (k in 0 until 3) plain.box(x, 0.06f + k * 0.11f, z, 0.7f - k * 0.14f, 0.11f, 0.7f - k * 0.14f, 0.78f, 0.73f, 0.64f, 1f)
             plain.box(x, 0.65f, z, 0.24f, 0.7f, 0.24f, 0.74f, 0.69f, 0.60f, 1f)
             for (k in 0 until 3) plain.box(x, 1.05f + k * 0.09f, z, 0.34f + k * 0.14f, 0.09f, 0.34f + k * 0.14f, 0.80f, 0.75f, 0.66f, 1f)
-            for (k in 0 until 7) {
-                val dx = (k - 3) * 0.065f
-                plain.tri(floatArrayOf(x + dx - 0.08f, 1.27f, z), floatArrayOf(x + dx + 0.08f, 1.27f, z),
-                    floatArrayOf(x + dx * 0.6f, 1.75f - abs(dx) * 1.4f - (k % 2) * 0.1f, z), 1f, 0.45f + (k % 2) * 0.3f, 0.08f)
-            }
         }
 
         val gr = rgbF(theme.carpetTrim, 0); val gg = rgbF(theme.carpetTrim, 1); val gb = rgbF(theme.carpetTrim, 2)

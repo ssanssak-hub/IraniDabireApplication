@@ -7,18 +7,30 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /** شخصیت‌های تاریخی: مدل سه‌بعدی ساده، رو به -Z و پا روی مبدأ. چهره‌ها برداشت هنری‌اند. */
-internal enum class VrHero(val title: String, val robe: Int, val trim: Int, val hair: Int, val beard: Float) {
-    CYRUS("کوروش بزرگ", 0xD9C9A0, 0x6B2A7A, 0x4A2E1C, 0.20f),
-    DARIUS("داریوش", 0x1F3A7A, 0xD4AF37, 0x17110D, 0.34f),
-    SURENA("سورنا", 0x7A4A32, 0xB58B45, 0x1C130E, 0.10f),
-    NADER("نادرشاه", 0x8E1F1F, 0xD4AF37, 0x120D0A, 0.30f),
-    REZA("رضا شاه", 0x5C5B3C, 0xB09A55, 0x8A857E, 0f);
+internal enum class VrHero(
+    val title: String, val robe: Int, val trim: Int, val hair: Int, val beard: Float,
+    /** جای چهره در عکس (۰..۱): وسطِ افقی، خط چشم‌ها و خط لب‌ها؛ عکس روی صورت با همین‌ها میزان می‌شود. */
+    val faceU: Float, val eyeV: Float, val mouthV: Float
+) {
+    CYRUS("کوروش بزرگ", 0xD9C9A0, 0x6B2A7A, 0x3A2518, 0.20f, 0.50f, 0.455f, 0.704f),
+    DARIUS("داریوش", 0x1F3A7A, 0xD4AF37, 0x2C2016, 0.34f, 0.50f, 0.450f, 0.713f),
+    SURENA("سورنا", 0x7A4A32, 0xB58B45, 0x1C130E, 0.10f, 0.47f, 0.460f, 0.735f),
+    NADER("نادرشاه", 0x8E1F1F, 0xD4AF37, 0x33241B, 0.30f, 0.48f, 0.450f, 0.732f),
+    REZA("رضا شاه", 0x5C5B3C, 0xB09A55, 0x8A857E, 0f, 0.48f, 0.455f, 0.705f);
+
+    /** ارتفاع لب‌ها نسبت به مرکز سر (متر). */
+    val mouthY: Float get() = VrCharacters.EYE_Y - (mouthV - eyeV) / VrCharacters.FACE_SCALE
 }
 
 internal object VrCharacters {
     /** مانع ویترین استوانهٔ کوروش: بازیکن از نزدیک‌ترین ضلع بیرون رانده می‌شود. */
-    fun pushOutOfCase(x: Float, z: Float): FloatArray {
-        val x0 = 1.4f; val x1 = 3.4f; val z0 = 6.3f; val z1 = 7.7f
+    fun pushOutOfCase(x: Float, z: Float): FloatArray = pushOutOfBox(x, z, 1.4f, 3.4f, 6.3f, 7.7f)
+
+    /** سفرهٔ هفت‌سین/یلدا یک جعبهٔ کامل است (با فاصلهٔ تن بازیکن)، تا از وسط آن هم رد نشود. */
+    fun pushOutOfFeast(x: Float, z: Float): FloatArray =
+        pushOutOfBox(x, z, VrFeast.X - 0.97f, VrFeast.X + 0.97f, VrFeast.Z - 1.45f, VrFeast.Z + 1.45f)
+
+    fun pushOutOfBox(x: Float, z: Float, x0: Float, x1: Float, z0: Float, z1: Float): FloatArray {
         if (x <= x0 || x >= x1 || z <= z0 || z >= z1) return floatArrayOf(x, z)
         val near = minOf(x - x0, x1 - x, z - z0, z1 - z)
         return when (near) {
@@ -31,6 +43,28 @@ internal object VrCharacters {
 
     const val BODY_RADIUS = 0.55f
 
+    /** ارتفاع چشم‌ها نسبت به مرکز سر، و نسبت عکس به صورت (سهم عکس در هر متر؛ کمتر = چهرهٔ بزرگ‌تر). */
+    const val EYE_Y = 0.022f
+    const val FACE_SCALE = 3.2f
+
+    private fun bump(x: Float, y: Float, cy: Float, sx: Float, sy: Float) = exp(-(x * x / (sx * sx) + (y - cy) * (y - cy) / (sy * sy)))
+
+    /** بینی، ابرو، کاسهٔ چشم، لب و چانه؛ هماهنگ با جای لب در عکس. */
+    private fun relief(x: Float, y: Float, mouthY: Float): Float {
+        val nose = EYE_Y + (mouthY - EYE_Y) * 0.6f
+        return 0.022f * bump(x, y, nose, 0.015f, 0.022f) + 0.008f * bump(x, y, nose + 0.022f, 0.009f, 0.03f) +
+            0.004f * bump(abs(x) - 0.033f, y, EYE_Y + 0.018f, 0.024f, 0.009f) - 0.0022f * bump(abs(x) - 0.033f, y, EYE_Y, 0.016f, 0.009f) +
+            0.004f * bump(x, y, mouthY, 0.022f, 0.009f) + 0.005f * bump(x, y, mouthY - 0.036f, 0.025f, 0.018f)
+    }
+
+    /** z سطح صورت در نقطهٔ (x, y نسبت به مرکز سر)؛ رو به جلو منفی است. */
+    fun faceZ(h: VrHero, x: Float, y: Float): Float {
+        val ny = (y / 0.147f).coerceIn(-1f, 1f)
+        val c = kotlin.math.sqrt(1f - ny * ny)
+        val nx = (x / (0.117f * c)).coerceIn(-1f, 1f)
+        return -0.122f * c * kotlin.math.sqrt(1f - nx * nx) - relief(x, y, h.mouthY)
+    }
+
     /** بازیکن از داخل دایرهٔ هر مانع (x, z) به لبهٔ آن رانده می‌شود تا از آدم‌ها رد نشود. */
     fun pushOutOfPeople(x: Float, z: Float, people: List<FloatArray>, radius: Float = BODY_RADIUS): FloatArray {
         var px = x; var pz = z
@@ -41,6 +75,12 @@ internal object VrCharacters {
             if (d < 1e-4f) px = c[0] + radius else { px = c[0] + dx / d * radius; pz = c[1] + dz / d * radius }
         }
         return floatArrayOf(px, pz)
+    }
+
+    /** دایره‌های مانع لوح ترجمهٔ منشور و دو لاماسو. */
+    val SOLIDS: List<FloatArray> by lazy {
+        listOf(-0.65f, 0f, 0.65f).map { floatArrayOf(BOARD_X + it * 0.707f, BOARD_Z + it * 0.707f) } +
+            listOf(-4.4f, 4.4f).flatMap { x -> listOf(floatArrayOf(x, -12.9f), floatArrayOf(x, -12.3f)) }
     }
 
     /** آتشدان‌های تخت جمشید (x, z). */
@@ -86,18 +126,14 @@ internal object VrCharacters {
     }
 
     /** صورت: پوستهٔ جلوی سر با بافت عکس و برجستگی بینی. */
-    private fun face(m: VrMeshBuilder) {
+    private fun face(m: VrMeshBuilder, h: VrHero) {
         val n = 40
-        fun bump(x: Float, y: Float, cy: Float, sx: Float, sy: Float) = exp(-(x * x / (sx * sx) + (y - cy) * (y - cy) / (sy * sy)))
         fun put(i: Int, j: Int) {
             val la = ((-58 + 108f * i / n) * PI / 180).toFloat(); val a = ((-68 + 136f * j / n) * PI / 180).toFloat()
             val nx = cos(la) * sin(a); val ny = sin(la); val nz = -cos(la) * cos(a)
             val x = 0.117f * nx; val y = 0.147f * ny
-            // بینی، ابرو، کاسهٔ چشم، لب و چانه
-            val relief = 0.022f * bump(x, y, -0.014f, 0.015f, 0.022f) + 0.008f * bump(x, y, 0.008f, 0.009f, 0.03f) +
-                0.004f * bump(abs(x) - 0.031f, y, 0.031f, 0.024f, 0.009f) - 0.0022f * bump(abs(x) - 0.031f, y, 0.012f, 0.016f, 0.009f) +
-                0.004f * bump(x, y, -0.056f, 0.022f, 0.009f) + 0.005f * bump(x, y, -0.092f, 0.025f, 0.018f)
-            m.p(x, 1.66f + y, 0.122f * nz - relief, nx, ny, nz, 0.5f - x / 0.21f, 0.5f - y / 0.26f, 0xFFFFFF)
+            m.p(x, 1.66f + y, 0.122f * nz - relief(x, y, h.mouthY), nx, ny, nz,
+                h.faceU - x * FACE_SCALE, h.eyeV + (EYE_Y - y) * FACE_SCALE, 0xFFFFFF)
         }
         for (i in 0 until n) for (j in 0 until n) {
             put(i, j); put(i + 1, j); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i, j + 1)
@@ -129,7 +165,7 @@ internal object VrCharacters {
         val leg = if (royal) h.trim else h.robe
         val boot = if (h == VrHero.REZA) 0x1A120C else 0x4A3020
         when (part) {
-            FACE -> face(m)
+            FACE -> face(m, h)
             THIGH -> m.loft(leg, e(0.02f, 0.09f), e(-0.08f, 0.094f), e(-0.2f, 0.083f), e(-0.34f, 0.064f), e(-0.43f, 0.058f))
             SHIN -> {
                 m.ball(leg, 0f, 0.06f, 0.06f, 0.06f)
@@ -217,6 +253,21 @@ internal object VrCharacters {
                 m.ball(c, y, size, size, size, x = rx * sin(a), z = -rz * cos(a))
             }
         }
+        // ریش سه‌بعدی روی خط فک و چانه، درست روی ریشِ عکس (دهان باز می‌ماند)
+        if (h.beard >= 0.2f) {
+            val chinTop = h.mouthY - 0.034f
+            repeat(110) {   // تارهای چانه (باریک و کشیده تا ریشِ عکس از لابه‌لا دیده شود)
+                val x = (rnd.nextFloat() - 0.5f) * 0.10f
+                val y = chinTop - rnd.nextFloat() * 0.032f - x * x * 2f
+                m.ball(h.hair, 1.66f + y, 0.0028f, 0.0085f, 0.003f, x = x, z = faceZ(h, x, y))
+            }
+            for (s in floatArrayOf(-1f, 1f)) repeat(45) {   // دو طرف فک
+                val t = rnd.nextFloat()
+                val x = s * (0.099f - 0.052f * t + (rnd.nextFloat() - 0.5f) * 0.01f)
+                val y = -0.045f + (chinTop - 0.012f + 0.045f) * t + (rnd.nextFloat() - 0.5f) * 0.012f
+                m.ball(h.hair, 1.66f + y, 0.0028f, 0.0085f, 0.003f, x = x, z = faceZ(h, x, y))
+            }
+        }
         // یقه، کمربند و سگک
         ring(if (h == VrHero.REZA) 0x2A1C10 else gold, 1.475f, 0.085f, 0.085f, 28, 0.009f)
         ring(gold, 0.98f, 0.176f, 0.126f, 36, 0.01f)
@@ -281,24 +332,87 @@ internal object VrCharacters {
         return floatArrayOf(4.6f + (i % 2) * 0.9f, z, if (forward) 0f else 180f)
     }
 
-    /** تن نگهبان یا پیشکش‌آور (بدون پا). */
-    fun walkerMesh(robe: Int): FloatArray {
+    private const val SKIN = 0xB98260
+    private const val HAIR = 0x24180F
+
+    /** سر کامل: چشم و ابرو و بینی و لب، ریش و موی مجعد و کلاه پارسی. */
+    private fun VrMeshBuilder.walkerHead(cap: Int, rnd: java.util.Random) {
+        loft(SKIN, e(1.43f, 0.055f), e(1.53f, 0.048f))
+        ball(SKIN, 1.63f, 0.096f, 0.125f, 0.102f)
+        for (s in floatArrayOf(-1f, 1f)) {
+            ball(SKIN, 1.63f, 0.015f, 0.028f, 0.018f, x = s * 0.096f)
+            ball(0xF1EBE0, 1.648f, 0.017f, 0.0085f, 0.006f, x = s * 0.033f, z = -0.094f)
+            ball(0x1A1008, 1.648f, 0.0075f, 0.0075f, 0.004f, x = s * 0.033f, z = -0.1f)
+            ball(HAIR, 1.668f, 0.025f, 0.0055f, 0.007f, x = s * 0.035f, z = -0.095f)
+            ball(HAIR, 1.583f, 0.027f, 0.009f, 0.01f, x = s * 0.022f, z = -0.098f)   // سبیل
+        }
+        loft(SKIN, e(1.605f, 0.018f, 0.018f), e(1.65f, 0.007f, 0.007f), z = -0.098f)
+        ball(SKIN, 1.606f, 0.018f, 0.012f, 0.016f, z = -0.104f)
+        ball(0x8A4A3C, 1.566f, 0.022f, 0.006f, 0.007f, z = -0.092f)
+        loft(HAIR, e(1.43f, 0.028f, 0.018f), e(1.49f, 0.062f, 0.045f), e(1.553f, 0.072f, 0.05f), z = -0.048f)
+        repeat(70) {   // ریش مجعد
+            val a = (rnd.nextFloat() - 0.5f) * 2.2f
+            val y = 1.45f + rnd.nextFloat() * 0.105f
+            ball(HAIR, y, 0.012f, 0.012f, 0.012f, x = 0.072f * sin(a), z = -0.05f - 0.048f * cos(a))
+        }
+        repeat(90) {   // موی پشت سر تا شانه
+            val a = ((80f + rnd.nextFloat() * 200f) * PI / 180).toFloat()
+            ball(HAIR, 1.5f + rnd.nextFloat() * 0.17f, 0.019f, 0.019f, 0.019f, x = 0.105f * sin(a), z = -0.1f * cos(a))
+        }
+        loft(cap, e(1.69f, 0.102f, 0.108f), e(1.8f, 0.112f, 0.118f), e(1.815f, 0.01f))
+        loft(0xD4AF37, e(1.69f, 0.106f, 0.112f), e(1.715f, 0.106f, 0.112f))
+    }
+
+    /** تن نگهبان (kind=0، نیزه در دست راست) یا پیشکش‌آور (سینی در دو دست). */
+    fun walkerMesh(robe: Int, kind: Int): FloatArray {
         val m = VrMeshBuilder()
-        m.loft(robe, e(0.5f, 0.24f, 0.18f), e(0.95f, 0.16f, 0.12f), e(1.35f, 0.21f, 0.13f), e(1.47f, 0.07f), fold = 0.05f)
-        m.ball(0xB07C58, 1.62f, 0.11f, 0.14f, 0.115f)
-        m.ball(0x1C130E, 1.55f, 0.085f, 0.09f, 0.07f, z = -0.07f)
-        m.loft(0x6B2A20, e(1.68f, 0.12f), e(1.8f, 0.115f), e(1.81f, 0.01f))
-        for (s in floatArrayOf(-0.25f, 0.25f)) m.loft(robe, e(1.38f, 0.06f), e(0.95f, 0.04f), x = s, z = -0.04f)
-        m.loft(0x4A3020, e(0.1f, 0.016f), e(2.0f, 0.016f), x = 0.29f, z = -0.08f)
-        m.ball(0xD4AF37, 2.04f, 0.035f, 0.08f, 0.012f, x = 0.29f, z = -0.08f)
-        m.ball(0xD4AF37, 1.0f, 0.13f, 0.05f, 0.1f, x = -0.2f, z = -0.17f)
+        val trim = 0xD4AF37
+        m.loft(robe, e(0.22f, 0.215f, 0.165f), e(0.55f, 0.18f, 0.135f), e(0.9f, 0.152f, 0.108f), fold = 0.07f)
+        m.loft(robe, e(0.9f, 0.152f, 0.108f), e(1.05f, 0.14f, 0.1f), e(1.22f, 0.185f, 0.125f), e(1.36f, 0.215f, 0.122f),
+            e(1.43f, 0.185f, 0.095f), e(1.47f, 0.065f, 0.06f), fold = 0.012f)
+        m.loft(trim, e(0.22f, 0.222f, 0.172f), e(0.27f, 0.218f, 0.168f))
+        m.loft(trim, e(0.96f, 0.157f, 0.113f), e(1.01f, 0.153f, 0.11f))
+        m.loft(trim, e(1.455f, 0.085f, 0.075f), e(1.475f, 0.075f, 0.068f))
+        for (s in floatArrayOf(-1f, 1f)) m.ball(robe, 1.375f, 0.085f, 0.065f, 0.08f, x = s * 0.17f)
+        m.walkerHead(if (kind == 0) 0x6B2A20 else robe, java.util.Random(31L + kind))
+        if (kind == 0) {
+            // دست راست دور نیزه
+            m.loft(robe, e(1.38f, 0.06f), e(1.12f, 0.046f), x = 0.245f)
+            m.loft(robe, e(1.12f, 0.046f), e(1.08f, 0.055f), x = 0.26f, z = -0.04f)
+            m.ball(SKIN, 1.08f, 0.032f, 0.045f, 0.038f, x = 0.29f, z = -0.08f)
+            m.loft(0x4A3020, e(0.02f, 0.015f), e(2.0f, 0.015f), x = 0.29f, z = -0.08f)
+            m.loft(0xC9C9C0, e(2.0f, 0.02f, 0.012f), e(2.06f, 0.038f, 0.012f), e(2.18f, 0.003f, 0.003f), x = 0.29f, z = -0.08f)
+            m.ball(trim, 0.03f, 0.028f, 0.035f, 0.028f, x = 0.29f, z = -0.08f)   // انار ته نیزه
+        } else {
+            for (s in floatArrayOf(-1f, 1f)) {
+                m.loft(robe, e(1.38f, 0.058f), e(1.1f, 0.045f), x = s * 0.235f)
+                for (k in 0 until 6) m.ball(robe, 1.1f, 0.043f, 0.043f, 0.043f, x = s * (0.235f - k * 0.02f), z = -k * 0.038f)
+                m.ball(SKIN, 1.1f, 0.03f, 0.024f, 0.042f, x = s * 0.11f, z = -0.23f)
+            }
+            m.loft(trim, e(1.105f, 0.04f), e(1.12f, 0.17f, 0.11f), e(1.14f, 0.18f, 0.115f), e(1.13f, 0.01f), z = -0.25f)
+            for (k in 0 until 7) m.ball(if (kind == 1) 0xC21D25 else 0xE08A1E, 1.165f, 0.033f, 0.033f, 0.033f,
+                x = -0.105f + k * 0.035f, z = -0.25f + (k % 2) * 0.035f)
+        }
         return m.toArray()
     }
 
+    /** دست آزاد نگهبان؛ مبدأ = شانه، تا هنگام راه رفتن تاب بخورد. */
+    fun walkerArm(robe: Int): FloatArray {
+        val m = VrMeshBuilder()
+        m.loft(robe, e(0.01f, 0.058f), e(-0.28f, 0.044f), e(-0.5f, 0.048f))
+        m.loft(0xD4AF37, e(-0.47f, 0.052f), e(-0.5f, 0.052f))
+        m.ball(SKIN, -0.55f, 0.026f, 0.055f, 0.034f)
+        m.ball(SKIN, -0.53f, 0.011f, 0.028f, 0.011f, z = -0.035f)
+        return m.toArray()
+    }
+
+    /** پا؛ مبدأ = لگن. دامنِ لباس بالای پا را می‌پوشاند. */
     fun walkerLeg(): FloatArray {
         val m = VrMeshBuilder()
-        m.loft(0x5A4030, e(0f, 0.075f), e(-0.45f, 0.055f), e(-0.88f, 0.042f))
-        m.ball(0x2A1C10, -0.9f, 0.06f, 0.045f, 0.12f, z = -0.04f)
+        m.loft(0x5A4030, e(0f, 0.07f), e(-0.45f, 0.05f), e(-0.62f, 0.056f), e(-0.86f, 0.032f))
+        m.ball(0x3A2416, -0.88f, 0.05f, 0.045f, 0.055f)
+        m.ball(0x3A2416, -0.9f, 0.052f, 0.032f, 0.11f, z = -0.055f)
+        m.ball(0x1A120C, -0.928f, 0.056f, 0.01f, 0.115f, z = -0.05f)
         return m.toArray()
     }
 

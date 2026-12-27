@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.widget.EditText
 import android.widget.ImageView
@@ -18,7 +17,6 @@ import java.io.File
 /** دوبله، راه شاهی، نوروز، پیک شاهی و مُهر استوانه‌ای. */
 internal class VrFun(private val act: Activity, private val r: VrHallRenderer, private val x: VrExtras) {
     private val prefs = act.getSharedPreferences("vr_extras", 0)
-    private var player: MediaPlayer? = null
     private var recorder: MediaRecorder? = null
     private var from = -1
     private var to = -1
@@ -44,19 +42,10 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
     private fun toast(s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()
 
     /** صدای ضبط‌شده را پخش می‌کند و مدتش را برمی‌گرداند؛ اگر نبود ۰. */
-    fun playDub(i: Int): Int {
-        stop()
-        if (!voice(i).exists()) return 0
-        return try {
-            val p = MediaPlayer()
-            player = p
-            p.setDataSource(voice(i).path); p.prepare(); p.start()
-            p.duration
-        } catch (e: Exception) { stop(); 0 }
-    }
+    /** صدای ضبط‌شدهٔ معرفی، اگر باشد. */
+    fun dubFile(i: Int): File? = voice(i).takeIf { it.exists() }
 
     fun stop() {
-        player?.release(); player = null
         recorder?.let { try { it.stop() } catch (e: RuntimeException) { } ; it.release() }
         recorder = null
     }
@@ -115,9 +104,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
         c.drawText("پیاده حدود ۹۰ روز؛ پیک‌ها بسیار زودتر می‌رسیدند.", 500f, 110f, p)
         c.drawText("نقشه طرح‌واره است.", 500f, 590f, p)
         picture("داریوش: این راه من است", b, false)
-        r.speaker = 1
-        r.speakUntil = android.os.SystemClock.uptimeMillis() + 6000
-        x.speak("این راه شاهی من است، از شوش تا سارد. پیک‌هایم منزل به منزل پیام می‌بردند.")
+        x.speak("این راه شاهی من است، از شوش تا سارد. پیک‌هایم منزل به منزل پیام می‌بردند.", 1)
     }
 
     private fun nowruz() {

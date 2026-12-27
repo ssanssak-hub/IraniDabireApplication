@@ -296,6 +296,7 @@ class VrHallContent(
     private fun resetCardExtras() {
         wordJob?.cancel(); handJob?.cancel()
         audioHelper?.stop()
+        stopSigns()
         speaking = false
         handMode = 0
         handShape = null
@@ -304,15 +305,80 @@ class VrHallContent(
     /** کارت باز را با وضعیت فعلی بلندگو/دست‌خط دوباره می‌کشد. */
     private fun redrawCard() {
         val cs = cardState ?: return
+        val word = litText(cs)
         val th = theme
         val sp = speaking
         val hm = handMode
         val hs = handShape
         activity.lifecycleScope.launch {
             val bmp = withContext(Dispatchers.Default) {
-                VrPainter.card(cs.txt, cs.tf, cs.primary, cs.secondary, cs.origin, phoneTf, cs.state, th, sp, hm, hs)
+                VrPainter.card(word, cs.tf, cs.primary, cs.secondary, cs.origin, phoneTf, cs.state, th, sp, hm, hs)
             }
             if (cardState === cs) renderer.setCardBitmap(cs.slot, bmp)
+        }
+    }
+
+    // ───────────── خواندن نشانه‌به‌نشانه ─────────────
+    private var litSign = -1
+    private var signJob: Job? = null
+    private var signSlot: CardState? = null
+
+    /** متن کارت با نشانهٔ در حال خوانده‌شدن. */
+    private fun litText(cs: CardState): CharSequence {
+        val r = VrSigns.ranges(cs.txt).getOrNull(litSign) ?: return cs.txt
+        return android.text.SpannableString(cs.txt).apply {
+            setSpan(android.text.style.BackgroundColorSpan(0xCCFFB300.toInt()), r.first, r.last + 1, 0)
+        }
+    }
+
+    private fun showSign(cs: CardState, index: Int) {
+        if (cardState !== cs || index == litSign) return
+        litSign = index
+        redrawCard()
+        redrawPanel(cs)
+    }
+
+    private var panelSeq = 0
+
+    /** لوح را با نشانهٔ روشنِ فعلی (یا بدون آن) دوباره می‌کشد؛ فقط تازه‌ترین نقاشی می‌ماند. */
+    private fun redrawPanel(cs: CardState) {
+        val word = litText(cs)
+        val th = theme
+        val seq = ++panelSeq
+        activity.lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.Default) { VrPainter.panel(word, cs.tf, cs.slot + 1, loaded, cs.spec.mine, th) }
+            if (seq == panelSeq) renderer.setPanelBitmap(cs.slot, bmp)
+        }
+    }
+
+    /** نشانه‌ها هم‌پای صدا روشن می‌شوند؛ اگر موتور جای پخش را گزارش ندهد، با زمان‌بندیِ تقریبی. */
+    private fun followSigns(cs: CardState): AudioHelper.SpeakHook {
+        stopSigns()
+        signSlot = cs
+        val count = VrSigns.ranges(cs.txt).size
+        var reported = false
+        fun at(share: Float) {
+            reported = true
+            if (count > 0) showSign(cs, (share * count).toInt().coerceIn(0, count - 1))
+        }
+        val spoken = cs.phon.ifBlank { cs.fa }.length.coerceAtLeast(1)
+        signJob = activity.lifecycleScope.launch {
+            kotlinx.coroutines.delay(600)
+            var i = 0
+            while (i < count && !reported) { showSign(cs, i++); kotlinx.coroutines.delay(320) }
+        }
+        return AudioHelper.SpeakHook(
+            onRange = { start, _ -> at(start / spoken.toFloat()) },
+            onTime = { pos, dur -> if (dur > 0) at(pos / dur.toFloat()) })
+    }
+
+    private fun stopSigns() {
+        signJob?.cancel()
+        val cs = signSlot
+        signSlot = null
+        if (litSign >= 0) {
+            litSign = -1
+            if (cs != null) redrawPanel(cs)
         }
     }
 
@@ -323,6 +389,7 @@ class VrHallContent(
         when (index) {
             VrCard.BTN_SPEAKER -> togglePronunciation(cs)
             VrCard.BTN_HANDWRITING -> toggleHandwriting(cs)
+            VrCard.BTN_TRACE -> VrTrace.show(activity, cs.txt, cs.tf)
         }
     }
 
@@ -353,6 +420,7 @@ class VrHallContent(
         if (speaking) {
             wordJob?.cancel()
             audioHelper?.stop()
+            stopSigns()
             speaking = false
             redrawCard()
             return
@@ -364,10 +432,12 @@ class VrHallContent(
             if (cardState !== cs) return@launch
             speaking = true
             redrawCard()
+            val hook = followSigns(cs)
             audio().playWord(
                 w,
                 onError = { msg ->
                     if (cardState === cs) {
+                        stopSigns()
                         speaking = false
                         redrawCard()
                         toast(AppLang.t("تلفظ", "Pronunciation"), msg, 3200)
@@ -375,10 +445,12 @@ class VrHallContent(
                 },
                 onDone = {
                     if (cardState === cs) {
+                        stopSigns()
                         speaking = false
                         redrawCard()
                     }
-                }
+                },
+                speakHook = hook
             )
         }
     }

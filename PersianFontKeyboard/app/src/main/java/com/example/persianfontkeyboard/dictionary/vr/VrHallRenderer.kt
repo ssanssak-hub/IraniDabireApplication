@@ -100,6 +100,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         fun onOrbPressed(index: Int) {}
         /** آلبوم عکسِ روی قفسه انتخاب شد. */
         fun onAlbum() {}
+        /** لمس ستون، لاماسو یا آتشدان: کارت راهنمای بی‌صدا. */
+        fun onInfo(kind: Int) {}
         /** دکمهٔ روی کارت ترجمه لمس/نگاه شد: ۰ = بلندگو (تلفظ)، ۱ = دست‌خط (روی نخ OpenGL). */
         fun onCardButton(index: Int) {}
     }
@@ -145,6 +147,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             uniform float uUnlit;
             uniform float uOutGamma;
             uniform float uRuin;
+            uniform vec4 uFire[4];
             uniform vec3 uDay;
             uniform vec3 uAmbient;
             uniform vec3 uLightCol;
@@ -175,6 +178,13 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                     float flick = 0.9 + 0.1 * sin(uTime * 8.0 + float(i) * 2.1) * sin(uTime * 3.3 + float(i));
                     float att = 1.0 / (1.0 + 0.10 * d + 0.035 * d * d);
                     lit += uLightCol * (max(dot(n, l), 0.0) * 0.85 + 0.15) * att * flick * uLightGain;
+                }
+                for (int i = 0; i < 4; i++) {
+                    vec3 l = uFire[i].xyz - vWorld;
+                    float d = length(l);
+                    float f = 0.8 + 0.2 * sin(uTime * 11.0 + float(i) * 1.7) * sin(uTime * 6.3 + float(i));
+                    float facing = max(dot(n, l / max(d, 0.001)), 0.0) * 0.8 + 0.2;
+                    lit += vec3(1.0, 0.5, 0.16) * (uFire[i].w * f * facing / (1.0 + 0.3 * d * d));
                 }
                 vec3 col = base.rgb * (lit + uEmissive);
                 float dist = length(uEye - vWorld);
@@ -340,23 +350,29 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val persepolis = theme == VrTheme.PERSEPOLIS
         val people = VrCharacters.STATUES.toMutableList()
         if (guideOn) people.add(floatArrayOf(guideX, guideZ))
-        if (season != 0) people.addAll(VrFeast.OBSTACLES)
         if (System.currentTimeMillis() - peerSeen < 3000) people.add(floatArrayOf(peerX, peerZ))
         if (persepolis) {
             people.addAll(VrCharacters.ALTARS)
-            val sec = (SystemClock.uptimeMillis() % 600000L) / 1000f
-            for (i in 0 until crowd) people.add(VrCharacters.walker(i, sec))
+            if (!builtRuined) people.addAll(VrCharacters.SOLIDS)
+            for (i in 0 until crowd) people.add(VrCharacters.walker(i, walkSec[i]))
         }
         val q = VrCharacters.pushOutOfPeople(p[0], p[1], people)
-        return if (persepolis) VrCharacters.pushOutOfCase(q[0], q[1]) else q
+        val f = if (season != 0) VrCharacters.pushOutOfFeast(q[0], q[1]) else q
+        return if (persepolis) VrCharacters.pushOutOfCase(f[0], f[1]) else f
     }
     @Volatile var hero = 0
     @Volatile var speaker = -1
     @Volatile var festival = false
     @Volatile var crowd = 2
-    @Volatile var speakUntil = 0L
+    /** صدای در حال پخش؛ لب‌ها و دست‌ها فقط همراه آن می‌جنبند. */
+    @Volatile internal var lips: VrLipSync? = null
+    private var fire: Batch? = null
+    /** ساعتِ جدای هر رهگذر: کنار بازیکن می‌ایستد، رو می‌کند و سر فرود می‌آورد. */
+    private val walkSec = FloatArray(8) { (SystemClock.uptimeMillis() % 600000L) / 1000f }
+    private val bow = FloatArray(8)
+    private var walkAt = 0L
     private val headTurn = FloatArray(10)
-    private val heroBatch = arrayOfNulls<Batch>(64)
+    private val heroBatch = arrayOfNulls<Batch>(72)
     /** ۰ تا ۴ چهره‌ها، ۵ استوانه، ۶ متن دیوار. */
     @Volatile var art: List<Bitmap> = emptyList()
     private val artTex = IntArray(10)
@@ -369,8 +385,10 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile var guideYaw = 0f
     @Volatile var season = 0
     @Volatile var ruin = 0f
-    private var builtRuined = false
-    private fun wantRuin(t: VrTheme) = t == VrTheme.PERSEPOLIS && ruin > 0.5f
+    private var builtRuin = 0f
+    private val builtRuined get() = builtRuin > 0f
+    /** ۰ = آن روز، ۱ = امروز؛ پله‌های ده‌درصدی تا صحنه فقط هنگام تغییرِ واقعی دوباره ساخته شود. */
+    private fun wantRuin(t: VrTheme) = if (t == VrTheme.PERSEPOLIS) Math.round(ruin.coerceIn(0f, 1f) * 10) / 10f else 0f
     @Volatile var liveClock = false
     @Volatile var chest = false
     @Volatile var peerX = 0f
@@ -613,6 +631,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val b = base
             if (at > 0f && (b == null || at <= b.t || b.kind == VrPick.KIND_WAYPOINT)) base = VrPick(VrPick.KIND_ALBUM, 0, at)
         }
+        if (builtTheme == VrTheme.PERSEPOLIS && !builtRuined && !vrMode && !xrActive) {
+            val info = VrInfo.hit(ox, oy, oz, dx, dy, dz)
+            val b = base
+            if (info != null && (b == null || info.second < b.t)) base = VrPick(VrPick.KIND_INFO, info.first, info.second)
+        }
         val cs = cardSlot
         if (cardTex == 0 || cs !in 0 until VrHallLayout.TEXT_SLOTS || !present(cs)) return base
         val b = VrCard.hitButton(VrHallLayout.slots[cs], ox, oy, oz, dx, dy, dz) ?: return base
@@ -681,6 +704,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private var sVP = -1; private var sModel = -1; private var sTex = -1; private var sLights = -1
     private var sEye = -1; private var sTime = -1; private var sTint = -1; private var sEmissive = -1; private var sUnlit = -1
     private var sGamma = -1
+    private var sFire = -1
+    private val fireArr = FloatArray(16)
     private var sAmbient = -1; private var sLightCol = -1; private var sLightGain = -1; private var sFogCol = -1; private var sFogDist = -1
     private var sPos = -1; private var sNorm = -1; private var sUv = -1; private var sCol = -1
 
@@ -731,7 +756,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         try {
             // زمینهٔ تازه: همهٔ شناسه‌های قبلی بی‌اعتبارند
             sceneProg = 0; retProg = 0; distProg = 0
-            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null; heroBatch.fill(null); artTex.fill(0)
+            stoneBatch = null; woodBatch = null; plainBatch = null; skyBatch = null; orbBatch = null; heroBatch.fill(null); fire = null; artTex.fill(0)
             bannerBatch = null; chandBatch = null
             builtTheme = null
             quadVbo = 0; distVbo = 0
@@ -755,6 +780,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             sModel = GLES20.glGetUniformLocation(sceneProg, "uModel")
             sTex = GLES20.glGetUniformLocation(sceneProg, "uTex")
             sLights = GLES20.glGetUniformLocation(sceneProg, "uLightPos")
+            sFire = GLES20.glGetUniformLocation(sceneProg, "uFire")
         sRuin = GLES20.glGetUniformLocation(sceneProg, "uRuin")
         sDay = GLES20.glGetUniformLocation(sceneProg, "uDay")
             sEye = GLES20.glGetUniformLocation(sceneProg, "uEye")
@@ -831,8 +857,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             if (b != null && b.vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(b.vbo), 0)
         }
         val stands = orbsActive()
-        builtRuined = wantRuin(t)
-        val meshes = VrSceneBuilder.build(t, stands, builtRuined)
+        builtRuin = wantRuin(t)
+        val meshes = VrSceneBuilder.build(t, stands, builtRuin)
         builtStands = stands
         stoneBatch = upload(meshes.stone)
         woodBatch = upload(meshes.wood)
@@ -1069,6 +1095,10 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         }
         if (p.kind == VrPick.KIND_ALBUM) {
             listener.onAlbum()
+            return
+        }
+        if (p.kind == VrPick.KIND_INFO) {
+            listener.onInfo(VrInfo.spots[p.id][4].toInt())
             return
         }
         if (p.kind == VrPick.KIND_ORB) {
@@ -1751,7 +1781,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         val sec = (now % 600000L) / 1000f
         val fixed = yaw == -90f   // تندیس ثابت (نه راهنما یا بازیکن دیگر)
         val look = if (fixed) h else h + 5
-        val talking = fixed && speaker == h && now < speakUntil
+        val level = if (fixed && speaker == h) lips?.level() ?: -1f else -1f
+        val talking = level >= 0f
         // اگر بازیکن نزدیک است به او نگاه می‌کند، وگرنه دوروبر را می‌پاید
         val dx = posX - x; val dz = posZ - z
         val close = dx * dx + dz * dz < 25f
@@ -1772,11 +1803,11 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         Matrix.translateM(neck, 0, 0f, -1.5f, 0f)
         drawMesh(48 + h, whiteTex, neck) { VrCharacters.splitHead(hv, VrCharacters.part(hv, VrCharacters.BODY, skin), true) }
         mesh(VrCharacters.FACE, neck)
-        if (talking) {
-            val lips = neck.copyOf()
-            Matrix.translateM(lips, 0, 0f, 1.603f, -0.1195f)
-            Matrix.scaleM(lips, 0, 1f, 0.15f + abs(sin(sec * 11f) * sin(sec * 3.3f)), 1f)
-            drawMesh(53, whiteTex, lips) { VrCharacters.mouthMesh() }
+        if (level > 0.06f) {   // دهان به اندازهٔ بلندیِ صدا باز می‌شود
+            val mouth = neck.copyOf()
+            Matrix.translateM(mouth, 0, 0f, 1.66f + hv.mouthY, VrCharacters.faceZ(hv, 0f, hv.mouthY) - 0.001f)
+            Matrix.scaleM(mouth, 0, 0.8f + 0.3f * level, 0.15f + 1.1f * level, 1f)
+            drawMesh(53, whiteTex, mouth) { VrCharacters.mouthMesh() }
         }
         for (side in floatArrayOf(-1f, 1f)) {
             for ((upper, lower, at) in listOf(Triple(VrCharacters.THIGH, VrCharacters.SHIN, floatArrayOf(side * 0.095f, 0.91f, 0.43f)),
@@ -1823,7 +1854,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glUniform1f(sTime, t)
         GLES20.glUniform1f(sGamma, outGamma)
         GLES20.glUniform3fv(sLights, 8, lightArr, 0)
-        GLES20.glUniform1f(sRuin, if (builtRuined) 1f else 0f)
+        fireArr.fill(0f)
+        if (!builtRuined) fireSpots().take(4).forEachIndexed { i, p ->
+            fireArr[i * 4] = p[0]; fireArr[i * 4 + 1] = p[1] + 0.3f; fireArr[i * 4 + 2] = p[2]; fireArr[i * 4 + 3] = 1.6f
+        }
+        GLES20.glUniform4fv(sFire, 4, fireArr, 0)
+        GLES20.glUniform1f(sRuin, builtRuin)
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val day = if (!liveClock) floatArrayOf(1f, 1f, 1f) else when (hour) {
             in 5..9 -> floatArrayOf(1f, 0.9f, 0.82f)
@@ -1950,6 +1986,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                 drawUnitQuad()
             }
         }
+
+        if (!builtRuined) drawFires(t)
 
         // هالهٔ طلایی دور لوحِ زیر نگاه یا لوحِ انتخاب‌شده
         bindTexture(whiteTex)
@@ -2242,21 +2280,86 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     /** باران/برف (فقط زیر سقف باز). زیر سقف چوبی فقط تاریکی و رعد در روشنایی دیده می‌شود. */
     private fun drawWalkers() {
         val sec = (SystemClock.uptimeMillis() % 600000L) / 1000f
+        val colors = intArrayOf(0x8A6A3C, 0x2E5E4E, 0x7A2E3A)
+        val now = SystemClock.uptimeMillis()
+        val dt = if (now - walkAt > 12L) ((now - walkAt) / 1000f).coerceAtMost(0.1f) else 0f   // دو چشم یک فریم‌اند
+        if (dt > 0f) walkAt = now
         for (i in 0 until crowd) {
-            val w = VrCharacters.walker(i, sec)
+            val w = VrCharacters.walker(i, walkSec[i])
+            val dx = posX - w[0]; val dz = posZ - w[1]
+            val near = dx * dx + dz * dz < 4f
+            if (!near) walkSec[i] += dt
+            bow[i] += ((if (near) 1f else 0f) - bow[i]) * (dt * 4f).coerceAtMost(1f)
+            val step = if (near) 0f else sin(walkSec[i] * 4f + i)
             val root = FloatArray(16)
             Matrix.setIdentityM(root, 0)
-            Matrix.translateM(root, 0, w[0], abs(sin(sec * 4f + i)) * 0.03f, w[1])
-            Matrix.rotateM(root, 0, w[2], 0f, 1f, 0f)
+            Matrix.translateM(root, 0, w[0], abs(step) * 0.025f, w[1])
+            Matrix.rotateM(root, 0, if (near) Math.toDegrees(atan2(-dx, -dz).toDouble()).toFloat() else w[2], 0f, 1f, 0f)
             val kind = i % 3
-            drawMesh(if (kind == 0) 59 else 61 + kind, whiteTex, root) { VrCharacters.walkerMesh(intArrayOf(0x8A6A3C, 0x2E5E4E, 0x7A2E3A)[kind]) }
+            val upper = root.copyOf()   // تعظیم از کمر
+            Matrix.translateM(upper, 0, 0f, 0.94f, 0f)
+            Matrix.rotateM(upper, 0, -24f * bow[i] * (0.75f + 0.25f * sin(sec * 2f + i)), 1f, 0f, 0f)
+            Matrix.translateM(upper, 0, 0f, -0.94f, 0f)
+            drawMesh(if (kind == 0) 59 else 61 + kind, whiteTex, upper) { VrCharacters.walkerMesh(colors[kind], kind) }
             for (side in floatArrayOf(-1f, 1f)) {
                 val leg = root.copyOf()
-                Matrix.translateM(leg, 0, side * 0.1f, 0.93f, 0f)
-                Matrix.rotateM(leg, 0, side * 25f * sin(sec * 4f + i), 1f, 0f, 0f)
+                Matrix.translateM(leg, 0, side * 0.09f, 0.94f, 0f)
+                Matrix.rotateM(leg, 0, side * 20f * step, 1f, 0f, 0f)
                 drawMesh(60, whiteTex, leg) { VrCharacters.walkerLeg() }
             }
+            if (kind == 0) {
+                val arm = upper.copyOf()
+                Matrix.translateM(arm, 0, -0.245f, 1.38f, 0f)
+                Matrix.rotateM(arm, 0, -5f, 0f, 0f, 1f)
+                Matrix.rotateM(arm, 0, 22f * step, 1f, 0f, 0f)
+                drawMesh(64, whiteTex, arm) { VrCharacters.walkerArm(colors[0]) }
+            }
         }
+    }
+
+    private fun fireSpots(): List<FloatArray> {
+        val spots = ArrayList<FloatArray>()
+        for (l in VrHallLayout.lights) if (l[1] <= 2f) spots.add(floatArrayOf(l[0], 1.23f, l[2]))
+        if (builtTheme == VrTheme.PERSEPOLIS) for (a in VrCharacters.ALTARS) spots.add(floatArrayOf(a[0], 1.27f, a[1]))
+        return spots
+    }
+
+    /** آتش زنده: زبانه‌های سه‌بعدی که جدا از هم می‌لرزند و می‌پیچند، جرقه‌ها و هالهٔ نور. */
+    private fun drawFires(t: Float) {
+        val spots = fireSpots()
+        val tongue = fire ?: upload(VrFire.tongue()).also { fire = it }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        bindTexture(whiteTex)
+        bindSceneVbo(tongue.vbo)
+        val f = FloatArray(VrFire.SIZE)
+        spots.forEachIndexed { s, p ->
+            for (i in 0 until VrFire.TONGUES) {
+                VrFire.pose(i, t + s * 1.7f, env.gust, f)
+                setLook(1f, 1f, 1f, f[6], 0f, true)
+                val c = cos(f[7]); val n = sin(f[7])
+                setModel(c * f[2], 0f, n * f[2], f[4], f[3], f[5], -n * f[2], 0f, c * f[2], p[0] + f[0], p[1], p[2] + f[1])
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, tongue.count)
+            }
+        }
+        if (dotTex != 0) {
+            bindSceneVbo(quadVbo)
+            bindTexture(dotTex)
+            fun dot(x: Float, y: Float, z: Float, s: Float, g: Float, a: Float) {
+                setLook(1f, g, 0.12f, a, 0f, true)
+                setModel(view[0] * s, view[4] * s, view[8] * s, view[1] * s, view[5] * s, view[9] * s, 0f, 0f, 1f, x, y, z)
+                drawUnitQuad()
+            }
+            spots.forEachIndexed { s, p ->
+                dot(p[0], p[1] + 0.2f, p[2], 1.3f + 0.1f * sin(t * 11f + s) * sin(t * 6.3f), 0.45f, 0.2f)
+                for (i in 0 until 8) {   // جرقه‌ها
+                    val k = (t * (0.55f + i * 0.06f) + i * 0.137f + s * 0.31f) % 1f
+                    dot(p[0] + 0.14f * sin(i * 2.4f + k * 5f), p[1] + 0.25f + k * 1.1f, p[2] + 0.14f * cos(i * 1.9f + k * 4f),
+                        0.035f * (1f - k), 0.7f, 1f - k)
+                }
+            }
+        }
+        bindSceneVbo(quadVbo)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
 
     /** ستاره‌ها و شعلهٔ لرزان مشعل‌ها در شب تخت جمشید. */
@@ -2543,13 +2646,13 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     /** تصویرهای تازهٔ لوح‌ها و کارت را (روی نخ OpenGL) به بافت تبدیل می‌کند. */
     private fun uploadPending() {
         val bt = builtTheme
-        if (bt != null && (bt !== theme || builtStands != orbsActive() || builtRuined != wantRuin(theme)) && sceneProg != 0) {
+        if (bt != null && (bt !== theme || builtStands != orbsActive() || builtRuin != wantRuin(theme)) && sceneProg != 0) {
             try {
                 applyThemeGl(theme)
             } catch (_: Throwable) {
                 builtTheme = theme   // نشد؛ با همین تم ادامه می‌دهیم تا هر فریم تکرار نشود
                 builtStands = orbsActive()
-                builtRuined = wantRuin(theme)
+                builtRuin = wantRuin(theme)
             }
         }
         synchronized(lock) {

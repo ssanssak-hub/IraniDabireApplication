@@ -172,6 +172,39 @@ object VrHallLayout {
     }
 }
 
+/** چیزهایی که در تخت جمشید با لمس، کارت راهنمای بی‌صدا دارند. */
+object VrInfo {
+    /** x, z, شعاع, ارتفاع, نوع (۰ ستون، ۱ لاماسو، ۲ آتشدان). */
+    val spots: List<FloatArray> by lazy {
+        VrHallLayout.columns.map { floatArrayOf(it[0], it[1], 0.55f, 6f, 0f) } +
+            listOf(-4.4f, 4.4f).map { floatArrayOf(it, -12.6f, 0.75f, 2.6f, 1f) } +
+            VrCharacters.ALTARS.map { floatArrayOf(it[0], it[1], 0.45f, 1.9f, 2f) }
+    }
+
+    val cards = listOf(
+        "ستون پارسی" to "تنهٔ باریک و شیاردار، پایهٔ زنگوله‌ای و سرستونی با دو جانور پشت‌به‌پشت که تیرهای سقف روی آن می‌نشست.",
+        "لاماسو" to "نگهبان درگاه: تن گاو، بال عقاب و سر انسان. در دروازهٔ همهٔ ملت‌ها در تخت جمشید دیده می‌شود.",
+        "آتشدان" to "آتشدان پلکانی. نگاره‌های شاهان هخامنشی آنان را در برابر آتش نشان می‌دهد. چیدمان اینجا بازسازی نمادین است."
+    )
+
+    /** نزدیک‌ترین برخورد پرتو با استوانهٔ ایستادهٔ یک جا: (شماره، فاصله) یا null؛ دورتر از ۹ متر نه. */
+    fun hit(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Pair<Int, Float>? {
+        var best: Pair<Int, Float>? = null
+        val a = dx * dx + dz * dz
+        if (a < 1e-6f) return null
+        spots.forEachIndexed { i, s ->
+            val px = ox - s[0]; val pz = oz - s[1]
+            val b = px * dx + pz * dz
+            val disc = b * b - a * (px * px + pz * pz - s[2] * s[2])
+            if (disc < 0f) return@forEachIndexed
+            val t = (-b - kotlin.math.sqrt(disc)) / a
+            val y = oy + dy * t
+            if (t > 0f && t < 9f && y in 0f..s[3] && t < (best?.second ?: Float.MAX_VALUE)) best = i to t
+        }
+        return best
+    }
+}
+
 /** نتیجهٔ نشانه‌گیری: نوع (لوح یا نقطهٔ کف)، شمارهٔ آن و فاصله روی پرتو. */
 class VrPick(val kind: Int, val id: Int, val t: Float) {
     /** شناسهٔ یکتا برای ماشین توقف نگاه (لوح: ۰..۱۳؛ نقطه: ۱۰۰+شماره؛ بلور تم: ۱۵۰؛ نقطهٔ دلخواه کف: ۲۰۰). */
@@ -180,11 +213,13 @@ class VrPick(val kind: Int, val id: Int, val t: Float) {
         KIND_WAYPOINT -> 100 + id
         KIND_CARD -> CODE_CARD + id
         KIND_ALBUM -> CODE_ALBUM
+        KIND_INFO -> 400 + id
         else -> CODE_ORB + id
     }
 
     companion object {
         const val KIND_SLOT = 1
+        const val KIND_INFO = 9
         const val KIND_WAYPOINT = 2
         const val KIND_ORB = 3
         /** دکمهٔ روی کارت ترجمه (۰ = بلندگو، ۱ = دست‌خط). */
@@ -215,7 +250,8 @@ object VrCard {
 
     const val BTN_SPEAKER = 0
     const val BTN_HANDWRITING = 1
-    const val BTN_COUNT = 2
+    const val BTN_TRACE = 2
+    const val BTN_COUNT = 3
 
     /** شعاع دکمه در بافت، و ضریب گشادگی ناحیهٔ لمس/نگاه (برای نشانه‌گیری راحت‌تر). */
     const val BTN_RADIUS = 62f
@@ -223,7 +259,11 @@ object VrCard {
     const val BTN_CY = 96f
     private const val BTN_INSET = 100f
 
-    fun buttonCx(index: Int): Float = if (index == BTN_SPEAKER) BTN_INSET else TEX_W - BTN_INSET
+    fun buttonCx(index: Int): Float = when (index) {
+        BTN_SPEAKER -> BTN_INSET
+        BTN_HANDWRITING -> TEX_W - BTN_INSET
+        else -> TEX_W - BTN_INSET - 2.3f * BTN_RADIUS   // مشق
+    }
 
     /** مرکز دنیایی کارت. */
     fun center(s: VrHallLayout.Slot): FloatArray =

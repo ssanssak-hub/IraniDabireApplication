@@ -8,7 +8,6 @@ import android.media.*
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.view.PixelCopy
 import android.view.View
 import android.widget.EditText
@@ -18,7 +17,6 @@ import com.example.persianfontkeyboard.SpeechQuick
 import com.example.persianfontkeyboard.dictionary.AudioHelper
 import com.example.persianfontkeyboard.dictionary.SpeechSettings
 import java.io.File
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -31,13 +29,17 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     private val extraFun by lazy { VrFun(act, r, this) }
     private var shift = 1.0
     fun musicShift(k: Double) { shift = k; music?.release(); music = null; if (!muted) startMusic() }
-    private var system: TextToSpeech? = null
     private var music: AudioTrack? = null
     private var step: AudioTrack? = null
     private var lastNear = -1
     private var lastX = 0f
     private var lastZ = 0f
     private var muted = prefs.getBoolean("muted", false)
+    private var subtitlesOn = prefs.getBoolean("subtitle", false)
+    private val lips = VrLipSync(act.applicationContext).also { r.lips = it }
+
+    /** در تالار تخت جمشید (بازسازیِ گذشته و ویرانهٔ امروز) معرفی شخصیت‌ها خاموش است. */
+    private fun introsOn() = r.currentTheme() != VrTheme.PERSEPOLIS
 
     val intros = listOf(
         "من کوروش، بنیادگذار شاهنشاهی هخامنشی هستم. در سال ۵۳۹ پیش از میلاد به بابل درآمدم.",
@@ -59,11 +61,11 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     fun pause() {
         handler.removeCallbacks(tick)
         typing?.let { handler.removeCallbacks(it) }; caption?.visibility = View.GONE
-        helper?.stop(); system?.stop(); extraFun.stop()
+        helper?.stop(); lips.stop(); extraFun.stop()
         music?.release(); music = null
     }
 
-    fun destroy() { pause(); system?.shutdown(); system = null; step?.release(); step = null }
+    fun destroy() { pause(); lips.release(); step?.release(); step = null }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -90,12 +92,12 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     }
 
     fun say(who: Int, text: String) {
-        r.speaker = who
-        r.speakUntil = android.os.SystemClock.uptimeMillis() + text.length * 80L
-        subtitle(VrHero.values()[who].title + ": ", text)
+        if (!introsOn()) return
+        if (subtitlesOn) subtitle(VrHero.values()[who].title + ": ", text)
+        if (muted) return
         // صدای ضبط‌شدهٔ کاربر به‌جای معرفی ماشینی
-        val dubbed = if (!muted && text.startsWith(intros[who])) extraFun.playDub(who) else 0
-        if (dubbed > 0) r.speakUntil = android.os.SystemClock.uptimeMillis() + dubbed else speak(text)
+        val dub = if (text.startsWith(intros[who])) extraFun.dubFile(who) else null
+        if (dub != null) { helper?.stop(); r.speaker = who; lips.playFile(dub) } else speak(text, who)
     }
 
     private var caption: android.widget.TextView? = null
@@ -141,6 +143,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         "چه ساختی؟" to "راه‌آهن سراسری و دانشگاه تهران از کارهای روزگار من است.")
 
     private fun talk() {
+        if (!introsOn()) return info("گفت‌وگو", "در تالار تخت جمشید معرفی شخصیت‌ها خاموش است. از «تم» تالار دیگری را انتخاب کنید.")
         val x = r.playerX; val z = r.playerZ
         val i = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 2f }
         if (i < 0) return info("گفت‌وگو", "اول کنار یکی از تندیس‌ها بایستید.")
@@ -157,31 +160,26 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
             if (done) "آفرین! تاج زرین باز شد." else "همه را کامل کنید تا تاج زرین باز شود.")
     }
 
-    /** اول مدلی که کاربر دانلود یا اضافه کرده، بعد صدای گوشی، بعد eSpeak NG. */
-    fun speak(text: String) {
+    /** اول مدلی که کاربر دانلود یا اضافه کرده، بعد صدای گوشی، بعد eSpeak NG. لب‌ها همراه همین صدا می‌جنبند. */
+    fun speak(text: String, who: Int = -1) {
         if (muted) return
+        r.speaker = who
+        lips.stop(); helper?.stop()
         val plan = if (SpeechSettings.isNeural(act)) SpeechQuick.planFor(act, text) else null
-        if (plan == null) return speakSystem(text, null)
+        if (plan == null) return speakSystem(text)
         val h = helper ?: AudioHelper(act.applicationContext).also { helper = it }
-        h.speakPlan(plan, onError = { handler.post { speakSystem(text, null) } })
+        h.speakPlan(plan, onError = { handler.post { speakSystem(text) } }, onDone = { lips.stop() },
+            speakHook = AudioHelper.SpeakHook(onTime = { pos, _ -> lips.external(pos) }))
     }
 
-    private fun speakSystem(text: String, engine: String?) {
-        system?.shutdown()
-        system = TextToSpeech(act.applicationContext, { status ->
-            handler.post {
-                val t = system ?: return@post
-                if (status == TextToSpeech.SUCCESS && t.setLanguage(Locale("fa", "IR")) >= TextToSpeech.LANG_AVAILABLE) {
-                    t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vr")
-                } else if (engine == null) speakSystem(text, "com.reecedunn.espeak")
-                else Toast.makeText(act, "موتور گفتار فارسی پیدا نشد؛ eSpeak NG را نصب کنید.", Toast.LENGTH_LONG).show()
-            }
-        }, engine)
+    private fun speakSystem(text: String) {
+        lips.speak(text) { Toast.makeText(act, "موتور گفتار فارسی پیدا نشد؛ eSpeak NG را نصب کنید.", Toast.LENGTH_LONG).show() }
     }
 
     fun menu() {
         val items = arrayOf("🔎 شکار کتیبه", "✍️ نام من به خط میخی", "📷 حالت عکاسی", "❓ کوییز تاریخ",
-            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "💬 گفت‌وگو با تندیس", "➕ بیشتر", "📔 دفترچهٔ کاوشگر", "🏛 تخت جمشید: آن روز و امروز", "🌙 شب تخت جمشید", "📸 عکس یادگاری", "🎉 سرگرمی‌ها")
+            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "💬 گفت‌وگو با تندیس", "➕ بیشتر", "📔 دفترچهٔ کاوشگر", "🏛 تخت جمشید: آن روز و امروز", "🌙 شب تخت جمشید", "📸 عکس یادگاری", "🎉 سرگرمی‌ها",
+            if (subtitlesOn) "📝 زیرنویس معرفی: خاموش کن" else "📝 زیرنویس معرفی: روشن کن")
         AlertDialog.Builder(act).setTitle("امکانات").setItems(items) { _, i ->
             when (i) {
                 0 -> info("کتیبه‌ها: ${Integer.bitCount(r.found)} از ${words.size}",
@@ -201,6 +199,10 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                 }
                 11 -> extraFun.menu()
                 8 -> more?.plus?.thenAndNow()
+                12 -> {
+                    subtitlesOn = !subtitlesOn; prefs.edit().putBoolean("subtitle", subtitlesOn).apply()
+                    if (!subtitlesOn) { typing?.let { handler.removeCallbacks(it) }; caption?.visibility = View.GONE }
+                }
             }
             Unit
         }.show()

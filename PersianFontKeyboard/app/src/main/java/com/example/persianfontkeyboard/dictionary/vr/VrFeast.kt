@@ -15,9 +15,6 @@ object VrFeast {
     const val Z = 10f
     private const val TOP = 0.55f
 
-    /** دو دایرهٔ مانع (x, z) تا بازیکن از میان سفره رد نشود. */
-    val OBSTACLES = arrayOf(floatArrayOf(X, Z - 0.6f), floatArrayOf(X, Z + 0.6f))
-
     private const val TAU = (2 * PI).toFloat()
 
     private fun VrMeshBuilder.pt(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, c: Int, u: Float = 0f, v: Float = 0f) =
