@@ -1288,6 +1288,7 @@ class SubtitleBurnActivity : AppCompatActivity() {
         kb.setFontTypeface(currentAppTypeface())
         val scriptLabel = v.findViewById<TextView>(R.id.subtitleScriptLabel)
         loadKeyboard(kb, e, scriptLabel)
+        ScriptPickerBar.attach(scriptLabel, kb)
         setupKeyboardSwitch(v, e, kb)
         v.findViewById<Button>(R.id.btnStartNow).setOnClickListener { s.setText(AssSubtitleBuilder.formatForDisplay(currentPreviewSec())) }
         v.findViewById<Button>(R.id.btnEndNow).setOnClickListener { end.setText(AssSubtitleBuilder.formatForDisplay(currentPreviewSec())) }

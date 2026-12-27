@@ -116,6 +116,7 @@ class AppKeyboardAttach(
             visibility = View.GONE
             setBackgroundColor(ThemeManager.themeColor(act, R.attr.appSurface))
             addView(info)
+            com.example.persianfontkeyboard.ScriptPickerBar.attach(info, keyboard)
             addView(shortcutBar, LinearLayout.LayoutParams(-1, -2))
             addView(kbScroll, LinearLayout.LayoutParams(-1, -2))
             emojiFrame.visibility = View.GONE

@@ -175,6 +175,11 @@ object FontPickerDialog {
             root.addView(buttons)
             root.addView(btnDownload)
             root.addView(btnEmoji)
+            root.addView(Button(activity).apply {
+                text = AppLang.t("گلیف‌های خالی", "Empty glyphs")
+                isAllCaps = false
+                setOnClickListener { GlyphFilter.showDialog(activity) }
+            })
 
             search.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

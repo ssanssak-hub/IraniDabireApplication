@@ -33,6 +33,11 @@ class AuthActivity : BaseDictActivity() {
 
     private lateinit var content: LinearLayout
     private var registerMode = false
+
+    companion object {
+        /** true = فرم «ثبت‌نام» از همان ابتدا باز شود. */
+        const val EXTRA_REGISTER = "register"
+    }
     private var busy = false
 
     // اجازهٔ اعلان (اندروید ۱۳+) برای اعلان‌های همگانی
@@ -50,6 +55,7 @@ class AuthActivity : BaseDictActivity() {
         val scroll = ScrollView(this)
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        registerMode = intent.getBooleanExtra(EXTRA_REGISTER, false)
         render()
     }
 

@@ -715,6 +715,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             addView(keyboardInfo)
             addView(keyboardScroll)
         }
+        ScriptPickerBar.attach(keyboardInfo, keyboard)
         val toggleKeyboard = Button(this)
         toggleKeyboard.text = AppLang.t("کیبورد اپلیکیشن: روشن", "App keyboard: on")
         toggleKeyboard.setOnClickListener {

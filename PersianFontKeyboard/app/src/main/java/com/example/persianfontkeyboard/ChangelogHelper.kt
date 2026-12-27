@@ -61,7 +61,16 @@ object ChangelogHelper {
 
     private data class Release(val tag: String, val body: String, val url: String)
     private data class Section(val title: String, val icon: String, val items: List<String>)
-    private data class VersionEntry(val version: String, val sections: List<Section>)
+    private data class VersionEntry(
+        val version: String,
+        val sections: List<Section>,
+        /** خط اول فایل: «تغییرات در نسخه … نسبت به نسخه‌های … اپلیکیشن». */
+        val intro: String,
+        /** نام نمایشی؛ مثلاً «2.3.45 و 2.6.0». */
+        val label: String
+    )
+
+    private const val DETAILS_PREFIX = "RELEASED_NOTES_DETAILS_"
 
     /**
      * @param tag تگ Release مورد نظر (مثلاً "v1.5.0.98"). اگر null باشد،
@@ -160,8 +169,8 @@ object ChangelogHelper {
     /** پنجرهٔ متن یک نسخه (با دکمهٔ بازگشت به فهرست). */
     private fun showVersionDialog(activity: Activity, entries: List<VersionEntry>, entry: VersionEntry) {
         showCardDialog(activity, MenuTarget.CHANGELOG_HISTORY) { close ->
-            val v = entry.version
-            val isCurrent = v == AppInfo.shortVersion
+            val v = entry.label
+            val isCurrent = entry.version == AppInfo.shortVersion
             buildNotesView(
                 activity,
                 eyebrow = "🏷️  VERSION $v",
@@ -173,6 +182,8 @@ object ChangelogHelper {
                 },
                 sections = entry.sections,
                 emptyText = AppLang.t("موردی ثبت نشده است.", "No items recorded."),
+                intro = entry.intro,
+                onDetails = { showDetails(activity, entry.version, entry.label, entry.intro) },
                 actions = buildActionBar(
                     activity,
                     listOf(
@@ -304,7 +315,7 @@ object ChangelogHelper {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 10), 0, dp(context, 10), 0)
         }
-        val title = text(context, AppLang.t("نسخه ${entry.version}", "Version ${entry.version}"), 15f, true)
+        val title = text(context, AppLang.t("نسخه ${entry.label}", "Version ${entry.label}"), 15f, true)
         title.setTextColor(primaryColor(context))
         column.addView(title)
 
@@ -403,7 +414,7 @@ object ChangelogHelper {
      * 0 یعنی نسخه مطابق نیست.
      */
     private fun matchedItems(entry: VersionEntry, query: String): Int {
-        if (query.isEmpty() || normalizeForSearch(entry.version).contains(query)) return -1
+        if (query.isEmpty() || normalizeForSearch(entry.label).contains(query)) return -1
         return entry.sections.sumOf { section ->
             section.items.count { normalizeForSearch(cleanBullet(it)).contains(query) }
         }
@@ -443,15 +454,75 @@ object ChangelogHelper {
 
     private fun isHistoryFile(name: String): Boolean =
         name.startsWith(HISTORY_PREFIX) && name.endsWith(HISTORY_SUFFIX) &&
-            name.length > HISTORY_PREFIX.length + HISTORY_SUFFIX.length
+            name.length > HISTORY_PREFIX.length + HISTORY_SUFFIX.length &&
+            !name.startsWith(DETAILS_PREFIX)
 
     /** RELEASED_NOTES_2.6.5.md ← 2.6.5 */
     private fun versionOf(fileName: String): String =
         fileName.removePrefix(HISTORY_PREFIX).removeSuffix(HISTORY_SUFFIX)
 
     private fun toEntry(version: String, raw: String): VersionEntry? {
-        val sections = parseSections(extractChangelog(cleanNotes(raw)))
-        return if (sections.isEmpty()) null else VersionEntry(version, sections)
+        val cleaned = cleanNotes(raw)
+        val sections = parseSections(extractChangelog(cleaned))
+        if (sections.isEmpty()) return null
+        return VersionEntry(version, sections, introLine(cleaned, version), versionLabel(cleaned, version))
+    }
+
+    /** خط اول هر فایل (فارسی یا English)؛ اگر نبود، خطی با همان قالب ساخته می‌شود. */
+    private fun introLine(markdown: String, version: String): String {
+        val prefix = if (AppLang.isEnglish) "Changes in " else "تغییرات در نسخه"
+        return markdown.lines()
+            .map { it.trim().trimStart('#', '-', '*', ' ') }
+            .firstOrNull { it.startsWith(prefix) }
+            ?: AppLang.t("تغییرات در نسخه $version اپلیکیشن", "Changes in version $version of the application")
+    }
+
+    /** از «تغییرات در نسخه 2.3.45 و 2.6.0 نسبت به …» بخش «2.3.45 و 2.6.0» را برمی‌دارد. */
+    private fun versionLabel(markdown: String, version: String): String {
+        val found = Regex("تغییرات در نسخه\\s+(\\d[0-9.]*(?:\\s*(?:و|،)\\s*\\d[0-9.]*)*)\\s+نسبت")
+            .find(markdown)?.groupValues?.get(1) ?: return version
+        return if (AppLang.isEnglish) found.replace(" و ", " and ").replace("،", ",") else found
+    }
+
+    // ───────────────────────────────────────────────────────────────
+    //  جزئیات نسخه ← release-notes/RELEASED_NOTES_DETAILS_<نسخه>.md
+    // ───────────────────────────────────────────────────────────────
+
+    /** نسخهٔ تازهٔ مخزن دانلود (پیشنهادهای جدید) و اگر اینترنت نبود فایل همراه برنامه. */
+    private fun showDetails(activity: Activity, version: String, label: String, intro: String) {
+        Toast.makeText(activity, AppLang.t("در حال دریافت جزئیات نسخه…", "Fetching version details…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            val name = "$DETAILS_PREFIX$version$HISTORY_SUFFIX"
+            val raw = runCatching { fetchText("$RAW_BASE/$name") }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: runCatching {
+                    activity.assets.open("$NOTES_DIR/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }.getOrDefault("")
+            val sections = parseSections(extractChangelog(cleanNotes(raw)))
+            Handler(Looper.getMainLooper()).post {
+                if (activity.isFinishing || activity.isDestroyed) return@post
+                showCardDialog(activity, MenuTarget.CHANGELOG_HISTORY) { close ->
+                    buildNotesView(
+                        activity,
+                        eyebrow = "📋  VERSION DETAILS",
+                        title = AppLang.t("جزئیات نسخه $label", "Version $label details"),
+                        subtitle = AppLang.t("اطلاعات، پیشنهادها و برنامهٔ نسخهٔ آینده", "Information, suggestions and next version plan"),
+                        sections = sections,
+                        emptyText = AppLang.t("جزئیاتی برای این نسخه منتشر نشده است.", "No details have been published for this version."),
+                        intro = intro,
+                        actions = buildActionBar(
+                            activity,
+                            listOf(
+                                Action(AppLang.t("ارسال پیشنهاد", "Send a suggestion"), true) {
+                                    close()
+                                    MenuActionsHelper.showFeedbackDialog(activity)
+                                },
+                                Action(AppLang.t("بستن", "Close"), false, close)
+                            )
+                        )
+                    )
+                }
+            }
+        }.start()
     }
 
     private fun compareVersions(a: String, b: String): Int {
@@ -717,14 +788,19 @@ object ChangelogHelper {
         return box
     }
 
-    private fun buildContentView(context: Context, release: Release, onClose: () -> Unit): View {
+    private fun buildContentView(context: Activity, release: Release, onClose: () -> Unit): View {
         val version = release.tag.removePrefix("v")
+        val shortVersion = version.split('.').take(3).joinToString(".")
+        val cleaned = cleanNotes(release.body)
+        val intro = introLine(cleaned, shortVersion)
         return buildNotesView(
             context,
             eyebrow = "📝  CHANGE LOG",
             title = AppLang.t("تغییرات نسخه $version", "Version $version changes"),
             subtitle = AppLang.t("همان محتوایی که در Release این نسخه منتشر شده است", "The same content published in this version's Release"),
             sections = parseSections(extractChangelog(release.body)),
+            intro = intro,
+            onDetails = { showDetails(context, shortVersion, versionLabel(cleaned, shortVersion), intro) },
             emptyText = AppLang.t("برای این Release، مورد قابل نمایشی در بخش تغییرات پیدا نشد.", "No displayable item was found in this Release's changes section."),
             actions = buildActionBar(
                 context,
@@ -744,7 +820,10 @@ object ChangelogHelper {
         subtitle: String,
         sections: List<Section>,
         emptyText: String,
-        actions: View
+        actions: View,
+        intro: String = "",
+        /** اگر داده شود دکمهٔ «جزئیات نسخه» نشان داده می‌شود. */
+        onDetails: (() -> Unit)? = null
     ): View {
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -762,7 +841,8 @@ object ChangelogHelper {
                 eyebrow,
                 title,
                 subtitle,
-                AppLang.t("✓  $total تغییر ثبت‌شده", "✓  $total changes recorded")
+                if (onDetails == null && eyebrow.endsWith("DETAILS")) AppLang.t("✓  $total مورد", "✓  $total items")
+                else AppLang.t("✓  $total تغییر ثبت‌شده", "✓  $total changes recorded")
             ),
             LinearLayout.LayoutParams(-1, -2)
         )
@@ -774,6 +854,18 @@ object ChangelogHelper {
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+        }
+
+        if (intro.isNotBlank()) {
+            val line = text(context, intro, 13f, true)
+            line.setPadding(dp(context, 6), dp(context, 4), dp(context, 6), dp(context, 10))
+            content.addView(line)
+        }
+        if (onDetails != null) {
+            val button = actionButton(context, Action(AppLang.t("📋 جزئیات نسخه", "📋 Version details"), false, onDetails))
+            val lp = LinearLayout.LayoutParams(-1, dp(context, 44))
+            lp.bottomMargin = dp(context, 10)
+            content.addView(button, lp)
         }
 
         if (sections.isEmpty()) {

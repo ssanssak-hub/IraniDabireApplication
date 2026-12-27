@@ -1275,6 +1275,7 @@ class FreeDesignActivity : AppCompatActivity() {
         kbInfo = findViewById(R.id.freeKbInfo)
         kbInput = findViewById(R.id.freeKbInput)
         kbView = findViewById(R.id.freeKbView)
+        ScriptPickerBar.attach(kbInfo, kbView)
         kbScroll = findViewById(R.id.freeKbScroll)
 
         applyKeyboardScrollHeight()

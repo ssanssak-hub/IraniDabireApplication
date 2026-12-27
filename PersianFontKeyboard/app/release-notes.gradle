@@ -91,6 +91,18 @@ tasks.register('archiveReleaseNotes') {
             out.setText(content, 'UTF-8')
             logger.lifecycle('release-notes: ' + out.name + ' written')
         }
+
+        // «جزئیات نسخه» (RELEASED_NOTES_DETAILS_<نسخه>.md) را همان اسکریپت پایتون می‌سازد
+        File script = new File(releaseNotesDir.parentFile, '.github/scripts/archive_release_notes.py')
+        if (script.isFile()) {
+            try {
+                def process = ['python3', script.absolutePath, '--details-only', '--lenient'].execute()
+                process.consumeProcessOutput()
+                process.waitForOrKill(60000)
+            } catch (IOException e) {
+                logger.warn('release-notes: version details not refreshed: ' + e.message)
+            }
+        }
     }
 }
 

@@ -175,6 +175,7 @@ class ScriptConverterActivity : AppCompatActivity() {
         appKeyboardContainer = findViewById(R.id.converterKeyboardContainer)
         appKeyboardButton = findViewById(R.id.btnConverterAppKeyboard)
         appKeyboardInfo = findViewById(R.id.converterKeyboardInfo)
+        ScriptPickerBar.attach(appKeyboardInfo, appKeyboard)
         appKeyboardScroll = findViewById(R.id.converterKeyboardScroll)
 
         // ارتفاع صفحه‌محور: کیبورد فضای متناسبی می‌گیرد و همهٔ ردیف‌های Unicode اسکرول‌پذیر می‌مانند.

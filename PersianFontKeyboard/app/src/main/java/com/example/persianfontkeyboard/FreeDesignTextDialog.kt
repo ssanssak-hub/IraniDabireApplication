@@ -137,6 +137,7 @@ object FreeDesignTextDialog {
             addView(info)
             addView(keyboardScroll, LinearLayout.LayoutParams(-1, -2))
         }
+        ScriptPickerBar.attach(info, keyboard)
 
         val toggle = Button(activity).apply {
             text = AppLang.t("کیبورد اپلیکیشن", "App keyboard")

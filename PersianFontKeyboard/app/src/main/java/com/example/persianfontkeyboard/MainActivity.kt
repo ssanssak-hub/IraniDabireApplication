@@ -319,6 +319,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
         customKeyboard = findViewById(R.id.customKeyboard)
         MainMenuApply.bindKeyboard(customKeyboard, MenuTarget.TEXT_FRAME)
         scriptLabel = findViewById(R.id.scriptLabel)
+        ScriptPickerBar.attach(scriptLabel, customKeyboard)
         lineNumbers = findViewById(R.id.lineNumbers)
         shortcutTopBar = findViewById(R.id.shortcutBarTop)
         shortcutKeyboardBar = findViewById(R.id.shortcutBarKeyboard)
@@ -1337,6 +1338,11 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
             drawerLayout.closeDrawer(navigationView)
             true
         }
+
+        // کارت حساب کاربری (بالاترین بخش منو)
+        ProfileHeader.install(this, navigationView, drawerLayout)
+        // کادر جستجوی بالای منو: آیتم‌ها و تنظیمات
+        MenuSearch.install(this, navigationView, { drawerLayout.closeDrawer(navigationView) }) { handleNavItem(it) }
 
         // ظاهر سفارشی «تنظیمات منو اصلی» (اگر کاربر فعال کرده باشد) فقط روی همین منو اعمال می‌شود.
         MainMenuStyler.refresh(this)

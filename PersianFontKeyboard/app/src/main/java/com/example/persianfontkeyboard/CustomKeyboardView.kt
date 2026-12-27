@@ -512,7 +512,8 @@ class CustomKeyboardView @JvmOverloads constructor(
 
         charPaint.typeface = tf
 
-        invalidate()
+        // گلیف‌های خالی به فونت بستگی دارند
+        rebuildForGlyphs()
     }
 
     /** رنگ کاراکترهای قابل درج در کیبورد؛ دکمه‌های کنترلی رنگ مستقل خود را دارند. */
@@ -862,6 +863,27 @@ class CustomKeyboardView @JvmOverloads constructor(
         return true
     }
 
+    /** همهٔ خط‌های کیبورد (برای جستجو و فهرست افقی). */
+    fun scriptList(): List<ScriptBlock> = scripts
+
+    /** فونتی که حروف کیبورد با آن کشیده می‌شوند. */
+    fun currentTypeface(): Typeface = fontTypeface
+
+    // تنظیم «گلیف‌های خالی» که کیبورد آخرین بار با آن چیده شده
+    private var glyphVersion = GlyphFilter.version
+
+    private fun rebuildForGlyphs() {
+        glyphVersion = GlyphFilter.version
+        scriptsVersion++
+        requestLayout()
+        layoutKeys()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && glyphVersion != GlyphFilter.version) rebuildForGlyphs()
+    }
+
     /** توضیح زیر نام خط فعلی (خالی اگر ندارد). */
     fun currentScriptNote(): String =
         scripts.getOrNull(currentScriptIndex)?.note.orEmpty()
@@ -935,8 +957,14 @@ class CustomKeyboardView @JvmOverloads constructor(
             return emptyList()
         }
 
-        val codePoints =
+        val all =
             scripts[currentScriptIndex].codePoints
+
+        // حالت «حذف»: اگر همه خالی باشند، برای اینکه کیبورد تهی نشود همه می‌مانند
+        val codePoints =
+            if (GlyphFilter.mode(context) == GlyphFilter.HIDE) {
+                all.filterNot { GlyphFilter.isBlank(fontTypeface, it) }.ifEmpty { all }
+            } else all
 
         val rows =
             mutableListOf<List<KeyModel>>()
@@ -1208,7 +1236,30 @@ class CustomKeyboardView @JvmOverloads constructor(
         if (glideActive && glideCount > 1) canvas.drawPath(glidePath, glideTrailPaint)
     }
 
+    private val blankStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val blankHint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
     private fun drawKey(canvas: Canvas, key: KeyRect, index: Int) {
+
+        val character = key.model as? KeyModel.Character
+        if (character != null && key !== pressedKey && GlyphFilter.mode(context) == GlyphFilter.DIM &&
+            character.text.isNotEmpty() && GlyphFilter.isBlank(fontTypeface, character.text.codePointAt(0))
+        ) {
+            // کلید خالی: فقط قاب کم‌رنگ و کد نویسه
+            blankStroke.color = baseCharColor
+            blankStroke.alpha = 45
+            canvas.drawRoundRect(key.rect, 12f, 12f, blankStroke)
+            blankHint.color = baseCharColor
+            blankHint.alpha = 70
+            blankHint.textSize = key.rect.height() * 0.18f
+            canvas.drawText(
+                "%04X".format(character.text.codePointAt(0)),
+                key.rect.centerX(),
+                key.rect.centerY() + blankHint.textSize / 3f,
+                blankHint
+            )
+            return
+        }
 
         if (key.model !is KeyModel.Marker) {
 

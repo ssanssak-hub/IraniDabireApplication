@@ -225,6 +225,11 @@ class FontDownloadActivity : AppCompatActivity() {
         r2.addView(btnUpdateAll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         h.addView(r1)
         h.addView(r2)
+        h.addView(Button(this).apply {
+            text = AppLang.t("گلیف‌های خالی", "Empty glyphs")
+            isAllCaps = false
+            setOnClickListener { GlyphFilter.showDialog(this@FontDownloadActivity) }
+        })
         return h
     }
 
