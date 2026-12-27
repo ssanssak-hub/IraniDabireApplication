@@ -128,19 +128,47 @@ object DabirehCore {
      *  • پیش از a، e، ey، i  ← c / ɟ  (کلید دبیره K / G)
      * اگر واژهٔ لاتین خلاف این باشد و کاربر اجازه داده باشد، اصلاح می‌شود.
      */
-    fun fixBackFrontLatin(s: String): String {
+    fun fixBackFrontLatin(s: String, typing: Boolean = false): String {
         val a = s.toCharArray()
-        for (i in 0 until a.size - 1) {
-            val ch = a[i]
-            val low = ch.lowercaseChar()
-            val nx = a[i + 1].lowercaseChar()
-            if (low in frontGroup && nx in setOf('a', 'e', 'i')) {
+        for (i in a.indices) {
+            val low = a[i].lowercaseChar()
+            if (low !in frontGroup && low !in backGroup) continue
+            var end = i + 1
+            while (end < a.size && s[end].lowercaseChar() == low) end++
+            val nx = s.getOrNull(end)?.lowercaseChar()
+            // پایان واژه یا پیش از همخوان (نه در آغاز واژه) ← c / ɟ
+            val closed = if (nx == null || !nx.isLetter()) true
+                else nx !in latinVowels && s.getOrNull(i - 1)?.isLetter() == true
+            // هنگام تایپ، واپسین حرف دست نمی‌خورد تا kh ← x و gh ← ğ خراب نشود
+            if (typing && end == a.size) continue
+            if (low in frontGroup && (closed || nx in setOf('a', 'e', 'i'))) {
                 a[i] = if (low == 'k') 'c' else 'ɟ'
-            } else if (low in backGroup && nx in setOf('o', 'u', 'ā')) {
+            } else if (low in backGroup && !closed && nx in setOf('o', 'u', 'ā')) {
                 a[i] = if (low == 'c') 'k' else 'g'
             }
         }
         return String(a)
+    }
+
+    private val latinVowels = setOf('a', 'ā', 'e', 'i', 'o', 'u')
+
+    /**
+     * قاعدهٔ جایگاه برای کلیدهای آماده (مثل واژه‌های فرهنگ واژگان):
+     * ک / گ در پایان واژه یا پیش از همخوان (نه در آغاز واژه) همیشه K / G است.
+     */
+    fun closedKg(keys: String): String = keyWord.replace(keys) { m ->
+        val w = m.value
+        val a = w.toCharArray()
+        for (i in a.indices) {
+            if (w[i] != 'k' && w[i] != 'g') continue
+            var end = i + 1
+            while (end < w.length && w[end] == w[i]) end++
+            val nx = w.getOrNull(end)
+            // P پایانی = کسرهٔ اضافه (مصوت e)
+            val vowelNext = nx != null && (nx in vowelKeys || (nx == 'P' && end == w.length - 1))
+            if (nx == null || (!vowelNext && i > 0)) a[i] = w[i].uppercaseChar()
+        }
+        String(a)
     }
 
     // ------------------------------------------------------------------ لاتین ← کلید دبیره
@@ -320,7 +348,24 @@ object DabirehCore {
     private val vowelYe = Regex("((?:(?<=$LETTER)[اآو][\u064B-\u0652]*|[\u064E-\u0650])[یي])$NEXT")
 
     /** قاعدهٔ «ی» میانجی: جای آن نشانه‌گذاری می‌شود؛ بدون واژهٔ بعد اجرا نمی‌شود. */
-    fun markEzafe(s: String): String = vowelYe.replace(heYe.replace(s, "ه$EZAFE"), "$1$EZAFE")
+    fun markEzafe(s: String): String {
+        val t = heYe.replace(s, "ه$EZAFE")
+        return vowelYe.replace(t) { m ->
+            val word = t.substring(0, m.range.last + 1).takeLastWhile { !it.isWhitespace() }
+            if (isNeverP(word)) m.value else m.value + EZAFE
+        }
+    }
+
+    /** واژه‌هایی که «ی» پایانی‌شان جزو خود واژه است و هرگز P (لاتین e) نمی‌گیرند؛ کسرهٔ نوشته‌شده پس از «ی» مثل قبل P است. */
+    private val neverPWords = setOf("کوی", "خوی", "هوی")
+
+    /** پایان «ـِی» (مِی، کِی) */
+    private val kasraYeEnd = Regex("\u0650[\u064B-\u0652]*[یي]$")
+
+    private fun isNeverP(word: String): Boolean {
+        val last = word.substringAfterLast('\u200C')
+        return kasraYeEnd.containsMatchIn(last) || canonPersian(last.trim { !it.isLetter() }) in neverPWords
+    }
 
     /** افزودن P به کلید واژهٔ نشانه‌دار («برای» و «های» خودشان پایان درست دارند). */
     fun withEzafe(keys: String, word: String): String =
@@ -496,7 +541,7 @@ object DabirehCore {
             val end = yeEnd.find(word)
             when {
                 end == null || canonPersian(word) in exceptions -> word
-                isKeepYe(word) -> word
+                isNeverP(word) || isKeepYe(word) -> word
                 end.groupValues[2].isEmpty() && !yeNext.containsMatchIn(s.substring(m.range.last + 1)) -> word
                 else -> word.substring(0, end.range.first) + end.groupValues[1] + YE
             }
@@ -664,8 +709,8 @@ object DabirehCore {
      *  • پیش از مصوت، فقط همان مصوتِ **بعد** تعیین‌کننده است:
      *      ā، o، ow، u ← k,g   (کار kar ، سِکوت sIkut ، گُل gUl)
      *      a، e، ey، i ← K,G   (کَم KAm ، سِکه sIKI ، گیر Gir)
-     *  • وقتی مصوتی بعد از آن نیامده (پایان واژه یا پیش از همخوان): پس از مصوت ← K,G (سَگ sAG، پاک paK)
-     *    و در غیر این صورت k,g.
+     *  • پایان واژه ← همیشه K,G (سَگ sAG، پاک paK، سنگ snG)
+     *  • پیش از همخوان ← K,G (اَکبَر AKbAr، میان دو همخوان هم)؛ تنها در آغاز واژه پیش از همخوان k,g می‌ماند.
      * همخوان تشدیددار (kk / gg) یکجا بررسی می‌شود تا هر دو یکسان نوشته شوند.
      */
     private fun chooseBackFront(keys: List<String>): List<String> {
@@ -677,13 +722,11 @@ object DabirehCore {
             var end = i + 1
             while (end < keys.size && keys[end] == k) end++
             val pv = keys.getOrNull(i - 1)?.firstOrNull()
-            // «ey» (I y) و «ow» (U v) نیز مصوت‌اند
-            val pv2 = keys.getOrNull(i - 2)
-            val afterVowel = pv != null && (pv in vowelKeys || (pv == 'y' && pv2 == "I") || (pv == 'v' && pv2 == "U"))
             // کسرهٔ پایانی (P) از نظر آوایی همان e است
             val nx = if (keys.getOrNull(end) == KASRA_END) 'I' else keys.getOrNull(end)?.firstOrNull()
             val back = when {
-                nx == null || nx !in vowelKeys -> !afterVowel
+                nx == null -> false
+                nx !in vowelKeys -> pv == null
                 else -> nx == 'a' || nx == 'U' || nx == 'u'
             }
             for (j in i until end) res[j] = if (back) k else k.uppercase()
@@ -729,7 +772,7 @@ object DabirehCore {
         when (keys.getOrNull(i + 1)) {
             'a', 'U', 'u' -> "«$c»: مصوتِ بعدش ā، o یا u است"
             'A', 'I', 'i' -> "«$c»: مصوتِ بعدش a، e یا i است"
-            else -> "«$c»: بعدش مصوتی نیامده؛ پس از مصوت K/G و در غیر آن k/g نوشته می‌شود"
+            else -> "«$c»: در پایان واژه و پیش از همخوان K/G نوشته می‌شود (جز آغاز واژه)"
         }
     }
 

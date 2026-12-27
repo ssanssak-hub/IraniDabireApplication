@@ -52,7 +52,8 @@ class LearnLexicon(val entries: List<Entry>) {
                         val keys = c.getString(3).orEmpty().trim()
                         if (keys.isEmpty() || keys.contains('\n')) continue
                         val persian = if (DabirehCore.isArabicScript(term)) term else ""
-                        list.add(Entry(keys, persian, DabirehCore.keysToLatin(keys), persian.isNotEmpty()))
+                        val k = DabirehCore.closedKg(keys)
+                        list.add(Entry(k, persian, DabirehCore.keysToLatin(k), persian.isNotEmpty()))
                     }
                 }
                 db.query(
@@ -62,7 +63,8 @@ class LearnLexicon(val entries: List<Entry>) {
                     while (c.moveToNext()) {
                         val keys = c.getString(0).orEmpty().trim()
                         if (keys.isEmpty() || keys.contains('\n') || !DabirehCore.usesOnly36(keys)) continue
-                        list.add(Entry(keys, "", DabirehCore.keysToLatin(keys), false))
+                        val k = DabirehCore.closedKg(keys)
+                        list.add(Entry(k, "", DabirehCore.keysToLatin(k), false))
                     }
                 }
                 LearnLexicon(list)

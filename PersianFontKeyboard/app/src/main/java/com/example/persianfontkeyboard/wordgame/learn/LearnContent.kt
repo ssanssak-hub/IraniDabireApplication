@@ -63,7 +63,7 @@ object LearnContent {
     val k6 = listOf(
         w("کار", "kar", "kār"), w("کام", "kam", "kām"), w("کود", "kud", "kud"),
         w("کودک", "kudAK", "kudac"), w("کُس", "kUs", "kos"), w("کوه", "kuh", "kuh"),
-        w("شکوفه", "oIkufI", "šekufe"), w("شکار", "oIkar", "šekār"), w("کوشک", "kuok", "kušk"),
+        w("شکوفه", "oIkufI", "šekufe"), w("شکار", "oIkar", "šekār"), w("کوشک", "kuoK", "kušc"),
         w("کوتاه", "kutah", "kutāh"), w("کوچک", "kucAK", "kučac"), w("سکوت", "sIkut", "sekut"),
         w("کاه", "kah", "kāh"), w("کمیته", "kUmitI", "komite"), w("کفر", "kUfr", "kofr"),
         w("دکان", "dUkan", "dokān"), w("شکایت", "oIkayAt", "šekāyat"), w("کاسه", "kasI", "kāse"),
@@ -197,7 +197,8 @@ object LearnContent {
             listOf(
                 mix(f("حرف ۱۱ ("), d("g"), f(") و حرف ۳۱ ("), d("G"), f(") در خط فارسی-عربی هر دو با «گ» نوشته می‌شوند، ولی در دبیره ایرانی دو حرف جدایند.")),
                 mix(f("حرف ۱۱ ("), d("g"), f(") گ پیشین است: گور، گاری، گُل… ؛ حرف ۳۱ ("), d("G"), f(") گ پسین است: گچ، گله، سگ، چنگ…")),
-                t("قاعده: پس از g و k فقط u، o، ow، ā می‌آید. پس از c و ɟ فقط u، e، a، ey، i می‌آید.")
+                t("قاعده: پس از g و k فقط u، o، ow، ā می‌آید. پس از c و ɟ فقط u، e، a، ey، i می‌آید."),
+                t("در پایان واژه و پیش از همخوان (جز در آغاز واژه) همیشه c و ɟ نوشته می‌شود: sag ← saɟ ، pāk ← pāc.")
             ),
             StageKind.WORDS, g11 + g31, 20, chooseSpelling = true, showWordList = true, kgToggle = true
         ),
@@ -206,7 +207,8 @@ object LearnContent {
             listOf(
                 mix(f("حرف ۶ ("), d("k"), f(") و حرف ۳۰ ("), d("K"), f(") در خط فارسی-عربی هر دو با «ک» نوشته می‌شوند، ولی در دبیره ایرانی دو حرف جدایند.")),
                 mix(f("حرف ۶ ("), d("k"), f(") ک پیشین است: کار، کوه، کوتاه… ؛ حرف ۳۰ ("), d("K"), f(") ک پسین است: کم، کرد، کیر، کش…")),
-                t("قاعده: پس از k و g فقط u، o، ow، ā می‌آید. پس از c و ɟ فقط u، e، a، ey، i می‌آید.")
+                t("قاعده: پس از k و g فقط u، o، ow، ā می‌آید. پس از c و ɟ فقط u، e، a، ey، i می‌آید."),
+                t("در پایان واژه و پیش از همخوان (جز در آغاز واژه) همیشه c و ɟ نوشته می‌شود: sag ← saɟ ، pāk ← pāc.")
             ),
             StageKind.WORDS, k6 + k30, 20, chooseSpelling = true, showWordList = true, kgToggle = true
         ),

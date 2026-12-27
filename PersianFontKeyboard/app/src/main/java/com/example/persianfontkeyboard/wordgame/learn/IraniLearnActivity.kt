@@ -958,14 +958,18 @@ class IraniLearnActivity : AppCompatActivity() {
             options.visibility = if (hide) View.GONE else View.VISIBLE
             toggle.text = toggleText()
         }
+        // راهنما، استثناها و ابزارها هم با همین دکمه آشکار و پنهان می‌شوند
+        val guide = st.button("❔ راهنمای حرف P", false) { showPGuide() }
+        guide.isAllCaps = false
+        guide.text = withAppP("❔ راهنمای حرف P")
+        options.addView(guide, st.lp(4))
+        options.addView(st.button("📝 استثناهای «مان»", false) { showRuleListDialog(true) }, st.lp(4))
+        options.addView(st.button("📝 استثناهای حذف «ی»", false) { showRuleListDialog(false) }, st.lp(4))
+        options.addView(st.label("برای ثبت استثنا، روی هر واژه در خروجی دبیره بزنید.", 11.5f, dim = true), st.lp(4))
+        options.addView(st.button("🧰 ابزارهای دبیره (واژه‌ها، حدسی‌ها، پشتیبان، شنیداری)") { DabirehTools.show(this, convBox.text.toString()) { runConvert(false) } }, st.lp(4))
+        options.addView(st.button("📌 استثناهای من (واژه‌هایی که همیشه به شکل دلخواه من نوشته شوند)") { showExceptionsDialog() }, st.lp(4))
         add(toggle, 8)
         add(options, 2)
-        add(st.button("❔ راهنمای حرف P", false) { showPGuide() }, 4)
-        add(st.button("📝 استثناهای «مان»", false) { showRuleListDialog(true) }, 4)
-        add(st.button("📝 استثناهای حذف «ی»", false) { showRuleListDialog(false) }, 4)
-        add(st.label("برای ثبت استثنا، روی هر واژه در خروجی دبیره بزنید.", 11.5f, dim = true), 4)
-        add(st.button("🧰 ابزارهای دبیره (واژه‌ها، حدسی‌ها، پشتیبان، شنیداری)") { DabirehTools.show(this, convBox.text.toString()) { runConvert(false) } }, 4)
-        add(st.button("📌 استثناهای من (واژه‌هایی که همیشه به شکل دلخواه من نوشته شوند)") { showExceptionsDialog() }, 4)
 
         convStatus = st.label("", 11.5f, dim = true).also { add(it, 6) }
         convRules = st.label("", 12f).also { add(it, 4) }
@@ -1293,14 +1297,37 @@ class IraniLearnActivity : AppCompatActivity() {
             .setNegativeButton("لغو", null).show()
     }
 
+    /** حرف P در برچسب با فونت پیش‌فرض اپلیکیشن (دبیره ایرانی). */
+    private fun withAppP(label: String): CharSequence = SpannableStringBuilder(label).also { sb ->
+        val at = label.lastIndexOf('P')
+        if (at >= 0) sb.setSpan(FontSpan(appTf), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** متن راهنما؛ هر چه میان {} است کلید دبیره است و با فونت پیش‌فرض اپلیکیشن کشیده می‌شود. */
+    private fun dabirehMarked(text: String): CharSequence {
+        val sb = SpannableStringBuilder()
+        var last = 0
+        for (m in Regex("\\{([^}]*)\\}").findAll(text)) {
+            sb.append(text, last, m.range.first).append('\u2066')
+            val from = sb.length
+            sb.append(m.groupValues[1])
+            sb.setSpan(FontSpan(appTf), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(1.35f), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.append('\u2069')
+            last = m.range.last + 1
+        }
+        return sb.append(text, last, text.length)
+    }
+
     private fun showPGuide() {
-        val text = "آغاز واژه: نوشته و خوانده نمی‌شود (’ab ← Ab)\n\n" +
-            "میان واژه: ء یا ع (سَعد ← sAPd)\n\n" +
-            "میان دو مصوت: نوشته نمی‌شود (sā’at ← saAt)\n\n" +
-            "پایان واژه: کسرهٔ اضافه (کتابِ ← ktabP)، و ء / ئ پایانی (جُزء ← jUzP)\n\n" +
-            "تنها میان دو فاصله: واو عطف (من و تو ← mAn P tU)؛ لاتین va یا o"
-        val tv = rich(text, 14f).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
-        AlertDialog.Builder(this).setTitle("راهنمای حرف P")
+        val text = "آغاز واژه: نوشته و خوانده نمی‌شود (’ab ← {Ab})\n\n" +
+            "میان واژه: ء یا ع (سَعد ← {sAPd})\n\n" +
+            "میان دو مصوت: نوشته نمی‌شود (sā’at ← {saAt})\n\n" +
+            "پایان واژه: کسرهٔ اضافه (کتابِ ← {ktabP})، و ء / ئ پایانی (جُزء ← {jUzP})\n\n" +
+            "تنها میان دو فاصله: واو عطف (من و تو ← {mAn P tU})؛ لاتین va یا o\n\n" +
+            "استثنا: «ی» پایانی در واژه‌های «ـِی» (مِی، کِی) و در خوی، کوی، هوی {P} نمی‌گیرد."
+        val tv = st.label(dabirehMarked(text), 14f).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
+        AlertDialog.Builder(this).setTitle(withAppP("راهنمای حرف P"))
             .setView(ScrollView(this).also { it.addView(tv) })
             .setPositiveButton("بستن", null).show()
     }
@@ -1312,7 +1339,7 @@ class IraniLearnActivity : AppCompatActivity() {
         val fixKg = LearnSettings.autoFixKg(this)
         if (rewrite) {
             val fixed = when (convSource) {
-                0 -> DabirehCore.normalizeLatin(text).let { if (fixKg) DabirehCore.fixBackFrontLatin(it) else it }
+                0 -> DabirehCore.normalizeLatin(text).let { if (fixKg) DabirehCore.fixBackFrontLatin(it, typing = true) else it }
                 // فارسی-عربی: آنچه کاربر می‌نویسد هرگز در کادر بازنویسی نمی‌شود (هیچ قانونی روی ورودی اعمال نمی‌شود)
                 1 -> text
                 else -> text

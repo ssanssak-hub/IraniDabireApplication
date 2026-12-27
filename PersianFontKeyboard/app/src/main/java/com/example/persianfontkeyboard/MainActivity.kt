@@ -1184,7 +1184,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                 sb.progress = size.toInt().coerceIn(0, sb.max)
             }
         }
-        editText.gravity = Gravity.TOP or when (settings.alignment) { 1 -> Gravity.CENTER_HORIZONTAL; 2 -> Gravity.START; 3 -> Gravity.FILL_HORIZONTAL; else -> Gravity.END }
+        // چینش را TextSettingsApplier.apply (بالا) تعیین کرده است
         updateLineNumbers()
     }
 
@@ -2612,9 +2612,8 @@ R.id.nav_backup ->
         editText.textDirection =
             if (rtl) View.TEXT_DIRECTION_RTL
             else View.TEXT_DIRECTION_LTR
-        editText.gravity =
-            Gravity.TOP or if (rtl) Gravity.END else Gravity.START
         editText.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+        TextSettingsApplier.apply(editText, TextSettings.load(this))
         editText.requestLayout()
     }
 

@@ -112,9 +112,10 @@
         </intent>
     </queries>
 
+    <!-- appComponentFactory باید نام کامل کلاس باشد: نام نسبی با applicationId (irani.script.keyboards) کامل می‌شود، نه namespace -->
     <application
         android:name=".StudioApp"
-        android:appComponentFactory=".tvradio.TvRadioComponentFactory"
+        android:appComponentFactory="com.example.persianfontkeyboard.tvradio.TvRadioComponentFactory"
         tools:replace="android:appComponentFactory"
         tools:targetApi="28"
         android:largeHeap="true"

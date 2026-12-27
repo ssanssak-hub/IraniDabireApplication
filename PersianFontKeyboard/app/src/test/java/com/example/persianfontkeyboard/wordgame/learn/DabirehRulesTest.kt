@@ -181,6 +181,12 @@ class DabirehRulesTest {
         assertEquals("paK", k("پاک"))
         assertEquals("AKbAr", k("اَکبَر"))
         assertEquals("kar", k("کار"))
-        assertEquals("sg", k("سگ"))
+        assertEquals("sG", k("سگ"))
+        assertEquals("snG", k("سنگ"))
+        assertEquals("AsKndr", k("اسکندر"))
+        assertEquals("grm", k("گرم"))
+        assertEquals("saɟ", DabirehCore.fixBackFrontLatin("sag"))
+        assertEquals("sag", DabirehCore.fixBackFrontLatin("sag", typing = true))
+        assertEquals("kuoK", DabirehCore.closedKg("kuok"))
     }
 }

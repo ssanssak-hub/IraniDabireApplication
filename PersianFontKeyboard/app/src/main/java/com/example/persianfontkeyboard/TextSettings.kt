@@ -449,7 +449,10 @@ object TextSettingsApplier {
         if (!MainMenuApply.ownsSize(view) && kotlin.math.abs(currentSp - s.textSizeSp) > 0.15f) {
             view.textSize = s.textSizeSp
         }
-        view.gravity = view.gravity and Gravity.VERTICAL_GRAVITY_MASK or TextSettings.alignmentGravity(s)
+        // ویرایشگر اصلی: «راست/خودکار» در خط چپ‌به‌راست از چپ می‌ماند تا با نوشتن اولین حرف مکان‌نما به راست نپرد
+        val autoLtr = view.id == R.id.textDisplay && s.alignment == 0 && view.textDirection == View.TEXT_DIRECTION_LTR
+        view.gravity = view.gravity and Gravity.VERTICAL_GRAVITY_MASK or
+            if (autoLtr) Gravity.START else TextSettings.alignmentGravity(s)
         view.setLineSpacing(s.lineSpacing * density, s.lineSpacingMult)
         if (view.letterSpacing != s.letterSpacing) view.letterSpacing = s.letterSpacing
         if (Build.VERSION.SDK_INT >= 26) {
