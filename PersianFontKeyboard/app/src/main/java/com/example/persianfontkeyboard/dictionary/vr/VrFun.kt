@@ -138,9 +138,48 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
         x.info("پیام رسید!", "زمان شما: $took ثانیه\nبهترین زمان: $best ثانیه")
     }
 
+    /** گواهی بازدید: همهٔ لوح‌ها در همین بازدید و دست‌کم سه نشانهٔ مشق‌شده. */
+    fun certificate(seen: Int, total: Int, traced: Int) {
+        if (total == 0 || seen < total || traced < 3) {
+            x.info("گواهی بازدید", "برای گواهی، همهٔ لوح‌ها را در همین بازدید باز کنید و سه نشانه را مشق کنید.\n\nلوح‌ها: $seen از $total\nنشانه‌های مشق‌شده: ${minOf(traced, 3)} از ۳")
+            return
+        }
+        val input = EditText(act).apply { hint = "نام شما"; maxLines = 1 }
+        AlertDialog.Builder(act).setTitle("گواهی بازدید").setView(input)
+            .setPositiveButton("ساخت گواهی") { _, _ ->
+                val name = input.text.toString().take(20).trim()
+                if (name.isNotEmpty()) picture("گواهی بازدید", certificateBitmap(name, total, traced), true)
+            }.show()
+    }
+
+    private fun certificateBitmap(name: String, total: Int, traced: Int): Bitmap {
+        val b = Bitmap.createBitmap(1000, 700, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.drawColor(0xFFE9D9B0.toInt())
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 14f; color = 0xFF8A6420.toInt() }
+        c.drawRect(30f, 30f, 970f, 670f, p)
+        p.strokeWidth = 4f; c.drawRect(52f, 52f, 948f, 648f, p)
+        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.color = 0xFF4A2A18.toInt()
+        fun line(text: String, y: Float, size: Float) {
+            p.textSize = size; p.textScaleX = 1f
+            p.textScaleX = minOf(1f, 860f / maxOf(1f, p.measureText(text)))
+            c.drawText(text, 500f, y, p)
+        }
+        line("گواهی بازدید از تالار کتیبه‌ها", 160f, 56f)
+        line(x.cuneiform(name), 300f, 90f)
+        line(name, 400f, 60f)
+        line("$total لوح را خواند و $traced نشانه را مشق کرد.", 500f, 36f)
+        line(java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, java.util.Locale("fa", "IR")).format(java.util.Date()), 590f, 32f)
+        return b
+    }
+
     private fun seal() {
         val input = EditText(act).apply { hint = "نام شما"; maxLines = 1 }
         AlertDialog.Builder(act).setTitle("کارگاه مُهر").setView(input)
+            .setNeutralButton("✍️ مشق نامم") { _, _ ->
+                val name = input.text.toString().take(20).trim()
+                if (name.isNotEmpty()) VrTrace.show(act, x.cuneiform(name), android.graphics.Typeface.DEFAULT)
+            }
             .setPositiveButton("ساخت مُهر") { _, _ ->
                 val name = input.text.toString().take(20).trim()
                 if (name.isNotEmpty()) picture("مُهر شما", sealBitmap(x.cuneiform(name).toString(), name), true)

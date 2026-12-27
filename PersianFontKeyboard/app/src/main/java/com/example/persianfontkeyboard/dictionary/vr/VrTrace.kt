@@ -18,6 +18,13 @@ import com.example.persianfontkeyboard.AppLang
 
 /** نشانه‌های یک کتیبه و امتیاز مشق. منطق خالص و آزمون‌پذیر. */
 internal object VrSigns {
+    /** نشانهٔ روز: برای یک روز ثابت است و هر روز به نشانهٔ بعدی می‌رود. */
+    fun ofDay(signs: List<String>, day: Long): String? =
+        if (signs.isEmpty()) null else signs.distinct().sorted().let { it[Math.floorMod(day, it.size.toLong()).toInt()] }
+
+    /** اول نشانه‌های تمرین‌نشده، بعد ضعیف‌ترها؛ هر نشانه یک بار. */
+    fun weakFirst(signs: List<String>, best: Map<String, Int>): List<String> = signs.distinct().sortedBy { best[it] ?: -1 }
+
     /** بازهٔ هر نشانه در متن؛ فاصله و جداکنندهٔ واژه (میخی) نشانه نیستند. */
     fun ranges(text: CharSequence): List<IntRange> {
         val out = ArrayList<IntRange>()
@@ -55,6 +62,24 @@ internal object VrSigns {
 /** مشق: نشانه خودکار از روی قلم کشیده می‌شود (کم‌رنگ) و کاربر با انگشت روی آن می‌نویسد. */
 internal object VrTrace {
     private const val N = 160
+    private fun book(c: Context) = c.getSharedPreferences("vr_trace", Context.MODE_PRIVATE)
+
+    /** شمار نشانه‌هایی که تا حالا سنجیده شده‌اند. */
+    fun practised(c: Context): Int = book(c).all.size
+
+    /** دفترچهٔ مشق: بهترین امتیاز هر نشانه و تمرین دوبارهٔ ضعیف‌ها (زیر ۷۰). */
+    fun notebook(act: Activity, tf: Typeface, style: (String) -> CharSequence) {
+        val best = book(act).all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
+        val order = VrSigns.weakFirst(best.keys.toList(), best)
+        val d = AlertDialog.Builder(act).setTitle(AppLang.t("دفترچهٔ مشق", "Tracing notebook"))
+        if (order.isEmpty()) d.setMessage(AppLang.t("هنوز نشانه‌ای نسنجیده‌اید. دکمهٔ مشق روی کارت لوح را بزنید.", "Nothing checked yet. Use the trace button on a plaque card."))
+        else d.setMessage(style(order.joinToString("\n") { "$it   ${best[it]}%" }))
+        val weak = order.filter { (best[it] ?: 0) < 70 }
+        if (weak.isNotEmpty()) d.setPositiveButton(AppLang.t("تمرین ضعیف‌ها", "Practice weak ones")) { _, _ ->
+            show(act, style(weak.joinToString(" ")), tf)
+        }
+        d.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+    }
 
     fun show(act: Activity, text: CharSequence, tf: Typeface) {
         val signs = VrSigns.ranges(text)
@@ -71,7 +96,10 @@ internal object VrTrace {
         d.show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val s = pad.score()
-            d.setTitle(AppLang.t("شباهت: $s٪", "Match: $s%"))
+            val key = pad.sign.toString()
+            val best = maxOf(s, book(act).getInt(key, 0))
+            book(act).edit().putInt(key, best).apply()
+            d.setTitle(AppLang.t("شباهت: $s٪ (بهترین $best٪)", "Match: $s% (best $best%)"))
         }
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { pad.clear(); d.setTitle(title()) }
         d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {

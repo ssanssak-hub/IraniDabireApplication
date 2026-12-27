@@ -128,6 +128,9 @@ class VrAudio(context: Context? = null) {
     @Volatile private var lfx = 0f
     @Volatile private var lfz = -1f
 
+    /** آتشدان‌های روشن صحنه (x, y, z)؛ صدای ترق‌وتروق با نزدیک شدن بلندتر می‌شود. */
+    @Volatile var fires: List<FloatArray> = emptyList()
+
     /** جای بیننده و جهت نگاهش (برای جهت‌دار کردن باد و مشعل‌ها). */
     fun setListener(x: Float, z: Float, fx: Float, fz: Float) { lx = x; lz = z; lfx = fx; lfz = fz }
 
@@ -264,7 +267,9 @@ class VrAudio(context: Context? = null) {
                 val wg = 0.55f * (0.55f + 0.45f * VrSpatial.gain(kotlin.math.abs(VrHallLayout.HALF_Z - pz), 10f))
                 val tc = VrSpatial.nearestTorch(px, pz)
                 val cp = VrSpatial.pan(px, pz, pfx, pfz, tc[0], tc[1]) * 0.8f
-                val cg = 0.9f * VrSpatial.gain(tc[2], 3f)
+                var near = 99f
+                for (f in fires) near = min(near, kotlin.math.hypot(f[0] - px, f[2] - pz))
+                val cg = 0.9f * VrSpatial.gain(tc[2], 3f) + 2.2f * VrSpatial.gain(near, 1.2f)
                 for (i in 0 until BLOCK) {
                     val m = mono[i] * 0.55f + breathB[i] * 0.9f * bVol
                     val wv = windB[i] * wg

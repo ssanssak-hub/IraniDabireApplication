@@ -243,6 +243,92 @@ internal object VrSceneBuilder {
         return VrSceneMeshes(stone.toArray(), wood.toArray(), plain.toArray(), sky.toArray())
     }
 
+    /** نویز نرمِ دوبعدی ۰..۱ برای ابر و کوه؛ همیشه یکسان. */
+    private fun noise(x: Float, y: Float): Float {
+        fun h(i: Int, j: Int): Float {
+            var n = i * 374761393 + j * 668265263
+            n = (n xor (n ushr 13)) * 1274126177
+            return ((n xor (n ushr 16)) and 1023) / 1023f
+        }
+        val i = kotlin.math.floor(x).toInt(); val j = kotlin.math.floor(y).toInt()
+        var u = x - i; var v = y - j
+        u = u * u * (3f - 2f * u); v = v * v * (3f - 2f * v)
+        val top = h(i, j) + (h(i + 1, j) - h(i, j)) * u
+        val bottom = h(i, j + 1) + (h(i + 1, j + 1) - h(i, j + 1)) * u
+        return top + (bottom - top) * v
+    }
+
+    /** آسمان با ابرهای نرم، کوه رحمتِ چندلایه، سروها، علف و سنگ‌ریزه. */
+    private fun landscape(plain: VrMeshBuilder, sky: VrMeshBuilder) {
+        val f = 40f; val top = 30f
+        fun skyV(x: Float, y: Float, z: Float) {
+            val k = (y / top).coerceIn(0f, 1f)
+            val cu = x * 0.09f + z * 0.05f; val cv = y * 0.22f + z * 0.07f
+            val cloud = ((noise(cu, cv) * 0.65f + noise(cu * 3f, cv * 3f) * 0.35f - 0.5f) * 2.6f).coerceIn(0f, 1f) * (k * 4f).coerceAtMost(1f)
+            fun mix(c: Float) = c + (0.97f - c) * cloud
+            sky.v(x, y, z, 0f, -1f, 0f, 0f, 0f, mix(0.82f - 0.54f * k), mix(0.86f - 0.33f * k), mix(0.91f - 0.05f * k))
+        }
+        // هر وجه آسمان شبکه‌ای است تا ابرها نرم دیده شوند
+        fun face(point: (Float, Float) -> FloatArray) {
+            val nu = 32; val nv = 16
+            for (i in 0 until nu) for (j in 0 until nv) {
+                fun put(a: Int, b: Int) { val p = point(a / nu.toFloat(), b / nv.toFloat()); skyV(p[0], p[1], p[2]) }
+                put(i, j); put(i + 1, j); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i, j + 1)
+            }
+        }
+        for (s in floatArrayOf(-f, f)) {
+            face { u, v -> floatArrayOf(-f + 2f * f * u, -1f + (top + 1f) * v, s) }
+            face { u, v -> floatArrayOf(s, -1f + (top + 1f) * v, -f + 2f * f * u) }
+        }
+        face { u, v -> floatArrayOf(-f + 2f * f * u, top, -f + 2f * f * v) }
+
+        // سه رشته‌کوه پشت سر هم؛ دورترها کم‌رنگ و آبی‌تر
+        for ((layer, spec) in listOf(floatArrayOf(-38f, 14f, 0.55f), floatArrayOf(-34f, 11f, 0.28f), floatArrayOf(-29f, 7.5f, 0f)).withIndex()) {
+            val z = spec[0]; val peak = spec[1]; val haze = spec[2]
+            fun ridge(x: Float) = peak * (0.35f + 0.5f * noise(x * 0.09f, layer * 7f) + 0.15f * noise(x * 0.35f, layer * 7f + 3f))
+            var x = -40f
+            while (x < 40f) {
+                val h0 = ridge(x); val h1 = ridge(x + 1f)
+                val shade = 0.9f + 0.2f * noise(x * 0.6f, layer.toFloat())
+                val r = (0.50f * shade) * (1f - haze) + 0.68f * haze
+                val g = (0.41f * shade) * (1f - haze) + 0.72f * haze
+                val b = (0.31f * shade) * (1f - haze) + 0.80f * haze
+                plain.tri(floatArrayOf(x, 0f, z), floatArrayOf(x + 1f, 0f, z), floatArrayOf(x + 1f, h1, z), r, g, b)
+                plain.tri(floatArrayOf(x, 0f, z), floatArrayOf(x + 1f, h1, z), floatArrayOf(x, h0, z), r, g, b)
+                x += 1f
+            }
+        }
+
+        val rnd = Random(559)
+        // سروها بیرون تالار
+        for (side in floatArrayOf(-1f, 1f)) for (k in 0 until 9) {
+            val x = side * (HX + 2.5f + rnd.nextFloat() * 6f); val z = -HZ + k * 3.4f + rnd.nextFloat() * 2f
+            val h = 2.8f + rnd.nextFloat() * 2.6f; val g = 0.24f + rnd.nextFloat() * 0.1f
+            plain.revolve(x, z, floatArrayOf(0f, 0.09f, 0.45f, 0.08f), 0, 0f, 0.36f, 0.24f, 0.15f)
+            plain.revolve(x, z, floatArrayOf(0.4f, 0.12f, h * 0.3f, 0.48f, h * 0.55f, 0.4f, h * 0.8f, 0.22f, h, 0.01f), 9, 0.12f, g * 0.55f, g + 0.08f, g * 0.6f)
+        }
+        // دسته‌های علف خشک و سبز: بیشتر پای دیوارها و بیرون
+        repeat(650) { n ->
+            val inside = n < 200
+            val x = if (inside) (if (rnd.nextBoolean()) 1f else -1f) * (HX - 0.1f - rnd.nextFloat() * rnd.nextFloat() * 2.5f) else (rnd.nextFloat() - 0.5f) * 36f
+            val z = (rnd.nextFloat() - 0.5f) * (if (inside) HZ * 2f - 0.4f else 44f)
+            val dry = rnd.nextFloat()
+            repeat(4) {
+                val bx = x + (rnd.nextFloat() - 0.5f) * 0.12f; val bz = z + (rnd.nextFloat() - 0.5f) * 0.12f
+                val h = 0.07f + rnd.nextFloat() * 0.17f
+                plain.tri(floatArrayOf(bx - 0.012f, 0f, bz), floatArrayOf(bx + 0.012f, 0f, bz),
+                    floatArrayOf(bx + (rnd.nextFloat() - 0.5f) * 0.1f, h, bz + (rnd.nextFloat() - 0.5f) * 0.1f),
+                    0.32f + 0.34f * dry, 0.42f + 0.14f * dry, 0.16f + 0.1f * dry)
+            }
+        }
+        // سنگ‌ریزه
+        repeat(220) {
+            val x = (rnd.nextFloat() - 0.5f) * HX * 2.2f; val z = (rnd.nextFloat() - 0.5f) * HZ * 2.1f
+            val s2 = 0.025f + rnd.nextFloat() * 0.055f; val t = 0.5f + rnd.nextFloat() * 0.22f
+            plain.box(x, s2 * 0.25f, z, s2, s2 * 0.5f, s2 * (0.6f + rnd.nextFloat()), t, t * 0.92f, t * 0.8f, 1f)
+        }
+    }
+
     /** تخت جمشیدِ امروز: آسمان باز، دیوارهای فروریخته، ستون‌های شکسته و افتاده، و آوار. */
     private fun ruins(stone: VrMeshBuilder, plain: VrMeshBuilder, sky: VrMeshBuilder, theme: VrTheme, restore: Float) {
         /** بلندیِ نیمه‌بازسازی‌شده بین ویرانه و کامل. */
@@ -252,29 +338,7 @@ internal object VrSceneBuilder {
         stone.quad(-40f, -0.02f, 40f, 40f, -0.02f, 40f, 40f, -0.02f, -40f, -40f, -0.02f, -40f, 0f, 1f, 0f, 20f, 20f, 0.72f, 0.62f, 0.46f)
         stone.quad(-HX, 0f, HZ, HX, 0f, HZ, HX, 0f, -HZ, -HX, 0f, -HZ, 0f, 1f, 0f, HX, HZ, 0.80f, 0.74f, 0.66f)
         // آسمان روز: چهار دیوارهٔ دور و سقف
-        fun skyV(x: Float, y: Float, z: Float) {
-            val k = (y / 30f).coerceIn(0f, 1f)
-            sky.v(x, y, z, 0f, -1f, 0f, 0f, 0f, 0.80f - 0.50f * k, 0.87f - 0.32f * k, 0.95f - 0.07f * k)
-        }
-        fun skyQuad(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, cx: Float, cy: Float, cz: Float, dx: Float, dy: Float, dz: Float) {
-            skyV(ax, ay, az); skyV(bx, by, bz); skyV(cx, cy, cz); skyV(ax, ay, az); skyV(cx, cy, cz); skyV(dx, dy, dz)
-        }
-        val f = 40f; val top = 30f
-        skyQuad(-f, -1f, -f, f, -1f, -f, f, top, -f, -f, top, -f)
-        skyQuad(-f, -1f, f, f, -1f, f, f, top, f, -f, top, f)
-        skyQuad(-f, -1f, -f, -f, -1f, f, -f, top, f, -f, top, -f)
-        skyQuad(f, -1f, -f, f, -1f, f, f, top, f, f, top, -f)
-        skyQuad(-f, top, -f, f, top, -f, f, top, f, -f, top, f)
-        // کوه رحمت
-        for ((mz, shade, peak) in listOf(Triple(-36f, 0.50f, 13f), Triple(-31f, 0.60f, 9f))) {
-            var x = -38f; var h = peak * 0.6f
-            for (i in 0 until 19) {
-                val next = peak * (0.6f + 0.4f * abs(sin(i * 2.3f + mz)))
-                plain.tri(floatArrayOf(x, 0f, mz), floatArrayOf(x + 4f, 0f, mz), floatArrayOf(x + 4f, next, mz), shade, shade * 0.85f, shade * 0.7f)
-                plain.tri(floatArrayOf(x, 0f, mz), floatArrayOf(x + 4f, next, mz), floatArrayOf(x, h, mz), shade, shade * 0.85f, shade * 0.7f)
-                x += 4f; h = next
-            }
-        }
+        landscape(plain, sky)
 
         // دیوارها: تکه‌سنگ‌های نیمه‌ریخته؛ پشت هر لوح آن‌قدر مانده که نوشته سر جایش باشد
         val slotZ = VrHallLayout.slots.filter { it.index < VrHallLayout.TEXT_SLOTS }.map { it.cz }.distinct()

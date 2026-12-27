@@ -130,6 +130,7 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
 
         renderer = VrHallRenderer(this)
         content = VrHallContent(this, renderer)
+        renderer.lowGraphics = getSharedPreferences("vr_gfx", android.content.Context.MODE_PRIVATE).getBoolean("low", false)
         renderer.setTheme(VrPrefs.theme(this))
         renderer.setWeather(VrPrefs.weather(this))
         renderer.setEnv(VrPrefs.envAuto(this), VrPrefs.timeHour(this))
@@ -195,6 +196,16 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         extras = VrExtras(this, renderer, glView, hud)
         more = VrMore(this, renderer, extras) { t -> renderer.setTheme(t); onThemeChanged(t) }
         extras.more = more
+        extras.learning = listOf<Pair<String, () -> Unit>>(
+            "☀️ نشانهٔ روز" to { content.signOfDay() },
+            "📓 دفترچهٔ مشق" to { content.traceNotebook() },
+            "🗝 گنج‌یابی نشانه (شروع/توقف)" to { content.toggleHunt() },
+            "🎓 گواهی بازدید" to { extras.certificate(content.visitedCount, content.plaqueCount, VrTrace.practised(this)) })
+        val guide = getSharedPreferences("vr_guide", android.content.Context.MODE_PRIVATE)
+        if (!guide.getBoolean("seen", false)) {
+            guide.edit().putBoolean("seen", true).apply()
+            extras.showGuide()
+        }
         plus = VrPlus(this, renderer, more) { renderer.setTheme(VrTheme.PERSEPOLIS); onThemeChanged(VrTheme.PERSEPOLIS) }
         more.plus = plus
         album = VrAlbum(this, extras)
@@ -360,6 +371,16 @@ class VrHallActivity : AppCompatActivity(), VrHallRenderer.Listener, SensorEvent
         addRow(col, {
             if (content.gameRunning) AppLang.t("بازی: توقف", "Game: stop") else AppLang.t("بازی: شروع", "Game: start")
         }) { content.onOrb(2) }
+        addRow(col, {
+            if (content.huntRunning) AppLang.t("گنج‌یابی نشانه: توقف", "Sign hunt: stop") else AppLang.t("گنج‌یابی نشانه: شروع", "Sign hunt: start")
+        }) { content.toggleHunt() }
+        addRow(col, { AppLang.t("📓 دفترچهٔ مشق", "📓 Tracing notebook") }) { content.traceNotebook() }
+        addRow(col, {
+            AppLang.t("گرافیک: ", "Graphics: ") + if (renderer.lowGraphics) AppLang.t("سبک", "light") else AppLang.t("کامل", "full")
+        }) {
+            renderer.lowGraphics = !renderer.lowGraphics
+            getSharedPreferences("vr_gfx", android.content.Context.MODE_PRIVATE).edit().putBoolean("low", renderer.lowGraphics).apply()
+        }
         addRow(col, {
             if (content.tourRunning) AppLang.t("تور راهنما: توقف", "Guided tour: stop") else AppLang.t("تور راهنما: شروع", "Guided tour: start")
         }) { content.toggleTour() }

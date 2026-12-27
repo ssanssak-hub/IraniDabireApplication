@@ -22,4 +22,14 @@ class VrIdeasTest {
         assertEquals(0, hit.first)
         assertEquals(3f - c[2], hit.second, 1e-3f)
     }
+
+    @Test fun unpracticedSignsComeFirst() {
+        assertEquals(listOf("c", "b", "a"), VrSigns.weakFirst(listOf("a", "b", "c", "a"), mapOf("a" to 90, "b" to 20)))
+    }
+
+    @Test fun signOfDayRotates() {
+        assertEquals("b", VrSigns.ofDay(listOf("b", "a"), 1))
+        assertEquals("a", VrSigns.ofDay(listOf("b", "a"), 2))
+        assertEquals(null, VrSigns.ofDay(emptyList(), 5))
+    }
 }

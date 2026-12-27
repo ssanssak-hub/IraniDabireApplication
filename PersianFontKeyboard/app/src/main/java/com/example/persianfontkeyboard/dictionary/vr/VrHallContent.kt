@@ -149,6 +149,9 @@ class VrHallContent(
      * خود واژه همیشه با فونت پیش‌فرض اپلیکیشن کشیده می‌شود؛ فقط نشانه‌هایی که آن فونت ندارد
      * (مثلاً حروف دبیرهٔ باستانی) با فونت دبیره پر می‌شوند تا مربع خالی دیده نشود.
      */
+    /** متن دلخواه (نشانهٔ گنج‌یابی و دفترچه) با همان قلم‌های لوح. */
+    private fun styledSigns(text: String): CharSequence = AncientGlyphs.style(activity, text) { cp -> Paint().apply { typeface = appTf }.hasGlyph(String(Character.toChars(cp))) }
+
     private fun panelText(spec: VrPanelSpec): Pair<CharSequence, Typeface> {
         if (spec.scriptName.isBlank()) return spec.text to appTf
         val paint = Paint().apply { typeface = appTf }
@@ -232,6 +235,7 @@ class VrHallContent(
         val g = game
         if (g != null) { cardState = null; answerGame(g, slot); return }
         val spec = specs.getOrNull(slot) ?: return
+        huntOpened(slot, spec.text)
         transJob = activity.lifecycleScope.launch {
             val (txt, tf) = panelText(spec)
             val loading = withContext(Dispatchers.Default) { VrPainter.card(txt, tf, "", "", "", phoneTf, 1, theme) }
@@ -319,6 +323,66 @@ class VrHallContent(
     }
 
     // ───────────── خواندن نشانه‌به‌نشانه ─────────────
+    // ───────────── گنج‌یابی نشانه و دفترچهٔ مشق ─────────────
+    private var huntSign: String? = null
+    private var huntFound = 0
+    private val huntUsed = HashSet<Int>()
+
+    val huntRunning: Boolean get() = huntSign != null
+
+    fun toggleHunt() {
+        if (huntSign != null) { huntSign = null; return }
+        huntFound = 0; huntUsed.clear()
+        nextHunt()
+    }
+
+    /** همهٔ نشانه‌های لوح‌های این تالار. */
+    private fun allSigns(): List<String> =
+        specs.filterNotNull().flatMap { s -> VrSigns.ranges(s.text).map { s.text.substring(it.first, it.last + 1) } }.distinct()
+
+    fun signOfDay() {
+        val now = System.currentTimeMillis()
+        val day = (now + java.util.TimeZone.getDefault().getOffset(now)) / 86_400_000L
+        val sign = VrSigns.ofDay(allSigns(), day) ?: return
+        VrTrace.show(activity, styledSigns(sign), appTf)
+    }
+
+    val visitedCount: Int get() = Integer.bitCount(visitedMask)
+    val plaqueCount: Int get() = loaded
+
+    private fun nextHunt() {
+        val signs = allSigns()
+        val sign = signs.randomOrNull()
+        huntSign = sign
+        if (sign == null) return
+        huntDialog(AppLang.t("این نشانه را روی یکی از لوح‌ها پیدا کنید و آن لوح را باز کنید (${huntFound + 1} از ۳):",
+            "Find this sign on a plaque and open it (${huntFound + 1} of 3):"), sign)
+    }
+
+    private fun huntDialog(message: String, sign: String) {
+        val body = android.text.SpannableStringBuilder(message).append("\n\n")
+        val from = body.length
+        body.append(styledSigns(sign))
+        body.setSpan(android.text.style.RelativeSizeSpan(3f), from, body.length, 0)
+        android.app.AlertDialog.Builder(activity).setTitle(AppLang.t("گنج‌یابی", "Treasure hunt"))
+            .setMessage(body).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+    }
+
+    private fun huntOpened(slot: Int, text: String) {
+        val sign = huntSign ?: return
+        if (!text.contains(sign) || !huntUsed.add(slot)) return
+        if (++huntFound < 3) return nextHunt()
+        huntSign = null
+        val p = activity.getSharedPreferences("vr_hunt", android.content.Context.MODE_PRIVATE)
+        val stamps = p.getInt("stamps", 0) + 1
+        p.edit().putInt("stamps", stamps).apply()
+        android.app.AlertDialog.Builder(activity).setTitle("🏆")
+            .setMessage(AppLang.t("گنج پیدا شد! مُهر شمارهٔ $stamps را گرفتید.", "Treasure found! You earned seal number $stamps."))
+            .setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+    }
+
+    fun traceNotebook() = VrTrace.notebook(activity, appTf) { styledSigns(it) }
+
     private var litSign = -1
     private var signJob: Job? = null
     private var signSlot: CardState? = null

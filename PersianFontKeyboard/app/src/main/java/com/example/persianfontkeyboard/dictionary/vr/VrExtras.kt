@@ -176,12 +176,39 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         lips.speak(text) { Toast.makeText(act, "موتور گفتار فارسی پیدا نشد؛ eSpeak NG را نصب کنید.", Toast.LENGTH_LONG).show() }
     }
 
+    /** کارهای آموزشی که به محتوای لوح‌ها نیاز دارند؛ صفحهٔ تالار پرشان می‌کند. */
+    var learning: List<Pair<String, () -> Unit>> = emptyList()
+
+    /** منو در چهار دستهٔ ساده. */
     fun menu() {
-        val items = arrayOf("🔎 شکار کتیبه", "✍️ نام من به خط میخی", "📷 حالت عکاسی", "❓ کوییز تاریخ",
-            if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", "💬 گفت‌وگو با تندیس", "➕ بیشتر", "📔 دفترچهٔ کاوشگر", "🏛 تخت جمشید: آن روز و امروز", "🌙 شب تخت جمشید", "📸 عکس یادگاری", "🎉 سرگرمی‌ها",
-            if (subtitlesOn) "📝 زیرنویس معرفی: خاموش کن" else "📝 زیرنویس معرفی: روشن کن")
-        AlertDialog.Builder(act).setTitle("امکانات").setItems(items) { _, i ->
-            when (i) {
+        fun item(label: String, code: Int): Pair<String, () -> Unit> = label to { perform(code) }
+        choose("امکانات", listOf(
+            "📚 آموزش" to { choose("آموزش", learning + listOf(
+                item("🔎 شکار کتیبه", 0), item("📔 دفترچهٔ کاوشگر", 7), item("❓ کوییز تاریخ", 3), item("💬 گفت‌وگو با تندیس", 5))) },
+            "🎉 سرگرمی و عکس" to { choose("سرگرمی و عکس", listOf(
+                item("🎉 بازی‌ها و کارگاه مُهر", 11), item("✍️ نام من به خط میخی", 1), item("📷 حالت عکاسی", 2), item("📸 عکس یادگاری", 10))) },
+            "🏛 تالار" to { choose("تالار", listOf(
+                item("🏛 تخت جمشید: آن روز و امروز", 8), item("🌙 شب تخت جمشید", 9), item("➕ سفر، تور و پیشرفته", 6))) },
+            "🔊 صدا و راهنما" to { choose("صدا و راهنما", listOf(
+                item(if (muted) "🔊 وصل صدا" else "🔇 قطع صدا", 4),
+                item(if (subtitlesOn) "📝 زیرنویس معرفی: خاموش کن" else "📝 زیرنویس معرفی: روشن کن", 12),
+                "🧭 راهنمای امکانات" to { showGuide() })) }))
+    }
+
+    private fun choose(title: String, items: List<Pair<String, () -> Unit>>) {
+        AlertDialog.Builder(act).setTitle(title).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+    }
+
+    fun showGuide() = info("راهنمای تالار",
+        "• روی هر لوح بزنید تا ترجمه‌اش باز شود؛ دکمه‌های کارت: تلفظ، دست‌خط و مشق.\n\n" +
+        "• دکمهٔ «امکانات»: آموزش، سرگرمی، تالار و صدا.\n\n" +
+        "• پنل ⚙: تم، آب‌وهوا، گنج‌یابی، دفترچهٔ مشق و گرافیک سبک (برای گوشی‌های کندتر).\n\n" +
+        "• در تخت جمشید ستون‌ها، لاماسوها و آتشدان‌ها را لمس کنید.")
+
+    fun certificate(seen: Int, total: Int, traced: Int) = extraFun.certificate(seen, total, traced)
+
+    private fun perform(i: Int) {
+        when (i) {
                 0 -> info("کتیبه‌ها: ${Integer.bitCount(r.found)} از ${words.size}",
                     words.indices.joinToString("\n") { if (r.found and (1 shl it) != 0) "${words[it].first}  ${words[it].second}" else "؟ هنوز پنهان است" })
                 1 -> askName()
@@ -203,9 +230,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                     subtitlesOn = !subtitlesOn; prefs.edit().putBoolean("subtitle", subtitlesOn).apply()
                     if (!subtitlesOn) { typing?.let { handler.removeCallbacks(it) }; caption?.visibility = View.GONE }
                 }
-            }
-            Unit
-        }.show()
+        }
     }
 
     fun info(title: String, text: String) {

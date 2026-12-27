@@ -147,6 +147,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             uniform float uUnlit;
             uniform float uOutGamma;
             uniform float uRuin;
+            uniform float uNature;
             uniform vec4 uFire[4];
             uniform vec3 uDay;
             uniform vec3 uAmbient;
@@ -161,6 +162,15 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             vec3 enc(vec3 c) {
                 if (uOutGamma > 1.01) return pow(max(c, vec3(0.0)), vec3(uOutGamma));
                 return c;
+            }
+            float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+            float grain(vec3 p) {
+                vec3 i = floor(p);
+                vec3 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                i = mod(i, 64.0);
+                return mix(mix(mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+                    mix(mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
             }
             void main() {
                 vec4 t = texture2D(uTex, vUV);
@@ -186,7 +196,16 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
                     float facing = max(dot(n, l / max(d, 0.001)), 0.0) * 0.8 + 0.2;
                     lit += vec3(1.0, 0.5, 0.16) * (uFire[i].w * f * facing / (1.0 + 0.3 * d * d));
                 }
-                vec3 col = base.rgb * (lit + uEmissive);
+                // طبیعی‌تر: لکه و دانهٔ سنگ، سایهٔ پای دیوار و نور سرد از بالا / بازتاب گرمِ کف
+                float ground = 1.0;
+                if (uNature > 0.5 && uEmissive < 0.2) {
+                    float g = grain(vWorld * 1.7) * 0.65 + grain(vWorld * 7.0) * 0.35;
+                    base.rgb *= 0.86 + 0.28 * g;
+                    float wall = 1.0 - smoothstep(0.0, 0.9, vWorld.y);
+                    ground = 1.0 - 0.28 * wall * (1.0 - abs(n.y));
+                    lit *= mix(vec3(1.06, 0.98, 0.90), vec3(0.95, 0.99, 1.07), n.y * 0.5 + 0.5);
+                }
+                vec3 col = base.rgb * (lit + uEmissive) * ground;
                 float dist = length(uEye - vWorld);
                 float fog = clamp(dist / uFogDist, 0.0, 1.0);
                 col = mix(col, uFogCol, fog * fog * 0.8);
@@ -367,6 +386,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     /** صدای در حال پخش؛ لب‌ها و دست‌ها فقط همراه آن می‌جنبند. */
     @Volatile internal var lips: VrLipSync? = null
     private var fire: Batch? = null
+    /** گرافیک سبک برای گوشی‌های ضعیف: بدون نور آتش و جرقه و با زبانه‌های کمتر. */
+    @Volatile var lowGraphics = false
     /** ساعتِ جدای هر رهگذر: کنار بازیکن می‌ایستد، رو می‌کند و سر فرود می‌آورد. */
     private val walkSec = FloatArray(8) { (SystemClock.uptimeMillis() % 600000L) / 1000f }
     private val bow = FloatArray(8)
@@ -397,6 +418,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile var peerHero = 0
     @Volatile var peerSeen = 0L
     val playerFacing get() = Math.toDegrees(-bodyYaw.toDouble()).toFloat()
+    private var sNature = -1
     private var sRuin = -1; private var sDay = -1
     val playerX get() = posX
     val playerZ get() = posZ
@@ -503,6 +525,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
 
     /** قدم‌ها را از روی جابه‌جایی واقعی بیننده می‌شمارد و برای هر قدم صدای متناسب با کف و آب‌وهوا را می‌دهد. */
     private fun trackSteps(x: Float, z: Float, dt: Float, stride: Float) {
+        audio?.fires = if (builtRuined) emptyList() else fireSpots()
         audio?.setListener(x, z, hudFx, hudFz)
         if (!stepInit) { stepInit = true; stepX = x; stepZ = z; audio?.setMoving(false); return }
         val dx = x - stepX; val dz = z - stepZ
@@ -782,6 +805,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             sLights = GLES20.glGetUniformLocation(sceneProg, "uLightPos")
             sFire = GLES20.glGetUniformLocation(sceneProg, "uFire")
         sRuin = GLES20.glGetUniformLocation(sceneProg, "uRuin")
+        sNature = GLES20.glGetUniformLocation(sceneProg, "uNature")
         sDay = GLES20.glGetUniformLocation(sceneProg, "uDay")
             sEye = GLES20.glGetUniformLocation(sceneProg, "uEye")
             sTime = GLES20.glGetUniformLocation(sceneProg, "uTime")
@@ -1855,11 +1879,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         GLES20.glUniform1f(sGamma, outGamma)
         GLES20.glUniform3fv(sLights, 8, lightArr, 0)
         fireArr.fill(0f)
-        if (!builtRuined) fireSpots().take(4).forEachIndexed { i, p ->
+        if (!builtRuined && !lowGraphics) fireSpots().take(4).forEachIndexed { i, p ->
             fireArr[i * 4] = p[0]; fireArr[i * 4 + 1] = p[1] + 0.3f; fireArr[i * 4 + 2] = p[2]; fireArr[i * 4 + 3] = 1.6f
         }
         GLES20.glUniform4fv(sFire, 4, fireArr, 0)
         GLES20.glUniform1f(sRuin, builtRuin)
+        GLES20.glUniform1f(sNature, if (lowGraphics) 0f else 1f)
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val day = if (!liveClock) floatArrayOf(1f, 1f, 1f) else when (hour) {
             in 5..9 -> floatArrayOf(1f, 0.9f, 0.82f)
@@ -2333,7 +2358,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
         bindSceneVbo(tongue.vbo)
         val f = FloatArray(VrFire.SIZE)
         spots.forEachIndexed { s, p ->
-            for (i in 0 until VrFire.TONGUES) {
+            for (i in 0 until if (lowGraphics) 5 else VrFire.TONGUES) {
                 VrFire.pose(i, t + s * 1.7f, env.gust, f)
                 setLook(1f, 1f, 1f, f[6], 0f, true)
                 val c = cos(f[7]); val n = sin(f[7])
@@ -2351,7 +2376,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             }
             spots.forEachIndexed { s, p ->
                 dot(p[0], p[1] + 0.2f, p[2], 1.3f + 0.1f * sin(t * 11f + s) * sin(t * 6.3f), 0.45f, 0.2f)
-                for (i in 0 until 8) {   // جرقه‌ها
+                for (i in 0 until if (lowGraphics) 0 else 8) {   // جرقه‌ها
                     val k = (t * (0.55f + i * 0.06f) + i * 0.137f + s * 0.31f) % 1f
                     dot(p[0] + 0.14f * sin(i * 2.4f + k * 5f), p[1] + 0.25f + k * 1.1f, p[2] + 0.14f * cos(i * 1.9f + k * 4f),
                         0.035f * (1f - k), 0.7f, 1f - k)
