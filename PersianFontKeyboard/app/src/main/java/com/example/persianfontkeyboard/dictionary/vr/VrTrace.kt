@@ -14,7 +14,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
-import com.example.persianfontkeyboard.dictionary.AppLang
+import com.example.persianfontkeyboard.AppLang
 
 /** نشانه‌های یک کتیبه و امتیاز مشق. منطق خالص و آزمون‌پذیر. */
 internal object VrSigns {
