@@ -64,7 +64,90 @@ def gradle_version():
     return None
 
 
+PLAN = NOTES_DIR / "VERSION_PLAN.md"
+
+
+def plan_data():
+    """(نسخهٔ آینده، {تیتر: [موردها]}) از VERSION_PLAN.md."""
+    next_version, parts, current = "", {}, None
+    if PLAN.is_file():
+        for line in clean(PLAN.read_text(encoding="utf-8")):
+            t = line.strip()
+            if t.startswith("نسخه آینده:"):
+                next_version = t.split(":", 1)[1].strip()
+            elif t.startswith("## "):
+                current = t[3:].strip()
+            elif t.startswith("- ") and current:
+                parts.setdefault(current, []).append(t)
+    return next_version, parts
+
+
+def write_details(version, lines):
+    """RELEASED_NOTES_DETAILS_<نسخه>.md = «جزئیات نسخه»؛ فقط فایل نسخهٔ جاری نوشته می‌شود."""
+    next_version, parts = plan_data()
+    fa_lines = []
+    for line in lines:
+        if line.strip().startswith("## "):
+            break
+        fa_lines.append(line.strip())
+    count, section = {}, ""
+    for t in fa_lines:
+        if t.startswith("### "):
+            section = t
+        elif t.startswith("- "):
+            key = "new" if "ویژگی" in section else "fix" if "باگ" in section else "better"
+            count[key] = count.get(key, 0) + 1
+    title = next((t for t in fa_lines if t.startswith("### تغییرات")), f"### تغییرات در نسخه {version} اپلیکیشن")
+    n, f, b = count.get("new", 0), count.get("fix", 0), count.get("better", 0)
+
+    def items(key, empty):
+        return parts.get(key) or [f"- {empty}"]
+
+    out = [
+        title,
+        "### ℹ️ اطلاعات و شمارهٔ نسخه",
+        f"- نسخهٔ فعلی: {version}",
+        f"- نسخهٔ آینده: {next_version or 'شماره‌اش بعداً اعلام می‌شود'}",
+        f"- در این نسخه: {n} ویژگی جدید، {f} رفع باگ و {b} بهبود و تغییر دیگر",
+        f"- تغییرات گفته‌شده روی نسخهٔ فعلی ({version}) اعمال شده است.",
+        "- تغییرات نسخه‌های بعدی در زمان مقرر اعلام می‌شود.",
+        "### 💡 پیشنهادهای کاربران (ویژگی، بهبود، رفع باگ و…)",
+        *items("پیشنهادها", "هنوز پیشنهادی برای نمایش ثبت نشده است."),
+        "### 📝 پیش‌نویس نسخهٔ آینده",
+        *items("پیش‌نویس", "پیش‌نویس هنوز منتشر نشده است."),
+        "### 💬 دیدگاه‌های دریافتی برای نسخهٔ آینده",
+        *items("دیدگاه‌ها", "هنوز دیدگاهی ثبت نشده است."),
+        "### 📮 چطور نظر بدهید",
+        "- از منوی اصلی، «انتقادات و پیشنهادات» را بزنید یا دکمهٔ «ارسال پیشنهاد» همین صفحه را لمس کنید.",
+        "- پیش‌نویس قول قطعی نیست؛ ممکن است موردی تغییر کند یا به نسخهٔ بعدتر برود.",
+        "",
+        "## 🇬🇧 English",
+        f"Changes in version {version} of the application",
+        "### ℹ️ Version information",
+        f"- Current version: {version}",
+        f"- Next version: {next_version or 'number to be announced'}",
+        f"- In this version: {n} new features, {f} bug fixes and {b} improvements and other changes",
+        f"- The listed changes apply to the current version ({version}).",
+        "- Changes for later versions will be announced in due course.",
+        "### 💡 User suggestions (features, improvements, bug fixes)",
+        *items("Suggestions", "No suggestions have been recorded yet."),
+        "### 📝 Draft for the next version",
+        *items("Draft", "The draft has not been published yet."),
+        "### 💬 Feedback received for the next version",
+        *items("Feedback", "No feedback has been recorded yet."),
+        "### 📮 How to send your view",
+        "- Use “Feedback and suggestions” in the main menu, or “Send a suggestion” on this screen.",
+        "- A draft is not a promise; an item may change or move to a later version.",
+    ]
+    content = "\n".join(out) + "\n"
+    path = NOTES_DIR / f"RELEASED_NOTES_DETAILS_{version}.md"
+    if not path.is_file() or path.read_text(encoding="utf-8") != content:
+        path.write_text(content, encoding="utf-8")
+        print(f"release-notes: {path.name} ساخته/به‌روز شد")
+
+
 def main():
+    details_only = "--details-only" in sys.argv[1:]
     lenient = "--lenient" in sys.argv[1:]
     if not SRC.is_file():
         print("release-notes: RELEASE_NOTES.md پیدا نشد")
@@ -89,6 +172,9 @@ def main():
     if not version:
         print("release-notes: نسخه تشخیص داده نشد", file=sys.stderr)
         return 1
+    write_details(version, lines)
+    if details_only:
+        return 0
     content = "\n".join(lines).strip() + "\n"
     out = NOTES_DIR / f"RELEASED_NOTES_{version}.md"
     if out.is_file() and out.read_text(encoding="utf-8") == content:
