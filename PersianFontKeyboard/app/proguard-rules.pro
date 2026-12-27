@@ -72,3 +72,8 @@
 -keep class kotlin.** { *; }
 -keep class kotlinx.** { *; }
 -keep class com.google.android.** { *; }
+# ماژول از OkHttp هم استفاده می‌کند
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
+# ساخت کد QR در ماژول
+-keep class com.google.zxing.** { *; }

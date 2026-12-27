@@ -231,7 +231,7 @@ def symbols(a):
 
 OBJECT = "Ljava/lang/Object;"
 OBJECT_METHODS = ("<init>(", "equals(", "hashCode(", "toString(", "getClass(", "wait(", "notify", "clone(", "finalize(")
-BUNDLED = (APP, "Landroidx/", "Lkotlin/", "Lkotlinx/", "Lcom/google/")
+BUNDLED = (APP, "Landroidx/", "Lkotlin/", "Lkotlinx/", "Lcom/google/", "Lokhttp3/", "Lokio/")
 
 
 def missing_refs(module_dexes, base_classes):
