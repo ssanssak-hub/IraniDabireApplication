@@ -61,8 +61,7 @@ object WordOfDay {
             val accent = ThemeManager.themeColor(act, R.attr.appAccent)
             val textColor = ThemeManager.themeColor(act, R.attr.appText)
             val secondary = ThemeManager.themeColor(act, R.attr.appSecondaryText)
-            fun line(value: String, size: Float, color: Int) = TextView(act).apply {
-                text = value
+            fun line(size: Float, color: Int) = TextView(act).apply {
                 textSize = size
                 setTextColor(color)
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
