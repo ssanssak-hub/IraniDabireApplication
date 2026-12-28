@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -44,9 +45,27 @@ class WordAdapter(
     /** شناسهٔ واژه ← دست‌خط اسکن‌شده (برداری)؛ واژه‌های بی‌دست‌خط در نقشه نیستند. */
     private var shapes: Map<String, HandwritingShape> = emptyMap()
 
+    /** تا دست‌خط‌ها خوانده نشده‌اند «+» نشان داده نمی‌شود. */
+    private var shapesLoaded = false
+
+    private var all: List<WordEntity> = emptyList()
+
+    /** فقط واژه‌هایی که دست‌خط ندارند. */
+    var onlyMissing = false
+        set(value) {
+            field = value
+            applyFilter()
+        }
+
+    private fun applyFilter() {
+        items = if (onlyMissing && shapesLoaded) all.filter { shapes[it.id] == null } else all
+        notifyDataSetChanged()
+    }
+
     fun setShapes(m: Map<String, HandwritingShape>) {
         shapes = m
-        notifyDataSetChanged()
+        shapesLoaded = true
+        applyFilter()
     }
 
     /** نماد بلندگو: 🔊 = صدای واقعی (ضبط/لینک)، 🔈 = تلفظ ماشینی (موتور گفتار). */
@@ -62,8 +81,8 @@ class WordAdapter(
     var dictFonts: Map<String, String> = emptyMap()
 
     fun submit(list: List<WordEntity>) {
-        items = list
-        notifyDataSetChanged()
+        all = list
+        applyFilter()
     }
 
     class VH(
@@ -79,6 +98,8 @@ class WordAdapter(
     ) : RecyclerView.ViewHolder(card) {
         /** رندر خودکار حروف (کنار دست‌خط)؛ فقط وقتی در تنظیمات دست‌خط روشن باشد دیده می‌شود. */
         var auto: AutoRenderView? = null
+        /** «+» به‌جای دست‌خطِ نداشته؛ با اولین نیاز ساخته می‌شود. */
+        var plus: TextView? = null
     }
 
     override fun getItemViewType(position: Int): Int = mode
@@ -272,6 +293,36 @@ class WordAdapter(
             holder.hw.setShape(shape)
         } else {
             holder.hw.visibility = View.GONE
+        }
+
+        val needsPlus = shapesLoaded && shape == null && showHandwriting && w.showHandwriting &&
+            HandwritingSettings.enabled(ctx, HandwritingSettings.Place.LIST)
+        if (needsPlus) {
+            val plus = holder.plus ?: TextView(ctx).apply {
+                text = "+"
+                textSize = 22f
+                gravity = Gravity.CENTER
+                setTextColor(ThemeManager.themeColor(ctx, R.attr.appAccent))
+                contentDescription = AppLang.t("افزودن دست‌خط شخصی", "Add personal handwriting")
+                val box = holder.hw.parent as ViewGroup
+                val size = holder.hw.layoutParams
+                box.addView(this, box.indexOfChild(holder.hw), LinearLayout.LayoutParams(size.width, size.height))
+                holder.plus = this
+            }
+            plus.visibility = View.VISIBLE
+            plus.setOnClickListener {
+                // در حالت «بدون دست‌خط»، بعد از ذخیره واژه‌های بعدیِ همین فهرست باز می‌شوند
+                val next = if (!onlyMissing) emptyList() else
+                    items.dropWhile { it.id != w.id }.drop(1).take(200).map { it.id }
+                ctx.startActivity(
+                    Intent(ctx, AddEditWordActivity::class.java)
+                        .putExtra(AddEditWordActivity.EXTRA_WORD_ID, w.id)
+                        .putExtra(AddEditWordActivity.EXTRA_FOCUS_HANDWRITING, true)
+                        .putStringArrayListExtra(AddEditWordActivity.EXTRA_NEXT_IDS, ArrayList(next))
+                )
+            }
+        } else {
+            holder.plus?.visibility = View.GONE
         }
 
         // رندر خودکار حروف (پیش‌فرض خاموش؛ تنظیمش در «تنظیمات واژه با دست‌خط»): برای همهٔ واژه‌ها، حتی بدون دست‌خط

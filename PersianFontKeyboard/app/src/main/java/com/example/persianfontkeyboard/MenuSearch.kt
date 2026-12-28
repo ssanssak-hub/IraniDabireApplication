@@ -2,16 +2,17 @@ package com.example.persianfontkeyboard
 
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.content.Context
 import android.os.Build
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.Gravity
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
-import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -46,24 +47,33 @@ object MenuSearch {
     fun install(act: AppCompatActivity, nav: NavigationView, closeDrawer: () -> Unit, run: (MenuItem) -> Unit) {
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val box = TextView(act).apply {
-            text = AppLang.t("🔍  جستجو در منو و تنظیمات…", "🔍  Search menu and settings…")
+        val box = EditText(act).apply {
+            hint = AppLang.t("🔍  جستجو در منو و تنظیمات…", "🔍  Search menu and settings…")
             textSize = 14f
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_SEARCH
             textDirection = View.TEXT_DIRECTION_LOCALE
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            setTextColor(ThemeManager.themeColor(act, R.attr.appSecondaryText))
+            setTextColor(ThemeManager.themeColor(act, R.attr.appText))
+            setHintTextColor(ThemeManager.themeColor(act, R.attr.appSecondaryText))
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
                 setStroke(dp(1), ThemeManager.themeColor(act, R.attr.appAccent))
                 setColor(ThemeManager.themeColor(act, R.attr.appSurface))
             }
-            setOnClickListener { show(act, nav, closeDrawer, run) }
         }
+        val results = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val header = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(8))
             addView(box, LinearLayout.LayoutParams(-1, -2))
+            addView(results, LinearLayout.LayoutParams(-1, -2))
         }
+        box.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = show(act, nav, box, results, closeDrawer, run)
+        })
         nav.addHeaderView(header)
     }
 
@@ -138,71 +148,58 @@ object MenuSearch {
         return out
     }
 
-    private fun show(act: AppCompatActivity, nav: NavigationView, closeDrawer: () -> Unit, run: (MenuItem) -> Unit) {
-        val all = entries(nav)
-        var shown = all
+    /** نتایج زیر همان کادر جستجو (بدون پنجرهٔ جدید). */
+    private fun show(
+        act: AppCompatActivity,
+        nav: NavigationView,
+        box: EditText,
+        results: LinearLayout,
+        closeDrawer: () -> Unit,
+        run: (MenuItem) -> Unit
+    ) {
+        results.removeAllViews()
+        val q = box.text.toString()
+        if (q.isBlank()) return
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val adapter = ArrayAdapter<String>(act, android.R.layout.simple_list_item_1, ArrayList())
-        val query = EditText(act).apply {
-            hint = AppLang.t("چه چیزی را می‌خواهید؟", "What are you looking for?")
-            isSingleLine = true
+        fun row(value: String, onClick: (() -> Unit)?) = results.addView(TextView(act).apply {
+            text = value
+            textSize = 13f
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setTextColor(ThemeManager.themeColor(act, R.attr.appText))
+            if (onClick != null) setOnClickListener { onClick() }
+        })
+        fun done() {
+            val ime = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            ime.hideSoftInputFromWindow(box.windowToken, 0)
+            box.text.clear()
+            box.clearFocus()
         }
-        val count = TextView(act).apply { textSize = 11f }
-        fun refresh() {
-            val q = query.text.toString()
-            shown = all.filter { SearchNorm.matches("${it.title} ${it.keywords} ${it.path}", q) }
-                // هم‌نام بودن عنوان مهم‌تر از کلیدواژه است
-                .sortedBy { if (SearchNorm.matches(it.title, q)) 0 else 1 }
-            adapter.clear()
-            adapter.addAll(shown.map { "${it.title}\n${it.path}" })
-            count.text = if (shown.isEmpty()) AppLang.t("چیزی پیدا نشد.", "Nothing found.")
-            else AppLang.t("${shown.size} مورد", "${shown.size} results")
-        }
-        val list = ListView(act).apply { this.adapter = adapter }
-        val root = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), 0)
-            addView(query)
-            addView(count)
-            addView(list, LinearLayout.LayoutParams(-1, (act.resources.displayMetrics.heightPixels * 0.45f).toInt()))
-        }
-        val dialog = AlertDialog.Builder(act)
-            .setTitle(AppLang.t("جستجو در منو و تنظیمات", "Search menu and settings"))
-            .setView(root)
-            .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .create()
-        list.setOnItemClickListener { _, _, i, _ ->
-            val entry = shown.getOrNull(i) ?: return@setOnItemClickListener
+        val shown = entries(nav).filter { SearchNorm.matches("${it.title} ${it.keywords} ${it.path}", q) }
+            // هم‌نام بودن عنوان مهم‌تر از کلیدواژه است
+            .sortedBy { if (SearchNorm.matches(it.title, q)) 0 else 1 }
+        if (shown.isEmpty()) row(AppLang.t("چیزی پیدا نشد.", "Nothing found."), null)
+        for (entry in shown) row("${entry.title}\n${entry.path}") {
+            done()
             if (entry.screen != null) {
-                dialog.dismiss()
                 closeDrawer()
                 act.startActivity(android.content.Intent(act, entry.screen))
-                return@setOnItemClickListener
+            } else nav.menu.findItem(entry.menuId)?.let { item ->
+                val go = {
+                    closeDrawer()
+                    run(item)
+                    if (entry.steps.isNotEmpty()) follow(act, entry.steps, 0, 0)
+                }
+                if (entry.menuId in ACTIONS) {
+                    AlertDialog.Builder(act)
+                        .setTitle(item.title)
+                        .setMessage(AppLang.t("این گزینه اجرا شود؟", "Run this option?"))
+                        .setPositiveButton(AppLang.t("اجرا", "Run")) { _, _ -> go() }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                        .showStyled()
+                } else go()
             }
-            val item = nav.menu.findItem(entry.menuId) ?: return@setOnItemClickListener
-            dialog.dismiss()
-            val go = {
-                closeDrawer()
-                run(item)
-                if (entry.steps.isNotEmpty()) follow(act, entry.steps, 0, 0)
-            }
-            if (entry.menuId in ACTIONS) {
-                AlertDialog.Builder(act)
-                    .setTitle(item.title)
-                    .setMessage(AppLang.t("این گزینه اجرا شود؟", "Run this option?"))
-                    .setPositiveButton(AppLang.t("اجرا", "Run")) { _, _ -> go() }
-                    .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .showStyled()
-            } else go()
         }
-        query.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) = refresh()
-        })
-        refresh()
-        dialog.showStyled()
     }
 
     /** پنجرهٔ باز شده (دیالوگ یا صفحه) را برای متن مرحله می‌گردد؛ تا حدود ۳ ثانیه دوباره تلاش می‌کند. */

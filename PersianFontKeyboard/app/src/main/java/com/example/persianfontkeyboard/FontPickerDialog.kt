@@ -128,6 +128,7 @@ object FontPickerDialog {
                 textDirection = AppLang.textDirection
             }
             val list = ListView(activity)
+            list.isNestedScrollingEnabled = true // داخل ScrollView هم اسکرول شود
             val ad = FontListAdapter(activity, buildRows(), current, { file -> confirmDelete(file) }, { file -> checkOne(file) })
             adapter = ad
             list.adapter = ad
@@ -198,7 +199,7 @@ object FontPickerDialog {
 
             dialog = AlertDialog.Builder(activity)
                 .setTitle(AppLang.t("افزودن و انتخاب فونت", "Add and choose font"))
-                .setView(root)
+                .setView(android.widget.ScrollView(activity).apply { addView(root) }) // در حالت افقی همهٔ دکمه‌ها در دسترس‌اند
                 .setNegativeButton(AppLang.t("بستن", "Close"), null)
                 .create()
             dialog?.showStyled(MenuTarget.FONT_MANAGER)

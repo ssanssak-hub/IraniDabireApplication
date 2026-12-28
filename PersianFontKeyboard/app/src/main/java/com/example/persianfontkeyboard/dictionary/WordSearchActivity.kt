@@ -84,6 +84,30 @@ class WordSearchActivity : BaseDictActivity() {
         startActivity(WordCommentsActivity.intentForWord(this, w.id))
     }
 
+    private var progressLabel: android.widget.TextView? = null
+
+    /** چند درصد واژه‌های این فرهنگ (یا همهٔ فرهنگ‌ها) دست‌خط دارند. */
+    private fun loadProgress() {
+        lifecycleScope.launch {
+            runSafely {
+                val ids = if (vm.dictId.isNotBlank()) listOf(vm.dictId)
+                else repo.allDictionaries().map { it.dictionary.id }
+                val handwriting = com.example.persianfontkeyboard.handwriting.HandwritingRepository.get(this@WordSearchActivity)
+                var total = 0
+                var done = 0
+                for (id in ids) {
+                    val words = repo.wordsOf(id)
+                    total += words.size
+                    done += handwriting.shapesForWords(words).size
+                }
+                if (total > 0) progressLabel?.text = AppLang.t(
+                    "✍ پیشرفت دست‌خط: ${done * 100 / total}٪ ($done از $total)",
+                    "✍ Handwriting progress: ${done * 100 / total}% ($done of $total)"
+                )
+            }
+        }
+    }
+
     /** دست‌خط واژه‌های نمایش‌داده‌شده را یکجا می‌گیرد تا کنار آیکون بلندگو نشان داده شود. */
     private fun loadHandwritings(list: List<WordEntity>) {
         lifecycleScope.launch {
@@ -92,6 +116,8 @@ class WordSearchActivity : BaseDictActivity() {
                     .shapesForWords(list)
             }.getOrNull() ?: return@launch
             adapter.setShapes(m)
+            // فهرستِ فیلترشده ممکن است آن‌قدر کوتاه باشد که اسکرول، صفحهٔ بعد را نیاورد
+            if (adapter.onlyMissing && adapter.itemCount < 10) vm.loadMore()
         }
     }
 
@@ -301,7 +327,18 @@ class WordSearchActivity : BaseDictActivity() {
             adapter.showHandwriting = it
             adapter.submit(vm.items.value ?: emptyList())
         })
+        toggles2.addView(CheckBox(this).apply {
+            text = AppLang.t("➕ بدون دست‌خط", "➕ No handwriting")
+            textSize = 12f
+            setTextColor(textColor())
+            setOnCheckedChangeListener { _, v ->
+                adapter.onlyMissing = v
+                loadHandwritings(vm.items.value ?: emptyList())
+            }
+        })
         content.addView(toggles2, lp(0))
+        progressLabel = label("", 11.5f, secondary = true)
+        content.addView(progressLabel, lp(2))
 
         // --- فقط واژه‌های دارای صدا + پخش پشت‌سرهم همهٔ نتایج
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -621,6 +658,7 @@ class WordSearchActivity : BaseDictActivity() {
         super.onResume()
         // بعد از افزودن/ویرایش/حذف واژه، فهرست تازه شود.
         if (vm.items.value != null) vm.reload(autoOnline = false)
+        loadProgress()
         WordPlaylistService.onStateChanged = { refreshPlayButton() }
         refreshPlayButton()
     }

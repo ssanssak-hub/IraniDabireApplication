@@ -73,9 +73,12 @@ class AssistantChatActivity : ComponentActivity() {
     private fun followRow(items: List<String>) {
         val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = FOLLOW }
         row.addView(TextView(this).apply { text = "پیشنهاد بعدی:"; textSize = 12f; setTextColor(faded) })
+        val horizontal = ChatSettings.int(this, "suggestLayout", 0) == 1
+        val box = if (horizontal) LinearLayout(this) else row
+        if (horizontal) row.addView(HorizontalScrollView(this).apply { addView(box); isHorizontalScrollBarEnabled = false })
         items.forEach { q ->
-            row.addView(pill("↩ $q") { if (working == null) ask(q) },
-                LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, px(3), 0, px(3)) })
+            box.addView(pill("↩ $q") { if (working == null) ask(q) },
+                LinearLayout.LayoutParams(-2, -2).apply { setMargins(px(3), px(3), px(3), px(3)) })
         }
         clearFollowUps()
         log.addView(row)

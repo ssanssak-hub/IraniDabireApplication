@@ -54,7 +54,7 @@ object GlyphFilter {
             cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || cp == 0x034F || cp == 0x115F || cp == 0x1160 || cp == 0x3164
     }
 
-    private fun measureBlank(paint: Paint, cp: Int, bounds: Rect): Boolean {
+    internal fun measureBlank(paint: Paint, cp: Int, bounds: Rect): Boolean {
         if (invisibleByDesign(cp)) return false
         val s = String(Character.toChars(cp))
         if (!paint.hasGlyph(s)) return true

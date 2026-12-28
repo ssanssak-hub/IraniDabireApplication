@@ -161,6 +161,7 @@ object ChatSettings {
         val counts = listOf(10, 20, 30)
         choice(act, box, "تعداد منابع وب", counts.map { "تا $it منبع" }, counts.indexOf(sources(act))) { set(act, "sources", counts[it]) }
         choice(act, box, "پیشنهاد آخر پاسخ", listOf("خاموش", "فوری", "هوشمند (با مدل، کمی کندتر)"), int(act, "suggest", 1)) { set(act, "suggest", it) }
+        choice(act, box, "چیدمان پیشنهادها", listOf("عمودی", "افقی (قابل اسکرول)"), int(act, "suggestLayout", 0)) { set(act, "suggestLayout", it) }
         choice(act, box, "اندازهٔ متن گفت‌وگو", listOf("کوچک", "معمولی", "بزرگ"), int(act, "textSize", 1)) { set(act, "textSize", it) }
         title(act, box, "ابزارها")
         check(act, box, "نمایش مراحل و زمان", "showSteps", true)

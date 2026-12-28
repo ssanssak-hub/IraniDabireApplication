@@ -181,18 +181,27 @@ object VrInfo {
             VrCharacters.ALTARS.map { floatArrayOf(it[0], it[1], 0.45f, 1.9f, 2f) }
     }
 
+    /** در ویرانهٔ امروز: جای خالی تندیس‌ها (همان قالبِ [spots]، نوع ۳). */
+    val emptySpots: List<FloatArray> by lazy {
+        VrCharacters.STATUES.map { floatArrayOf(it[0], it[1], 0.55f, 2.6f, 3f) }
+    }
+
     val cards = listOf(
         "ستون پارسی" to "تنهٔ باریک و شیاردار، پایهٔ زنگوله‌ای و سرستونی با دو جانور پشت‌به‌پشت که تیرهای سقف روی آن می‌نشست.",
         "لاماسو" to "نگهبان درگاه: تن گاو، بال عقاب و سر انسان. در دروازهٔ همهٔ ملت‌ها در تخت جمشید دیده می‌شود.",
-        "آتشدان" to "آتشدان پلکانی. نگاره‌های شاهان هخامنشی آنان را در برابر آتش نشان می‌دهد. چیدمان اینجا بازسازی نمادین است."
+        "آتشدان" to "آتشدان پلکانی. نگاره‌های شاهان هخامنشی آنان را در برابر آتش نشان می‌دهد. چیدمان اینجا بازسازی نمادین است.",
+        "جای خالی" to "در «آن روز»ِ این تالار، اینجا تندیسی ایستاده بود. امروز جز سنگ و سکوت چیزی نمانده است."
     )
 
     /** نزدیک‌ترین برخورد پرتو با استوانهٔ ایستادهٔ یک جا: (شماره، فاصله) یا null؛ دورتر از ۹ متر نه. */
-    fun hit(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float): Pair<Int, Float>? {
+    fun hit(
+        ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float,
+        targets: List<FloatArray> = spots
+    ): Pair<Int, Float>? {
         var best: Pair<Int, Float>? = null
         val a = dx * dx + dz * dz
         if (a < 1e-6f) return null
-        spots.forEachIndexed { i, s ->
+        targets.forEachIndexed { i, s ->
             val px = ox - s[0]; val pz = oz - s[1]
             val b = px * dx + pz * dz
             val disc = b * b - a * (px * px + pz * pz - s[2] * s[2])

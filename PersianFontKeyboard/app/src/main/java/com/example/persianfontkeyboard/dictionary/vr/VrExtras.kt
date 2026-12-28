@@ -38,8 +38,6 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     private var subtitlesOn = prefs.getBoolean("subtitle", false)
     private val lips = VrLipSync(act.applicationContext).also { r.lips = it }
 
-    /** در تالار تخت جمشید (بازسازیِ گذشته و ویرانهٔ امروز) معرفی شخصیت‌ها خاموش است. */
-    private fun introsOn() = r.currentTheme() != VrTheme.PERSEPOLIS
 
     val intros = listOf(
         "من کوروش، بنیادگذار شاهنشاهی هخامنشی هستم. در سال ۵۳۹ پیش از میلاد به بابل درآمدم.",
@@ -73,7 +71,13 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
             val moved = kotlin.math.hypot(x - lastX, z - lastZ)
             if (!muted && moved in 0.25f..2f) footstep()
             lastX = x; lastZ = z
-            val near = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 1.5f }
+            val here = r.heroesPresent()
+            // رفتن به ویرانه وسطِ معرفی: صدا و زیرنویس همان‌جا قطع شود
+            if (!here && r.speaker >= 0) {
+                r.speaker = -1; helper?.stop(); lips.stop()
+                typing?.let { handler.removeCallbacks(it) }; caption?.visibility = View.GONE
+            }
+            val near = if (!here) -1 else VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 1.5f }
             if (near != lastNear && near >= 0) {
                 prefs.edit().putInt("seen", prefs.getInt("seen", 0) or (1 shl near)).apply()
                 say(near, greeting(near))
@@ -92,7 +96,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     }
 
     fun say(who: Int, text: String) {
-        if (!introsOn()) return
+        if (!r.heroesPresent()) return
         if (subtitlesOn) subtitle(VrHero.values()[who].title + ": ", text)
         if (muted) return
         // صدای ضبط‌شدهٔ کاربر به‌جای معرفی ماشینی
@@ -143,7 +147,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         "چه ساختی؟" to "راه‌آهن سراسری و دانشگاه تهران از کارهای روزگار من است.")
 
     private fun talk() {
-        if (!introsOn()) return info("گفت‌وگو", "در تالار تخت جمشید معرفی شخصیت‌ها خاموش است. از «تم» تالار دیگری را انتخاب کنید.")
+        if (!r.heroesPresent()) return info("گفت‌وگو", "در ویرانهٔ امروز کسی نیست. در «آن روز و امروز» به «آن روز» برگردید.")
         val x = r.playerX; val z = r.playerZ
         val i = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 2f }
         if (i < 0) return info("گفت‌وگو", "اول کنار یکی از تندیس‌ها بایستید.")
@@ -186,7 +190,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
             "📚 آموزش" to { choose("آموزش", learning + listOf(
                 item("🔎 شکار کتیبه", 0), item("📔 دفترچهٔ کاوشگر", 7), item("❓ کوییز تاریخ", 3), item("💬 گفت‌وگو با تندیس", 5))) },
             "🎉 سرگرمی و عکس" to { choose("سرگرمی و عکس", listOf(
-                item("🎉 بازی‌ها و کارگاه مُهر", 11), item("✍️ نام من به خط میخی", 1), item("📷 حالت عکاسی", 2), item("📸 عکس یادگاری", 10))) },
+                item("🎉 بازی‌ها و کارگاه مُهر", 11), item("✍️ نام من به خط میخی", 1), item("📷 حالت عکاسی", 2), item("📸 عکس یادگاری", 10), item("🖼 عکس «دیروز و امروز»", 13))) },
             "🏛 تالار" to { choose("تالار", listOf(
                 item("🏛 تخت جمشید: آن روز و امروز", 8), item("🌙 شب تخت جمشید", 9), item("➕ سفر، تور و پیشرفته", 6))) },
             "🔊 صدا و راهنما" to { choose("صدا و راهنما", listOf(
@@ -219,13 +223,14 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                 5 -> talk()
                 7 -> journal()
                 9 -> r.festival = !r.festival
-                10 -> {
+                10 -> if (!r.heroesPresent()) info("عکس یادگاری", "در ویرانهٔ امروز کسی نیست.") else {
                     val px = r.playerX; val pz = r.playerZ
                     val s = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(px - it[0], pz - it[1]) < 2.5f }
                     if (s < 0) info("عکس یادگاری", "اول کنار یکی از تندیس‌ها بایستید.") else photo("یادگاری با " + VrHero.values()[s].title)
                 }
                 11 -> extraFun.menu()
                 8 -> more?.plus?.thenAndNow()
+                13 -> thenAndNowPhoto()
                 12 -> {
                     subtitlesOn = !subtitlesOn; prefs.edit().putBoolean("subtitle", subtitlesOn).apply()
                     if (!subtitlesOn) { typing?.let { handler.removeCallbacks(it) }; caption?.visibility = View.GONE }
@@ -296,6 +301,44 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
                 } else info("عکاسی", "گرفتن عکس ناموفق بود.")
             }, handler)
         }, 3000)
+    }
+
+    /** از یک زاویه دو عکس (آن روز و امروز) می‌گیرد و کنار هم می‌گذارد. */
+    private fun thenAndNowPhoto() {
+        val plus = more?.plus ?: return
+        plus.toPersepolis()
+        val before = r.ruin
+        hud.visibility = View.GONE
+        Toast.makeText(act, "چند ثانیه گوشی را تکان ندهید…", Toast.LENGTH_LONG).show()
+        fun restore() { r.ruin = before; hud.visibility = View.VISIBLE }
+        fun shot(ruin: Float, done: (Bitmap) -> Unit) {
+            r.ruin = ruin
+            // صبر تا صحنه دوباره ساخته شود
+            handler.postDelayed({
+                if (gl.width == 0 || !gl.holder.surface.isValid) return@postDelayed restore()
+                val b = Bitmap.createBitmap(gl.width, gl.height, Bitmap.Config.ARGB_8888)
+                PixelCopy.request(gl, b, { result ->
+                    if (result == PixelCopy.SUCCESS) done(b) else { restore(); info("عکاسی", "گرفتن عکس ناموفق بود.") }
+                }, handler)
+            }, 2500)
+        }
+        shot(0f) { past ->
+            shot(1f) { today ->
+                restore()
+                val out = Bitmap.createBitmap(past.width * 2, past.height, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE; textSize = past.width * 0.06f
+                    textAlign = android.graphics.Paint.Align.CENTER; setShadowLayer(8f, 0f, 0f, android.graphics.Color.BLACK)
+                }
+                // راست‌به‌چپ: دیروز سمت راست
+                canvas.drawBitmap(today, 0f, 0f, null)
+                canvas.drawBitmap(past, past.width.toFloat(), 0f, null)
+                canvas.drawText("امروز", past.width * 0.5f, past.height * 0.94f, paint)
+                canvas.drawText("دیروز", past.width * 1.5f, past.height * 0.94f, paint)
+                more?.save(out); share(out)
+            }
+        }
     }
 
     private fun quiz(i: Int, score: Int) {

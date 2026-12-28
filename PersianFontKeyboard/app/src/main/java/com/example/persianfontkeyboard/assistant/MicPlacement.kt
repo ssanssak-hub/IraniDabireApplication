@@ -18,10 +18,16 @@ object MicPlacement {
     private const val ALWAYS = "AssistantChatActivity"
 
     private fun page(a: Activity) = a.javaClass.simpleName
-    private fun hidden(c: Context): Set<String> = p(c).getStringSet("hidden", emptySet()).orEmpty()
-    fun shown(a: Activity) = page(a) == ALWAYS || page(a) !in hidden(a)
-    fun setShown(a: Activity, on: Boolean) =
-        p(a).edit().putStringSet("hidden", if (on) hidden(a) - page(a) else hidden(a) + page(a)).apply()
+    // «پیش‌فرض» برای همهٔ صفحه‌ها (حتی آن‌هایی که در فهرست نیستند) و مجموعهٔ استثناها
+    private fun defaultOn(c: Context) = !p(c).getBoolean("allHidden", false)
+    private fun exceptions(c: Context): Set<String> = p(c).getStringSet("hidden", emptySet()).orEmpty()
+    private fun shownOn(c: Context, name: String) = name == ALWAYS || (defaultOn(c) != (name in exceptions(c)))
+    private fun setShownOn(c: Context, name: String, on: Boolean) =
+        p(c).edit().putStringSet("hidden", if (on == defaultOn(c)) exceptions(c) - name else exceptions(c) + name).apply()
+    fun shown(a: Activity) = shownOn(a, page(a))
+    fun setShown(a: Activity, on: Boolean) = setShownOn(a, page(a), on)
+    fun setShownEverywhere(c: Context, on: Boolean) =
+        p(c).edit().putBoolean("allHidden", !on).remove("hidden").apply()
 
     fun locked(c: Context) = p(c).getBoolean("locked", false)
     fun setLocked(c: Context, on: Boolean) = p(c).edit().putBoolean("locked", on).apply()
@@ -136,8 +142,16 @@ object MicPlacement {
             setOnCheckedChangeListener { _, on -> set(on); changed() }
         })
         fun button(t: String, run: () -> Unit) = box.addView(Button(a).apply { text = t; setOnClickListener { run(); changed() } })
-        check("آیکون در این صفحه دیده شود", shown(a)) { setShown(a, it) }
-        button("انتخاب صفحه‌ها…") { pages(a, changed) }
+        // گفت‌وگو همیشه آیکون دارد؛ تیکِ «این صفحه» آنجا بی‌اثر است
+        val here = if (page(a) == ALWAYS) null else CheckBox(a).apply {
+            text = "آیکون در این صفحه دیده شود"; isChecked = shown(a)
+            setOnCheckedChangeListener { _, on -> setShown(a, on); changed() }
+            box.addView(this)
+        }
+        fun refreshed() { here?.isChecked = shown(a); changed() }
+        button("✅ نمایش در همهٔ صفحه‌ها") { setShownEverywhere(a, true); here?.isChecked = true }
+        button("🚫 مخفی در همهٔ صفحه‌ها") { setShownEverywhere(a, false); here?.isChecked = false }
+        button("انتخاب صفحه‌ها…") { pages(a, ::refreshed) }
         check("🔒 قفل جای آیکون", locked(a)) { setLocked(a, it) }
         check("جای جداگانه برای هر صفحه", p(a).getBoolean("perPage", false)) { p(a).edit().putBoolean("perPage", it).apply() }
         check("چسبیدن به لبهٔ صفحه", p(a).getBoolean("snap", false)) { p(a).edit().putBoolean("snap", it).apply() }
@@ -166,16 +180,14 @@ object MicPlacement {
 
     private fun pages(a: Activity, changed: () -> Unit) {
         val list = RoutineUi.PAGES.map { it.first.substringAfterLast('.') to it.second }.filter { it.first != ALWAYS }
-        val off = HashSet(hidden(a))
-        val checked = BooleanArray(list.size) { list[it].first !in off }
-        fun store(set: Set<String>) { p(a).edit().putStringSet("hidden", set).apply(); changed() }
+        val checked = BooleanArray(list.size) { shownOn(a, list[it].first) }
         AlertDialog.Builder(a).setTitle("آیکون در کدام صفحه‌ها باشد؟")
-            .setMultiChoiceItems(list.map { it.second }.toTypedArray(), checked) { _, i, on ->
-                if (on) off.remove(list[i].first) else off.add(list[i].first)
+            .setMultiChoiceItems(list.map { it.second }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("ذخیره") { _, _ ->
+                list.forEachIndexed { i, pg -> setShownOn(a, pg.first, checked[i]) }
+                changed()
             }
-            .setPositiveButton("ذخیره") { _, _ -> store(off) }
-            .setNeutralButton("همه") { _, _ -> store(emptySet()) }
-            .setNegativeButton("هیچ‌کدام") { _, _ -> store(list.map { it.first }.toSet()) }
+            .setNegativeButton("انصراف", null)
             .show()
     }
 }

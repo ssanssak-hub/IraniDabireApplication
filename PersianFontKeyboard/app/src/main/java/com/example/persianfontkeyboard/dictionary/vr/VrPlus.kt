@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.concurrent.thread
 
 /** کتیبه‌خوان، دیروز و امروز، تالار دونفره، معمای مُهر، تالار من و ساعت زنده. */
-internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, private val more: VrMore, private val toPersepolis: () -> Unit) {
+internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, private val more: VrMore, val toPersepolis: () -> Unit) {
     private val wall = File(act.filesDir, "vr_myhall")
     @Volatile private var socket: DatagramSocket? = null
     private var lock: WifiManager.MulticastLock? = null

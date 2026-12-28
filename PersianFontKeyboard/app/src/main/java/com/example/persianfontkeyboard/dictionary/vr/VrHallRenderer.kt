@@ -367,7 +367,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     private fun resolvePos(x: Float, z: Float): FloatArray {
         val p = VrHallLayout.resolve(x, z, orbsActive())
         val persepolis = theme == VrTheme.PERSEPOLIS
-        val people = VrCharacters.STATUES.toMutableList()
+        // در ویرانه تندیسی نیست، پس مانع نامرئی هم نباشد
+        val people = if (builtRuined) mutableListOf<FloatArray>() else VrCharacters.STATUES.toMutableList()
         if (guideOn) people.add(floatArrayOf(guideX, guideZ))
         if (System.currentTimeMillis() - peerSeen < 3000) people.add(floatArrayOf(peerX, peerZ))
         if (persepolis) {
@@ -408,6 +409,8 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
     @Volatile var ruin = 0f
     private var builtRuin = 0f
     private val builtRuined get() = builtRuin > 0f
+    /** آیا شخصیت‌ها در تالار هستند؟ فقط در ویرانهٔ امروزِ تخت جمشید نیستند. */
+    fun heroesPresent() = wantRuin(currentTheme()) == 0f
     /** ۰ = آن روز، ۱ = امروز؛ پله‌های ده‌درصدی تا صحنه فقط هنگام تغییرِ واقعی دوباره ساخته شود. */
     private fun wantRuin(t: VrTheme) = if (t == VrTheme.PERSEPOLIS) Math.round(ruin.coerceIn(0f, 1f) * 10) / 10f else 0f
     @Volatile var liveClock = false
@@ -658,6 +661,12 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             val info = VrInfo.hit(ox, oy, oz, dx, dy, dz)
             val b = base
             if (info != null && (b == null || info.second < b.t)) base = VrPick(VrPick.KIND_INFO, info.first, info.second)
+        }
+        if (builtTheme == VrTheme.PERSEPOLIS && builtRuined && !vrMode && !xrActive) {
+            val empty = VrInfo.hit(ox, oy, oz, dx, dy, dz, VrInfo.emptySpots)
+            val b = base
+            if (empty != null && (b == null || empty.second < b.t))
+                base = VrPick(VrPick.KIND_INFO, VrInfo.spots.size + empty.first, empty.second)
         }
         val cs = cardSlot
         if (cardTex == 0 || cs !in 0 until VrHallLayout.TEXT_SLOTS || !present(cs)) return base
@@ -1122,7 +1131,7 @@ class VrHallRenderer(private val listener: Listener) : GLSurfaceView.Renderer {
             return
         }
         if (p.kind == VrPick.KIND_INFO) {
-            listener.onInfo(VrInfo.spots[p.id][4].toInt())
+            listener.onInfo(if (p.id < VrInfo.spots.size) VrInfo.spots[p.id][4].toInt() else 3)
             return
         }
         if (p.kind == VrPick.KIND_ORB) {

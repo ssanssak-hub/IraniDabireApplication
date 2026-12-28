@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
  *
  * هیچ‌چیز در [MainActivity] یا فایل‌های XML عوض نشده؛ این کنترلر با [KeyboardSizeHook] به صفحهٔ اصلی وصل می‌شود
  * و نوار کنترل را خودش بالای کیبورد می‌گذارد.
- * ارتفاع پیش‌فرض کیبورد در حالت عمودی ۴۰٪ است ([DEFAULT_VERTICAL_HEIGHT_PCT]) تا کادر متن جای بیشتری داشته باشد.
+ * ارتفاع پیش‌فرض کیبورد در حالت عمودی ۳۰٪ است ([DEFAULT_VERTICAL_HEIGHT_PCT]) تا کادر متن جای بیشتری داشته باشد.
  * پنل کیبورد در حالت عمودی زیر کادر متن و در حالت افقی کنار آن است؛ هر دو حالت پشتیبانی می‌شوند.
  */
 class KeyboardSizeController(
@@ -322,7 +322,7 @@ class KeyboardSizeController(
     fun reset() {
         if (blockedByLock()) return
         settings.resetProfile(isVertical)
-        settings.keyScale = 1f
+        settings.keyScale = KeyboardSizeSettings.DEFAULT_KEY_SCALE
         liveProfile = null
         applyLayout()
         refreshBar()
@@ -385,7 +385,7 @@ class KeyboardSizeController(
         if (stored > 0f) return stored
         val par = parent
         if (par != null && par.width > 0 && panel.width > 0) return panel.width * 100f / par.width
-        return if (isVertical) 100f else 52f
+        return if (isVertical) 100f else DEFAULT_LANDSCAPE_WIDTH_PCT
     }
 
     fun heightPctForUi(): Float {
@@ -463,15 +463,14 @@ class KeyboardSizeController(
                     else -> Gravity.CENTER_HORIZONTAL
                 }
             }
-            // ارتفاع: اگر کاربر تعیین نکرده، پیش‌فرض ۴۰٪ (کادر متن بقیهٔ جا را می‌گیرد)
+            // ارتفاع: اگر کاربر تعیین نکرده، پیش‌فرض ۳۰٪ (کادر متن بقیهٔ جا را می‌گیرد)
             val hPct = if (prof.heightPct > 0f) prof.heightPct else DEFAULT_VERTICAL_HEIGHT_PCT
             h = (hPct / 100f * par.height).roundToInt().coerceIn(lim.minH, lim.maxH)
             weight = 0f
         } else {
-            if (prof.widthPct > 0f) {
-                w = (prof.widthPct / 100f * par.width).roundToInt().coerceIn(lim.minW, lim.maxW)
-                weight = 0f
-            }
+            val wPct = if (prof.widthPct > 0f) prof.widthPct else DEFAULT_LANDSCAPE_WIDTH_PCT
+            w = (wPct / 100f * par.width).roundToInt().coerceIn(lim.minW, lim.maxW)
+            weight = 0f
             if (prof.heightPct > 0f && prof.heightPct < FULL_PCT) {
                 h = (prof.heightPct / 100f * par.height).roundToInt().coerceIn(lim.minH, lim.maxH)
                 gravity = Gravity.BOTTOM
@@ -776,7 +775,8 @@ class KeyboardSizeController(
         const val FULL_PCT = 99.5f
 
         /** ارتفاع پیش‌فرض کیبورد در حالت عمودی (درصد از فضای والد)؛ قبلاً حدود ۵۰٪ بود. */
-        const val DEFAULT_VERTICAL_HEIGHT_PCT = 40f
+        const val DEFAULT_VERTICAL_HEIGHT_PCT = 30f // اندازهٔ «فشرده»
+        const val DEFAULT_LANDSCAPE_WIDTH_PCT = 40f
 
         /** کمینهٔ ارتفاع پنل کیبورد و کادر متن در حالت عمودی، و ارتفاع لازم برای پنل ایموجی. */
         const val MIN_PANEL_DP = 140f

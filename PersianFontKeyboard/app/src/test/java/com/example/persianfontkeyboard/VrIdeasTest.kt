@@ -32,4 +32,12 @@ class VrIdeasTest {
         assertEquals("a", VrSigns.ofDay(listOf("b", "a"), 2))
         assertEquals(null, VrSigns.ofDay(emptyList(), 5))
     }
+
+    @Test
+    fun emptyStatueSpotIsTouchableAndHasACard() {
+        val c = VrInfo.emptySpots[0]
+        val hit = VrInfo.hit(c[0] + 2f, 1.6f, c[1], -1f, 0f, 0f, VrInfo.emptySpots)!!
+        assertEquals(0, hit.first)
+        assertEquals("جای خالی", VrInfo.cards[c[4].toInt()].first)
+    }
 }

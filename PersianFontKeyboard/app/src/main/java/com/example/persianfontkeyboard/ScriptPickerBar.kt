@@ -1,6 +1,9 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
@@ -8,13 +11,12 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 
 /**
  * دو آیکون دو طرف نام خط در کیبورد اپلیکیشن:
@@ -44,13 +46,76 @@ object ScriptPickerBar {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val query = EditText(ctx).apply {
+            hint = AppLang.t("نام خط (مثلاً پهلوی)", "Script name (e.g. Pahlavi)")
+            isSingleLine = true
+            textSize = 14f
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+            visibility = View.GONE
+        }
+        val ime = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        var previousFocus: View? = null
+        fun close() {
+            scroll.visibility = View.GONE
+            if (query.visibility != View.VISIBLE) return
+            query.visibility = View.GONE
+            query.text.clear()
+            ime.hideSoftInputFromWindow(query.windowToken, 0)
+            query.clearFocus()
+            previousFocus?.requestFocus()
+        }
+        val favStrip = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val favScroll = HorizontalScrollView(ctx).apply {
+            visibility = View.GONE
+            isHorizontalScrollBarEnabled = false
+            addView(favStrip)
+        }
+        fun renderFavorites() {
+            favStrip.removeAllViews()
+            val fav = saved(ctx, KEY_FAV)
+            val recent = saved(ctx, KEY_RECENT).filter { it !in fav }.take(3)
+            val scripts = keyboard.scriptList()
+            for (s in (fav + recent).mapNotNull { n -> scripts.firstOrNull { it.name == n } }) {
+                favStrip.addView(TextView(ctx).apply {
+                    text = (if (s.name in fav) "★ " else "🕘 ") + display(s.name)
+                    textSize = 12f
+                    setTextColor(ThemeManager.themeColor(ctx, R.attr.appText))
+                    setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
+                    setOnClickListener { close(); choose(ctx, keyboard, s.name); favStrip.post { renderFavorites() } }
+                })
+            }
+            favScroll.visibility = if (favStrip.childCount > 0) View.VISIBLE else View.GONE
+        }
+        // خط‌های کیبورد ممکن است دیرتر بارگذاری شوند
+        keyboard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (favStrip.childCount == 0 && (saved(ctx, KEY_FAV) + saved(ctx, KEY_RECENT)).isNotEmpty()) favStrip.post { renderFavorites() }
+        }
+        favStrip.post { renderFavorites() }
+        fun render() = showStrip(
+            scroll, strip, keyboard, query.text.toString(),
+            { close(); favStrip.post { renderFavorites() } }, ::renderFavorites
+        )
+        query.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (query.visibility == View.VISIBLE) render()
+            }
+        })
         val calligraphy = icon(ctx, "🖋", AppLang.t("فهرست خط‌ها", "Script list")) {
-            if (scroll.visibility == View.VISIBLE) scroll.visibility = View.GONE
-            else showStrip(scroll, strip, keyboard)
+            val wasStrip = scroll.visibility == View.VISIBLE && query.visibility != View.VISIBLE
+            close()
+            if (!wasStrip) render()
         }
         val search = icon(ctx, "🔍", AppLang.t("جستجوی خط", "Search scripts")) {
-            scroll.visibility = View.GONE
-            showSearch(ctx, keyboard)
+            if (query.visibility == View.VISIBLE) close()
+            else {
+                previousFocus = query.rootView.findFocus()
+                query.visibility = View.VISIBLE
+                render()
+                query.requestFocus()
+                query.post { ime.showSoftInput(query, InputMethodManager.SHOW_IMPLICIT) }
+            }
         }
         row.addView(calligraphy)
         row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -59,6 +124,8 @@ object ScriptPickerBar {
         val box = Box(ctx, label).apply {
             orientation = LinearLayout.VERTICAL
             background = label.background?.constantState?.newDrawable()
+            addView(favScroll, LinearLayout.LayoutParams(-1, -2))
+            addView(query, LinearLayout.LayoutParams(-1, -2))
             addView(scroll, LinearLayout.LayoutParams(-1, -2))
             addView(row, LinearLayout.LayoutParams(-1, -2))
         }
@@ -113,14 +180,30 @@ object ScriptPickerBar {
         save(ctx, KEY_RECENT, (listOf(name) + saved(ctx, KEY_RECENT).filter { it != name }).take(5))
     }
 
-    private fun showStrip(scroll: HorizontalScrollView, strip: LinearLayout, keyboard: CustomKeyboardView) {
+    private fun showStrip(
+        scroll: HorizontalScrollView,
+        strip: LinearLayout,
+        keyboard: CustomKeyboardView,
+        query: String,
+        done: () -> Unit,
+        favoritesChanged: () -> Unit
+    ) {
         val ctx = scroll.context
         val scripts = keyboard.scriptList()
         if (scripts.isEmpty()) return
         strip.removeAllViews()
         val current = keyboard.currentScript()?.name
         val favorites = saved(ctx, KEY_FAV)
-        for (s in ordered(ctx, scripts)) {
+        val matches = ordered(ctx, scripts)
+            .filter { SearchNorm.matches("${it.name} ${ScriptNames.block(it.name)} ${it.note}", query) }
+        if (matches.isEmpty()) {
+            strip.addView(TextView(ctx).apply {
+                text = AppLang.t("خطی با این نام پیدا نشد.", "No script with this name.")
+                setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
+            })
+        }
+        var anyMissing = false
+        for (s in matches) {
             val active = s.name == current
             val sample = s.codePoints.firstOrNull { Character.isLetter(it) } ?: s.codePoints.firstOrNull()
             val glyph = TextView(ctx).apply {
@@ -149,73 +232,46 @@ object ScriptPickerBar {
                 }
                 addView(glyph)
                 addView(name)
+                val missing = blankCount(keyboard.currentTypeface(), s)
+                if (missing > 0) addView(TextView(ctx).apply {
+                    text = AppLang.t("$missing خالی", "$missing empty")
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(color)
+                })
+                anyMissing = anyMissing || missing > 0
                 setOnClickListener {
-                    scroll.visibility = View.GONE
+                    done()
                     choose(ctx, keyboard, s.name)
+                }
+                // نگه‌داشتن: افزودن/حذف از محبوب‌ها
+                setOnLongClickListener {
+                    val fav = saved(ctx, KEY_FAV)
+                    save(ctx, KEY_FAV, if (s.name in fav) fav - s.name else fav + s.name)
+                    favoritesChanged()
+                    showStrip(scroll, strip, keyboard, query, done, favoritesChanged)
+                    true
                 }
             }
             strip.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(ctx, 3), dp(ctx, 4), dp(ctx, 3), dp(ctx, 4)) })
         }
+        if (anyMissing) strip.addView(TextView(ctx).apply {
+            text = AppLang.t("⬇ دانلود فونت", "⬇ Get fonts")
+            setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
+            setOnClickListener {
+                done()
+                ctx.startActivity(Intent(ctx, FontDownloadActivity::class.java))
+            }
+        })
         scroll.visibility = View.VISIBLE
     }
 
-    private fun showSearch(ctx: Context, keyboard: CustomKeyboardView) {
-        val scripts = keyboard.scriptList()
-        if (scripts.isEmpty()) return
-        var shown = ordered(ctx, scripts)
-        val adapter = ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_1, ArrayList())
-        val empty = TextView(ctx).apply {
-            text = AppLang.t("خطی با این نام پیدا نشد.", "No script with this name.")
-            gravity = Gravity.CENTER
-            setPadding(0, dp(ctx, 12), 0, dp(ctx, 12))
-        }
-        val query = EditText(ctx).apply {
-            hint = AppLang.t("نام خط (مثلاً پهلوی)", "Script name (e.g. Pahlavi)")
-            isSingleLine = true
-        }
-        fun refresh() {
-            val q = query.text.toString()
-            shown = ordered(ctx, scripts).filter { SearchNorm.matches("${it.name} ${ScriptNames.block(it.name)} ${it.note}", q) }
-            val fav = saved(ctx, KEY_FAV)
-            adapter.clear()
-            adapter.addAll(shown.map { (if (it.name in fav) "★ " else "") + display(it.name) })
-            empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-        }
-        val list = ListView(ctx).apply { this.adapter = adapter }
-        val hint = TextView(ctx).apply {
-            text = AppLang.t("برای افزودن به محبوب‌ها، روی خط نگه دارید.", "Long-press a script to add it to favorites.")
-            textSize = 11f
-        }
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), 0)
-            addView(query)
-            addView(hint)
-            addView(empty)
-            addView(list, LinearLayout.LayoutParams(-1, (ctx.resources.displayMetrics.heightPixels * 0.35f).toInt()))
-        }
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(AppLang.t("جستجوی خط", "Search scripts"))
-            .setView(root)
-            .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .create()
-        list.setOnItemClickListener { _, _, i, _ ->
-            shown.getOrNull(i)?.let { choose(ctx, keyboard, it.name) }
-            dialog.dismiss()
-        }
-        list.setOnItemLongClickListener { _, _, i, _ ->
-            val name = shown.getOrNull(i)?.name ?: return@setOnItemLongClickListener true
-            val fav = saved(ctx, KEY_FAV)
-            save(ctx, KEY_FAV, if (name in fav) fav - name else fav + name)
-            refresh()
-            true
-        }
-        query.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) = refresh()
-        })
-        refresh()
-        dialog.showStyled()
+    private val blanks = HashMap<Pair<Typeface, String>, Int>()
+
+    /** شمار نویسه‌هایی از خط که فونت فعلی کیبورد برایشان گلیف ندارد (یک بار حساب می‌شود). */
+    private fun blankCount(face: Typeface, script: ScriptBlock): Int = blanks.getOrPut(face to script.name) {
+        val paint = Paint().apply { typeface = face; textSize = 64f }
+        val bounds = Rect()
+        script.codePoints.count { GlyphFilter.measureBlank(paint, it, bounds) }
     }
 }

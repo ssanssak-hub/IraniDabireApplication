@@ -10,6 +10,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.dictionary.AuthActivity
@@ -46,7 +48,14 @@ object ProfileHeader {
             setPadding(dp(act, 12), dp(act, 12), dp(act, 12), 0)
             addView(card, LinearLayout.LayoutParams(-1, -2))
         }
+        // NavigationView فاصلهٔ نوار وضعیت را به سرصفحه می‌سپارد؛ بدون این، بالای کارت بریده می‌شود
+        ViewCompat.setOnApplyWindowInsetsListener(holder) { v, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            v.setPadding(dp(act, 12), dp(act, 12) + top, dp(act, 12), 0)
+            insets
+        }
         nav.addHeaderView(holder)
+        ViewCompat.requestApplyInsets(nav)
 
         fun open(target: Intent) {
             drawer.closeDrawer(nav)

@@ -271,6 +271,37 @@ class WordDetailActivity : BaseDictActivity() {
             this, hwHolder, w.term,
             com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.DETAIL, 130
         )
+        if (com.example.persianfontkeyboard.handwriting.HandwritingSettings.enabled(
+                this, com.example.persianfontkeyboard.handwriting.HandwritingSettings.Place.DETAIL)
+        ) {
+            val plus = label("+", 28f, center = true).apply {
+                contentDescription = AppLang.t("افزودن دست‌خط شخصی", "Add personal handwriting")
+                setOnClickListener {
+                    startActivity(
+                        Intent(this@WordDetailActivity, AddEditWordActivity::class.java)
+                            .putExtra(AddEditWordActivity.EXTRA_WORD_ID, w.id)
+                            .putExtra(AddEditWordActivity.EXTRA_FOCUS_HANDWRITING, true)
+                    )
+                }
+            }
+            content.addView(plus, lp(4))
+            // وقتی کارت دست‌خط پیدا و چیده شد، «+» کنار می‌رود
+            hwHolder.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.visibility == View.VISIBLE) plus.post { plus.visibility = View.GONE }
+            }
+        }
+        content.addView(
+            button(AppLang.t("🖊 تمرین دست‌خط", "🖊 Practise handwriting"), filled = false) {
+                lifecycleScope.launch {
+                    val shape = runSafely {
+                        com.example.persianfontkeyboard.handwriting.HandwritingRepository.get(this@WordDetailActivity).forWord(w)
+                    }.getOrNull()?.let { com.example.persianfontkeyboard.handwriting.HandwritingCodec.decode(it.data) }
+                    if (shape == null) toast(AppLang.t("اول برای این واژه دست‌خط اضافه کنید.", "Add handwriting for this word first."))
+                    else com.example.persianfontkeyboard.handwriting.HandwritingPractice.show(this@WordDetailActivity, shape)
+                }
+            },
+            lp(4)
+        )
         content.addView(
             button(AppLang.t("✍ دست‌خط من برای این واژه", "✍ My handwriting for this word"), filled = false) {
                 startActivity(

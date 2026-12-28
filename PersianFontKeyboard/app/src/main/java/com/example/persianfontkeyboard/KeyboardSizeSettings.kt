@@ -9,7 +9,7 @@ import android.content.SharedPreferences
  * ▪ هر جهت صفحه (عمودی / افقی) نمایهٔ جدا دارد، چون ارتفاع ۵۰٪ در حالت عمودی با افقی خیلی فرق می‌کند.
  * ▪ عرض و ارتفاع به‌صورت «درصد از فضای والد» ذخیره می‌شوند، نه پیکسل؛ پس روی هر گوشی،
  *   تبلت، چرخش و حالت چندپنجره‌ای درست پیاده می‌شوند.
- * ▪ مقدار منفی ([UNSET]) یعنی «چیدمان پیش‌فرض برنامه» (در حالت عمودی ارتفاع پیش‌فرض ۴۰٪ است).
+ * ▪ مقدار منفی ([UNSET]) یعنی «چیدمان پیش‌فرض برنامه» (در حالت عمودی ارتفاع پیش‌فرض ۳۰٪ است).
  * ▪ [locked]: وقتی روشن است هیچ‌چیز ابعاد را عوض نمی‌کند (نه کشیدن، نه دکمه‌ها، نه اسلایدرها)
  *   مگر اینکه خود کاربر قفل را باز کند.
  */
@@ -63,9 +63,9 @@ class KeyboardSizeSettings(context: Context) {
             prefs.edit().putBoolean(K_HINT_SHOWN, value).apply()
         }
 
-    /** ضریب اندازهٔ کلیدها (۱ = پیش‌فرض). */
+    /** ضریب اندازهٔ کلیدها (پیش‌فرض: فشرده). */
     var keyScale: Float
-        get() = prefs.getFloat(K_KEY_SCALE, 1f).coerceIn(MIN_KEY_SCALE, MAX_KEY_SCALE)
+        get() = prefs.getFloat(K_KEY_SCALE, DEFAULT_KEY_SCALE).coerceIn(MIN_KEY_SCALE, MAX_KEY_SCALE)
         set(value) {
             prefs.edit().putFloat(K_KEY_SCALE, value.coerceIn(MIN_KEY_SCALE, MAX_KEY_SCALE)).apply()
         }
@@ -114,6 +114,7 @@ class KeyboardSizeSettings(context: Context) {
         const val ALIGN_CENTER = 1
         const val ALIGN_RIGHT = 2
 
+        const val DEFAULT_KEY_SCALE = 0.9f
         const val MIN_KEY_SCALE = 0.7f
         const val MAX_KEY_SCALE = 1.5f
 

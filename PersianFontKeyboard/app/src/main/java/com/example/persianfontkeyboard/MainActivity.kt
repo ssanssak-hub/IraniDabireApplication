@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import android.view.inputmethod.EditorInfo
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Typeface
@@ -1341,6 +1342,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
 
         // کارت حساب کاربری (بالاترین بخش منو)
         ProfileHeader.install(this, navigationView, drawerLayout)
+        com.example.persianfontkeyboard.dictionary.WordOfDay.install(this, navigationView)
         // کادر جستجوی بالای منو: آیتم‌ها و تنظیمات
         MenuSearch.install(this, navigationView, { drawerLayout.closeDrawer(navigationView) }) { handleNavItem(it) }
 
@@ -2210,97 +2212,65 @@ R.id.nav_backup ->
         }
     }
 
+    private var textSearchBar: LinearLayout? = null
+
+    /** جستجو در متن: نوار داخل همان صفحه (بدون پنجرهٔ جدید)؛ لمس دوبارهٔ ذره‌بین آن را می‌بندد. */
     private fun showSearchDialog() {
+        textSearchBar?.let { closeTextSearch(); return }
+        val anchor = findViewById<View>(R.id.btnSearch).parent as View
+        val parent = anchor.parent as ViewGroup
 
-        val input =
-            EditText(this).apply {
-                hint = AppLang.t("متن مورد نظر برای جستجو", "Text to search for")
-                gravity = Gravity.END
-                textDirection =
-                    AppLang.textDirection
-            }
-
+        val input = EditText(this).apply {
+            hint = AppLang.t("متن مورد نظر برای جستجو", "Text to search for")
+            isSingleLine = true
+            textDirection = AppLang.textDirection
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_SEARCH
+        }
         lastFoundIndex = -1
 
-        val dialog =
-            AlertDialog.Builder(this)
-                .setTitle(AppLang.t("جستجو در متن", "Search in text"))
-                .setView(input)
-                .setPositiveButton(
-                    AppLang.t("بعدی", "Next"),
-                    null
-                )
-                .setNegativeButton(
-                    AppLang.t("بستن", "Close"),
-                    null
-                )
-                .create()
-
-        dialog.setOnShowListener {
-
-            dialog.getButton(
-                AlertDialog.BUTTON_POSITIVE
-            ).setOnClickListener {
-
-                val query =
-                    input.text.toString()
-
-                if (query.isEmpty()) {
-                    return@setOnClickListener
-                }
-
-                val text =
-                    editText.text.toString()
-
-                val searchFrom =
-                    if (lastFoundIndex >= 0) {
-                        lastFoundIndex + 1
-                    } else {
-                        0
-                    }
-
-                var foundIndex =
-                    text.indexOf(
-                        query,
-                        searchFrom,
-                        ignoreCase = true
-                    )
-
-                if (foundIndex < 0) {
-                    foundIndex =
-                        text.indexOf(
-                            query,
-                            0,
-                            ignoreCase = true
-                        )
-                }
-
-                if (foundIndex >= 0) {
-
-                    lastFoundIndex =
-                        foundIndex
-
-                    editText.requestFocus()
-
-                    editText.setSelection(
-                        foundIndex,
-                        foundIndex + query.length
-                    )
-
-                } else {
-
-                    Toast.makeText(
-                        this,
-                        AppLang.t("چیزی پیدا نشد", "Nothing found"),
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    lastFoundIndex = -1
-                }
+        fun findNext() {
+            val query = input.text.toString()
+            if (query.isEmpty()) return
+            val text = editText.text.toString()
+            var found = text.indexOf(query, lastFoundIndex + 1, ignoreCase = true)
+            if (found < 0) found = text.indexOf(query, 0, ignoreCase = true)
+            lastFoundIndex = found
+            if (found >= 0) {
+                editText.requestFocus()
+                editText.setSelection(found, found + query.length)
+            } else {
+                Toast.makeText(this, AppLang.t("چیزی پیدا نشد", "Nothing found"), Toast.LENGTH_SHORT).show()
             }
         }
+        input.setOnEditorActionListener { _, _, _ -> findNext(); true }
 
-        dialog.show()
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = AppLang.t("بعدی", "Next")
+                setOnClickListener { findNext() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(Button(this@MainActivity).apply {
+                text = "✕"
+                contentDescription = AppLang.t("بستن", "Close")
+                setOnClickListener { closeTextSearch() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        textSearchBar = bar
+        parent.addView(bar, parent.indexOfChild(anchor), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        input.requestFocus()
+        input.post {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun closeTextSearch() {
+        val bar = textSearchBar ?: return
+        textSearchBar = null
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(bar.windowToken, 0)
+        (bar.parent as? ViewGroup)?.removeView(bar)
+        editText.requestFocus()
     }
 
     private fun applyTextColor(color: Int) {

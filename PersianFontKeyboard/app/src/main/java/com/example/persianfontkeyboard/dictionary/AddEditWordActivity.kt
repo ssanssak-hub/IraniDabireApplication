@@ -47,6 +47,8 @@ class AddEditWordActivity : BaseDictActivity() {
 
     companion object {
         const val EXTRA_WORD_ID = "word_id"
+        const val EXTRA_FOCUS_HANDWRITING = "focus_handwriting"
+        const val EXTRA_NEXT_IDS = "next_word_ids"
         const val EXTRA_DICT_ID = "dict_id"
         const val EXTRA_TERM = "term"
         const val EXTRA_PHONETIC = "phonetic"
@@ -492,6 +494,12 @@ class AddEditWordActivity : BaseDictActivity() {
             runSafely { hwRepo.forWord(w) }.getOrNull()?.let { h ->
                 currentHwId = if (h.origin == HwOrigin.MINE) h.id else null
                 HandwritingCodec.decode(h.data)?.let { hwView.setShape(it) }
+            }
+            // از «+» کارت واژه: صفحه روی بخش دست‌خط می‌رود
+            if (intent.getBooleanExtra(EXTRA_FOCUS_HANDWRITING, false)) {
+                hwView.postDelayed({
+                    hwView.requestRectangleOnScreen(android.graphics.Rect(0, 0, hwView.width, hwView.height), true)
+                }, 300L)
             }
             fillSourceAndCognates(w)
             val auto = TextNormalizer.autoTerms(w).toSet()
@@ -1291,6 +1299,15 @@ class AddEditWordActivity : BaseDictActivity() {
             }
         } else {
             toast(AppLang.t("ذخیره شد", "Saved"))
+        }
+        val next = intent.getStringArrayListExtra(EXTRA_NEXT_IDS)
+        if (!next.isNullOrEmpty()) {
+            startActivity(
+                android.content.Intent(this, AddEditWordActivity::class.java)
+                    .putExtra(EXTRA_WORD_ID, next.first())
+                    .putExtra(EXTRA_FOCUS_HANDWRITING, true)
+                    .putStringArrayListExtra(EXTRA_NEXT_IDS, ArrayList(next.drop(1)))
+            )
         }
         finish()
     }
