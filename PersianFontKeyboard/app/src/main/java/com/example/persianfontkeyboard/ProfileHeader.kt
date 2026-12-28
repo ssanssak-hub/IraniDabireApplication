@@ -45,6 +45,7 @@ object ProfileHeader {
         val card = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val holder = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
+            tag = MainMenuStyler.HEADER_TAG
             setPadding(dp(act, 12), dp(act, 12), dp(act, 12), 0)
             addView(card, LinearLayout.LayoutParams(-1, -2))
         }

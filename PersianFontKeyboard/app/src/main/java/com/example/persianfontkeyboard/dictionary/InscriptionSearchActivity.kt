@@ -90,6 +90,7 @@ class InscriptionSearchActivity : ScanBaseActivity() {
     private var result: InscriptionReader.Result? = null
     private var sel = IntArray(0)
     private val removed = HashSet<Int>()
+    private val ignored = HashSet<Int>()
     private var words: List<WordEntity> = emptyList()
 
     // ترجمه (حالت عکس کتیبه)
@@ -161,6 +162,16 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             isChecked = ScanPrefs.enhancePhoto(this@InscriptionSearchActivity)
             setOnCheckedChangeListener { _, on ->
                 ScanPrefs.setEnhancePhoto(this@InscriptionSearchActivity, on)
+                lastUri?.let { analyze(it) }
+            }
+        }, lp(2))
+        content.addView(android.widget.CheckBox(this).apply {
+            text = AppLang.t("🧹 لکه‌ها، خط‌ها و شکل‌هایی که حرف نیستند نادیده گرفته شوند", "🧹 Ignore specks, lines and shapes that aren't letters")
+            textSize = 12.5f
+            setTextColor(textColor())
+            isChecked = ArDetect.cleanShapes(this@InscriptionSearchActivity)
+            setOnCheckedChangeListener { _, on ->
+                ArDetect.setCleanShapes(this@InscriptionSearchActivity, on)
                 lastUri?.let { analyze(it) }
             }
         }, lp(2))
@@ -247,6 +258,12 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             result = res
             sel = IntArray(res.items.size)
             removed.clear()
+            ignored.clear()
+            if (ArDetect.cleanShapes(applicationContext)) {
+                // شکل‌هایی که به هیچ حرفی شبیه نیستند کنار می‌روند (قابل بازگرداندن)
+                res.items.indices.filterTo(ignored) { (res.items[it].cands.firstOrNull()?.score ?: 0f) < 0.40f }
+                removed.addAll(ignored)
+            }
             autoTranslate = feature == ScanFeature.INSCRIPTION_PHOTO
             render()
         }
@@ -363,6 +380,14 @@ class InscriptionSearchActivity : ScanBaseActivity() {
             maxHeight = dp(180)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }, LinearLayout.LayoutParams(-1, -2))
+
+        if (ignored.isNotEmpty()) {
+            out.addView(button(AppLang.t("↩ بازگرداندن ${ignored.size} شکل نادیده‌گرفته‌شده", "↩ Restore ${ignored.size} ignored shapes"), filled = false) {
+                removed.removeAll(ignored)
+                ignored.clear()
+                render()
+            }, lp(6))
+        }
 
         if (r.items.isEmpty()) {
             out.addView(
@@ -895,6 +920,8 @@ class InscriptionSearchActivity : ScanBaseActivity() {
         for (k in sel.indices) { if (k < i) newSel[k] = sel[k] else if (k > i) newSel[k + 1] = sel[k] }
         val shifted = removed.map { if (it > i) it + 1 else it }
         removed.clear(); removed.addAll(shifted)
+        val moved = ignored.map { if (it > i) it + 1 else it }
+        ignored.clear(); ignored.addAll(moved)
         result = InscriptionReader.Result(r.preview, items, r.width, r.height)
         sel = newSel
         confirmedSig = ""

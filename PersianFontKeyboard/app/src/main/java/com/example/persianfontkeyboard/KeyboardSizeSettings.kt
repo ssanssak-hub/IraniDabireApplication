@@ -70,6 +70,13 @@ class KeyboardSizeSettings(context: Context) {
             prefs.edit().putFloat(K_KEY_SCALE, value.coerceIn(MIN_KEY_SCALE, MAX_KEY_SCALE)).apply()
         }
 
+    /** نمایش خط‌های اخیراً استفاده‌شده کنار محبوب‌ها، بالای کیبورد اپلیکیشن (پیش‌فرض: خاموش). */
+    var showRecentScripts: Boolean
+        get() = prefs.getBoolean("show_recent_scripts", false)
+        set(value) {
+            prefs.edit().putBoolean("show_recent_scripts", value).apply()
+        }
+
     /** نمایش متن ویرایشگر اصلی با فونت پیش‌فرض گوشی (به‌جای فونت برنامه). */
     var phoneFontInEditor: Boolean
         get() = prefs.getBoolean(K_PHONE_FONT_IN_EDITOR, false)

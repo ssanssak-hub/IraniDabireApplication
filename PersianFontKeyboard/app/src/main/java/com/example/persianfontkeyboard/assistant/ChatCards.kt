@@ -43,7 +43,7 @@ object ChatCards {
                 title(title)
             }
         }
-        fun title(t: String) { title = t; header.text = "$t  ${if (content.visibility == View.GONE) "◂" else "▾"}" }
+        fun title(t: String) { title = t; header.text = "$t  ${if (content.visibility == View.GONE) "◂ لمس برای دیدن" else "▾"}" }
         fun open() { content.visibility = View.VISIBLE; title(title) }
         fun add(text: String, url: String? = null) {
             val row = context.label(text, ink, 13f)

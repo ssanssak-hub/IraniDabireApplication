@@ -207,6 +207,9 @@ object KeyboardSizeDialog {
             s.phoneFontInEditor = it
             MainEditorFont.refresh(activity)
         }
+        val recentSwitch = addSwitch(
+            AppLang.t("نمایش خطوط استفاده‌شدهٔ کیبورد اپلیکیشن", "Show recently used scripts on the app keyboard")
+        ) { s.showRecentScripts = it }
         val lockSwitch = addSwitch(
             AppLang.t("🔒 قفل ابعاد (تغییر نکند مگر خودم باز کنم)", "🔒 Lock size (don't change unless I unlock)")
         ) {
@@ -249,6 +252,7 @@ object KeyboardSizeDialog {
             barSwitch.isChecked = s.showBar
             collapseSwitch.isChecked = s.autoCollapse
             phoneFontSwitch.isChecked = s.phoneFontInEditor
+            recentSwitch.isChecked = s.showRecentScripts
             syncing = false
             updateEnabled()
         }

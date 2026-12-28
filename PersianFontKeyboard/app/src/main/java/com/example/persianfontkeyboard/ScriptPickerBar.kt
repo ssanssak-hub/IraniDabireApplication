@@ -49,7 +49,11 @@ object ScriptPickerBar {
         val query = EditText(ctx).apply {
             hint = AppLang.t("نام خط (مثلاً پهلوی)", "Script name (e.g. Pahlavi)")
             isSingleLine = true
-            textSize = 14f
+            textSize = 13f
+            // کادر کوتاه: فونت سیستم و بدون فاصلهٔ اضافهٔ بالا و پایین
+            typeface = Typeface.DEFAULT
+            includeFontPadding = false
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 8))
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
             visibility = View.GONE
         }
@@ -70,25 +74,31 @@ object ScriptPickerBar {
             isHorizontalScrollBarEnabled = false
             addView(favStrip)
         }
+        var shownState = ""
+        fun state() = "${showRecent(ctx)}|${saved(ctx, KEY_FAV)}|${saved(ctx, KEY_RECENT)}"
         fun renderFavorites() {
             favStrip.removeAllViews()
             val fav = saved(ctx, KEY_FAV)
-            val recent = saved(ctx, KEY_RECENT).filter { it !in fav }.take(3)
+            val recent = if (showRecent(ctx)) saved(ctx, KEY_RECENT).filter { it !in fav }.take(3) else emptyList()
             val scripts = keyboard.scriptList()
             for (s in (fav + recent).mapNotNull { n -> scripts.firstOrNull { it.name == n } }) {
                 favStrip.addView(TextView(ctx).apply {
                     text = (if (s.name in fav) "★ " else "🕘 ") + display(s.name)
                     textSize = 12f
+                    typeface = Typeface.DEFAULT
+                    includeFontPadding = false
                     setTextColor(ThemeManager.themeColor(ctx, R.attr.appText))
-                    setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
+                    setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5))
                     setOnClickListener { close(); choose(ctx, keyboard, s.name); favStrip.post { renderFavorites() } }
                 })
             }
             favScroll.visibility = if (favStrip.childCount > 0) View.VISIBLE else View.GONE
+            // تا خط‌ها بارگذاری نشده‌اند، وضعیت «نمایش‌داده‌شده» ثبت نمی‌شود
+            if (scripts.isNotEmpty()) shownState = state()
         }
         // خط‌های کیبورد ممکن است دیرتر بارگذاری شوند
         keyboard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (favStrip.childCount == 0 && (saved(ctx, KEY_FAV) + saved(ctx, KEY_RECENT)).isNotEmpty()) favStrip.post { renderFavorites() }
+            if (shownState != state()) favStrip.post { renderFavorites() }
         }
         favStrip.post { renderFavorites() }
         fun render() = showStrip(
@@ -121,7 +131,7 @@ object ScriptPickerBar {
         row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(search)
 
-        val box = Box(ctx, label).apply {
+        val box = Box(ctx, label) { if (shownState != state()) renderFavorites() }.apply {
             orientation = LinearLayout.VERTICAL
             background = label.background?.constantState?.newDrawable()
             addView(favScroll, LinearLayout.LayoutParams(-1, -2))
@@ -139,7 +149,13 @@ object ScriptPickerBar {
         }
     }
 
-    private class Box(ctx: Context, private val label: View) : LinearLayout(ctx) {
+    /** [refocused]: با بسته‌شدن پنجرهٔ «ابعاد کیبورد» ردیف خط‌ها دوباره ساخته می‌شود. */
+    private class Box(ctx: Context, private val label: View, private val refocused: () -> Unit) : LinearLayout(ctx) {
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            if (hasWindowFocus) post { refocused() }
+        }
+
         override fun onMeasure(w: Int, h: Int) {
             if (label.visibility == View.GONE) setMeasuredDimension(0, 0) else super.onMeasure(w, h)
         }
@@ -157,6 +173,30 @@ object ScriptPickerBar {
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
+    }
+
+    private fun showRecent(ctx: Context) = KeyboardSizeSettings(ctx).showRecentScripts
+
+    /**
+     * نشانهٔ نمونهٔ خط، بر اساس اندازهٔ واقعی جوهر در قابی کوتاه کشیده می‌شود. فونت‌های باستانی
+     * فاصلهٔ بالا و پایین بسیار بزرگی دارند و با TextView معمولی ردیف را بی‌دلیل بلند می‌کنند.
+     */
+    private class GlyphView(ctx: Context, private val text: String, face: Typeface, tint: Int) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textSize = 100f; color = tint }
+        private val ink = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+        private val box = dp(ctx, 18)
+        private val scale = if (ink.isEmpty) 0f else
+            minOf(box.toFloat() / ink.height(), box * 1.6f / ink.width())
+
+        override fun onMeasure(w: Int, h: Int) =
+            setMeasuredDimension(kotlin.math.ceil(ink.width() * scale).toInt(), box)
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            if (scale <= 0f) return
+            canvas.translate(0f, (height - ink.height() * scale) / 2f)
+            canvas.scale(scale, scale)
+            canvas.drawText(text, -ink.left.toFloat(), -ink.top.toFloat(), paint)
+        }
     }
 
     private fun display(name: String) = if (AppLang.isEnglish) ScriptNames.block(name) else name
@@ -206,40 +246,31 @@ object ScriptPickerBar {
         for (s in matches) {
             val active = s.name == current
             val sample = s.codePoints.firstOrNull { Character.isLetter(it) } ?: s.codePoints.firstOrNull()
-            val glyph = TextView(ctx).apply {
-                text = sample?.let { String(Character.toChars(it)) }.orEmpty()
-                typeface = keyboard.currentTypeface()
-                textSize = 20f
-                gravity = Gravity.CENTER
-            }
-            val name = TextView(ctx).apply {
-                text = (if (s.name in favorites) "★ " else "") + display(s.name)
-                textSize = 11f
-                typeface = Typeface.DEFAULT
-                gravity = Gravity.CENTER
-            }
             val color = ThemeManager.themeColor(ctx, if (active) R.attr.appOnAccent else R.attr.appText)
-            glyph.setTextColor(color)
-            name.setTextColor(color)
+            val glyph = GlyphView(ctx, sample?.let { String(Character.toChars(it)) }.orEmpty(), keyboard.currentTypeface(), color)
+            val missing = blankCount(keyboard.currentTypeface(), s)
+            anyMissing = anyMissing || missing > 0
+            val name = TextView(ctx).apply {
+                text = (if (s.name in favorites) "★ " else "") + display(s.name) +
+                    if (missing > 0) AppLang.t("  · $missing خالی", "  · $missing empty") else ""
+                textSize = 12f
+                typeface = Typeface.DEFAULT
+                includeFontPadding = false
+                maxLines = 1
+                setTextColor(color)
+            }
+            // یک سطر جمع‌وجور: نشانه + نام؛ ارتفاع از خود متن به دست می‌آید
             val chip = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4))
+                setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5))
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(ctx, 12).toFloat()
+                    cornerRadius = dp(ctx, 14).toFloat()
                     setColor(ThemeManager.themeColor(ctx, if (active) R.attr.appAccent else R.attr.appSurface))
                     setStroke(dp(ctx, 1), ThemeManager.themeColor(ctx, R.attr.appSecondaryText))
                 }
                 addView(glyph)
-                addView(name)
-                val missing = blankCount(keyboard.currentTypeface(), s)
-                if (missing > 0) addView(TextView(ctx).apply {
-                    text = AppLang.t("$missing خالی", "$missing empty")
-                    textSize = 10f
-                    gravity = Gravity.CENTER
-                    setTextColor(color)
-                })
-                anyMissing = anyMissing || missing > 0
+                addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(ctx, 6) })
                 setOnClickListener {
                     done()
                     choose(ctx, keyboard, s.name)
@@ -253,11 +284,11 @@ object ScriptPickerBar {
                     true
                 }
             }
-            strip.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(ctx, 3), dp(ctx, 4), dp(ctx, 3), dp(ctx, 4)) })
+            strip.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(ctx, 3), dp(ctx, 2), dp(ctx, 3), dp(ctx, 2)) })
         }
         if (anyMissing) strip.addView(TextView(ctx).apply {
             text = AppLang.t("⬇ دانلود فونت", "⬇ Get fonts")
-            setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
+            setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6))
             setOnClickListener {
                 done()
                 ctx.startActivity(Intent(ctx, FontDownloadActivity::class.java))

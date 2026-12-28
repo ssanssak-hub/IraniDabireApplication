@@ -86,7 +86,8 @@ object InscriptionReader {
         val w = photo.width
         val h = photo.height
         val ink = binarize(photo, w, h)
-        val boxes = segment(ink, w, h)
+        val found = segment(ink, w, h)
+        val boxes = if (com.example.persianfontkeyboard.dictionary.ArDetect.cleanShapes(ctx)) dropNonLetters(found, ink, w, h) else found
         val index = indexFor(script, typeface)
         val learned = GlyphLearning.samplesFor(ctx, script)
 
@@ -338,6 +339,40 @@ object InscriptionReader {
             }
         }
         return boxes
+    }
+
+    /**
+     * کنار گذاشتن چیزهایی که حرف نیستند: لکه‌های ریز، خط‌کشی و ترک‌های دراز، لکهٔ توپر،
+     * شکل‌های خیلی بزرگ‌تر از بقیه و سایهٔ لبهٔ تصویر. محافظه‌کارانه است تا حرف واقعی حذف نشود.
+     */
+    private fun dropNonLetters(boxes: List<Box>, ink: BooleanArray, w: Int, h: Int): List<Box> {
+        if (boxes.isEmpty()) return boxes
+        fun median(v: List<Int>) = v.sorted()[v.size / 2]
+        val mw = median(boxes.map { it.x1 - it.x0 + 1 })
+        val mh = median(boxes.map { it.y1 - it.y0 + 1 })
+        val kept = boxes.filter { b ->
+            val bw = b.x1 - b.x0 + 1
+            val bh = b.y1 - b.y0 + 1
+            var on = 0
+            for (y in b.y0..b.y1) for (x in b.x0..b.x1) if (ink[y * w + x]) on++
+            val fill = on.toFloat() / (bw * bh)
+            val speck = bw < mw * 0.28f && bh < mh * 0.28f
+            val rule = bw > bh * 6 || bh > bw * 14
+            val blob = fill > 0.92f && bw * bh > 150 && bw * 2 > bh && bh * 2 > bw
+            val huge = boxes.size >= 4 && (bh > mh * 3 || bw > mw * 4)
+            val edges = (if (b.x0 <= 1) 1 else 0) + (if (b.x1 >= w - 2) 1 else 0) +
+                (if (b.y0 <= 1) 1 else 0) + (if (b.y1 >= h - 2) 1 else 0)
+            val border = edges >= 2 && (bw > w / 3 || bh > h / 3)
+            !(speck || rule || blob || huge || border)
+        }
+        // فاصلهٔ واژه‌ایِ شکلِ حذف‌شده نباید گم شود
+        var gap = false
+        var line = -1
+        for (b in boxes) {
+            if (b.line != line) { line = b.line; gap = false }
+            if (b in kept) { if (gap) b.gapBefore = true; gap = false } else if (b.gapBefore) gap = true
+        }
+        return kept
     }
 
     // ───────────────────────── ویژگی‌ها و مقایسه ─────────────────────────

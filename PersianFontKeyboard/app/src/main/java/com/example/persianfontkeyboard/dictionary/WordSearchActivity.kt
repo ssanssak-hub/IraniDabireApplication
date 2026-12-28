@@ -85,6 +85,7 @@ class WordSearchActivity : BaseDictActivity() {
     }
 
     private var progressLabel: android.widget.TextView? = null
+    private var progressBar: android.widget.ProgressBar? = null
 
     /** چند درصد واژه‌های این فرهنگ (یا همهٔ فرهنگ‌ها) دست‌خط دارند. */
     private fun loadProgress() {
@@ -100,6 +101,7 @@ class WordSearchActivity : BaseDictActivity() {
                     total += words.size
                     done += handwriting.shapesForWords(words).size
                 }
+                if (total > 0) progressBar?.progress = done * 100 / total
                 if (total > 0) progressLabel?.text = AppLang.t(
                     "✍ پیشرفت دست‌خط: ${done * 100 / total}٪ ($done از $total)",
                     "✍ Handwriting progress: ${done * 100 / total}% ($done of $total)"
@@ -147,6 +149,12 @@ class WordSearchActivity : BaseDictActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(6))
         }
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // پیشرفت دست‌خط در بالای فرهنگ
+        progressLabel = label("", 12f, bold = true)
+        content.addView(progressLabel, lp(0))
+        progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        content.addView(progressBar, lp(0))
 
         // --- نوار جستجو
         searchBox = input(AppLang.t("جستجو: خط باستانی، فارسی، انگلیسی یا آوانگاری", "Search: script, Persian, English or sound")).apply {
@@ -337,8 +345,6 @@ class WordSearchActivity : BaseDictActivity() {
             }
         })
         content.addView(toggles2, lp(0))
-        progressLabel = label("", 11.5f, secondary = true)
-        content.addView(progressLabel, lp(2))
 
         // --- فقط واژه‌های دارای صدا + پخش پشت‌سرهم همهٔ نتایج
         val voiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }

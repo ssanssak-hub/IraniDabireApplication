@@ -33,6 +33,9 @@ import java.util.WeakHashMap
  */
 object MainMenuStyler {
 
+    /** سرصفحه‌های منو (کارت حساب، واژهٔ روز، جستجو) استایل «آیتم‌های منو» نمی‌گیرند. */
+    const val HEADER_TAG = "main_menu_header"
+
     private class Stock(
         val verticalPadding: Int,
         val iconTint: ColorStateList?,
@@ -381,7 +384,12 @@ object MainMenuStyler {
         }
     }
 
+    private fun isHeaderRow(v: View): Boolean =
+        v is ViewGroup && (0 until v.childCount).any { v.getChildAt(it).tag == HEADER_TAG }
+
     private fun firstTextView(v: View): TextView? {
+        // ردیف سرصفحه آیتم منو نیست؛ وگرنه آواتار و نوشتهٔ کارت پروفایل رنگ و اندازهٔ آیتم‌ها را می‌گرفت
+        if (isHeaderRow(v)) return null
         if (v is TextView) return v
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) {

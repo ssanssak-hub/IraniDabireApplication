@@ -165,6 +165,7 @@ object ChatSettings {
         choice(act, box, "اندازهٔ متن گفت‌وگو", listOf("کوچک", "معمولی", "بزرگ"), int(act, "textSize", 1)) { set(act, "textSize", it) }
         title(act, box, "ابزارها")
         check(act, box, "نمایش مراحل و زمان", "showSteps", true)
+        check(act, box, "مراحل از اول باز باشند (وگرنه با لمس باز می‌شوند)", "stepsOpen", false)
         check(act, box, "جستجوی وب", "web", false)
         check(act, box, "پژوهش عمیق", "deep", false)
         check(act, box, "اجرای دستورهای برنامه از گفت‌وگو", "actions", true)

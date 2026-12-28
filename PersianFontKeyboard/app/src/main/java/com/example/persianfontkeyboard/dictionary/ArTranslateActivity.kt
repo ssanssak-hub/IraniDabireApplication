@@ -111,10 +111,16 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     private var lines: List<Line> = emptyList()
     private var shownSig = ""
-    private var pendingSig = ""
-    private var pendingCount = 0
     @Volatile private var lastFrame: Bitmap? = null
     private var lastRoi: Rect? = null
+    private val gate = ArDetect.FrameGate()
+    private val stabilizer = ArDetect.Stabilizer()
+    private lateinit var detectBtn: Button
+    private lateinit var modeHint: TextView
+    /** تعداد فریم‌هایی که برای دکمهٔ «تشخیص» هنوز باید گرفته شود؛ تیزترین آن‌ها خوانده می‌شود. */
+    @Volatile private var captureLeft = 0
+    private var captureBest: Bitmap? = null
+    private var captureSharp = -1f
     private var aiOutcome: SmartTranslateEngine.Outcome? = null
 
     private val camPerm =
@@ -168,7 +174,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         overlay.setOnTouchListener { v, ev ->
             if (ev.action == MotionEvent.ACTION_UP) {
                 val i = overlay.hit(ev.x, ev.y)
-                if (i >= 0 && i < lines.size) editLine(i)
+                if (i >= 0 && i < lines.size) editLine(i) else focusAt(ev.x, ev.y)
                 v.performClick()
             }
             true
@@ -179,6 +185,16 @@ class ArTranslateActivity : ScanBaseActivity() {
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         frame.addView(statusLabel, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.TOP))
+        detectBtn = button(AppLang.t("📸 تشخیص کن", "📸 Detect")) { startCapture() }
+        val arRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        modeHint = label("", 11.5f, secondary = true)
+        val settingsBtn = button(AppLang.t("⚙ تنظیمات تشخیص", "⚙ Detection settings"), filled = false) {
+            ArDetect.showSettings(this) { onDetectSettingsChanged() }
+        }.apply { textSize = 11.5f; minWidth = 0; minimumWidth = 0 }
+        arRow.addView(detectBtn, lp(0, 1f))
+        arRow.addView(settingsBtn, lp(0, 1f))
+        top.addView(arRow, lp(2))
+        top.addView(modeHint, lp(0))
         val zoom = SeekBar(this).apply {
             max = 100
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -286,6 +302,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         root.addView(sv, LinearLayout.LayoutParams(-1, panelH))
 
         updateTargetUi()
+        updateModeHint()
         applyFontEverywhere()
         statusLabel.text = AppLang.t("دوربین را روی متن بگیرید…", "Point the camera at text…")
 
@@ -355,8 +372,36 @@ class ArTranslateActivity : ScanBaseActivity() {
         refreshPanel()
     }
 
+    private fun updateModeHint() {
+        modeHint.text = if (ArDetect.auto(this)) AppLang.t("حالت خودکار: کادر را روی نوشته نگه دارید، یا «تشخیص کن» را بزنید.", "Automatic: keep the box on the writing, or tap “Detect”.")
+        else AppLang.t("حالت دستی: فقط با «تشخیص کن» خوانده می‌شود.", "Manual: reads only when you tap “Detect”.")
+    }
+
+    private fun onDetectSettingsChanged() {
+        if (frozen) toggleFreeze()
+        resetState()
+        updateTargetUi()
+        updateModeHint()
+    }
+
+    private fun focusAt(x: Float, y: Float) {
+        val point = previewView.meteringPointFactory.createPoint(x, y)
+        camera?.cameraControl?.startFocusAndMetering(androidx.camera.core.FocusMeteringAction.Builder(point).build())
+    }
+
+    /** دکمهٔ «تشخیص کن»: چند فریم می‌گیرد، تیزترین را می‌خواند و تصویر را ثابت می‌کند. */
+    private fun startCapture() {
+        if (frozen) toggleFreeze()
+        resetState()
+        captureBest = null
+        captureSharp = -1f
+        captureLeft = 4
+        statusLabel.text = AppLang.t("گوشی را ثابت نگه دارید…", "Hold the phone still…")
+    }
+
     private fun resetState() {
-        lines = emptyList(); shownSig = ""; pendingSig = ""; pendingCount = 0; aiOutcome = null
+        stabilizer.reset()
+        lines = emptyList(); shownSig = ""; aiOutcome = null
         overlay.setLabels(emptyList())
         refreshPanel()
     }
@@ -395,30 +440,52 @@ class ArTranslateActivity : ScanBaseActivity() {
 
     private fun onProxy(proxy: ImageProxy) {
         val now = SystemClock.elapsedRealtime()
-        val interval = if (target.kind == KIND_ANCIENT) 800L else 650L
-        if (frozen || busy || isAiKind() || now - lastRun < interval) {
-            // حالت AI: فقط پیش‌نمایش؛ ولی آخرین فریم را برای تشخیص دقیق نگه می‌داریم
-            if (isAiKind() && !frozen && now - lastRun >= 400L) {
-                lastRun = now
-                try {
-                    val bmp = proxy.toBitmap()
-                    lastFrame = rotate(bmp, proxy.imageInfo.rotationDegrees)
-                } catch (_: Throwable) {}
-            }
+        val capturing = captureLeft > 0
+        // حالت AI و حالت دستی: فقط آخرین فریم نگه داشته می‌شود
+        val passive = isAiKind() || !ArDetect.auto(this)
+        val interval = if (capturing) 120L else if (passive) 400L else if (target.kind == KIND_ANCIENT) 600L else 500L
+        if (frozen || busy || now - lastRun < interval) {
             proxy.close()
             return
         }
-        busy = true
         lastRun = now
         val bmp = try { proxy.toBitmap() } catch (_: Throwable) { null }
         val rot = proxy.imageInfo.rotationDegrees
         proxy.close()
-        if (bmp == null) { busy = false; return }
-        val up = rotate(bmp, rot)
+        if (bmp == null) return
+        val up = try { rotate(bmp, rot) } catch (_: Throwable) { return }
+        if (capturing) {
+            val q = gate.check(up, ArDetect.roi(this, up.width, up.height))
+            if (q.sharpness > captureSharp) { captureSharp = q.sharpness; captureBest = up }
+            if (--captureLeft > 0) return
+            val best = captureBest ?: up
+            captureBest = null
+            lastFrame = best
+            if (isAiKind()) {
+                runOnUiThread { preciseWithAi() }
+            } else {
+                busy = true
+                lifecycleScope.launch(Dispatchers.Default) {
+                    try { processFrame(best, oneShot = true) } catch (_: Throwable) {} finally { busy = false }
+                }
+            }
+            return
+        }
         lastFrame = up
+        if (passive) return
+        busy = true
         lifecycleScope.launch(Dispatchers.Default) {
             try {
-                processFrame(up)
+                val quality = gate.check(up, ArDetect.roi(this@ArTranslateActivity, up.width, up.height))
+                if (ArDetect.qualityGate(this@ArTranslateActivity) && quality.problem != ArDetect.Problem.NONE) {
+                    withContext(Dispatchers.Main) {
+                        if (!frozen && captureLeft == 0) {
+                            showFrameBox(up)
+                            statusLabel.text = ArDetect.message(quality.problem)
+                        }
+                        Unit
+                    }
+                } else processFrame(up, oneShot = false)
             } catch (_: Throwable) {
             } finally {
                 busy = false
@@ -432,49 +499,79 @@ class ArTranslateActivity : ScanBaseActivity() {
         return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
     }
 
-    private fun roiFor(w: Int, h: Int): Rect =
-        Rect((w * 0.06f).toInt(), (h * 0.30f).toInt(), (w * 0.94f).toInt(), (h * 0.70f).toInt())
+    private fun roiFor(w: Int, h: Int): Rect = ArDetect.roi(this, w, h)
+
+    private fun showFrameBox(up: Bitmap) {
+        lastRoi = roiFor(up.width, up.height)
+        overlay.setFrame(up.width, up.height, lastRoi?.let { RectF(it) })
+    }
 
     // ───────────────────────── پردازش فریم ─────────────────────────
 
-    private suspend fun processFrame(up: Bitmap) {
+    private suspend fun processFrame(up: Bitmap, oneShot: Boolean) {
         val src = ScanPrefs.source(this, feature)
         val found: List<Line> = when (target.kind) {
-            KIND_ANCIENT -> readAncient(up, src)
-            KIND_LATIN -> readLatin(up, src)
+            KIND_ANCIENT -> readAncient(up, src, oneShot)
+            KIND_LATIN -> readLatin(up, src, oneShot)
             else -> emptyList()
         }
-        val roi = if (target.kind == KIND_ANCIENT) roiFor(up.width, up.height) else null
-        lastRoi = roi
         withContext(Dispatchers.Main) {
             if (frozen) return@withContext
-            overlay.setFrame(up.width, up.height, roi?.let { RectF(it) })
-            val sig = found.joinToString("|") { it.original }
-            if (sig == shownSig) {
-                lines = found
-                overlay.setLabels(found.map { ArOverlayView.Label(it.rect, it.translation, it.outcome.found) })
+            showFrameBox(up)
+            val sig = found.joinToString(" ") { it.original }
+            if (oneShot) {
+                if (found.isEmpty()) {
+                    statusLabel.text = AppLang.t("حرفی پیدا نشد؛ نزدیک‌تر بگیرید یا سخت‌گیری را کمتر کنید.", "No letters found; move closer or lower the strictness.")
+                    return@withContext
+                }
+                accept(found, sig)
+                toggleFreeze()
                 return@withContext
             }
-            if (sig == pendingSig) pendingCount++ else { pendingSig = sig; pendingCount = 1 }
-            if (pendingCount >= 2 || shownSig.isEmpty()) {
-                shownSig = sig
-                lines = found
-                overlay.setLabels(found.map { ArOverlayView.Label(it.rect, it.translation, it.outcome.found) })
-                statusLabel.text = if (found.isEmpty()) AppLang.t("متنی دیده نشد؛ نزدیک‌تر بگیرید و نور را بیشتر کنید.", "No text was seen; move closer and add more light.") else AppLang.t("برای ترجمهٔ کامل با همهٔ منابع «ثابت کردن» را بزنید.", "For a full translation with all sources, tap “Freeze”.")
-                refreshPanel()
+            if (!ArDetect.auto(this@ArTranslateActivity) || captureLeft > 0) return@withContext
+            val votes = ArDetect.votes(this@ArTranslateActivity)
+            when (stabilizer.offer(sig, votes)) {
+                ArDetect.Step.ACCEPT -> accept(found, sig)
+                ArDetect.Step.PENDING -> statusLabel.text = AppLang.t("در حال بررسی… ${stabilizer.count} از $votes", "Checking… ${stabilizer.count} of $votes")
+                ArDetect.Step.CLEAR -> {
+                    shownSig = ""
+                    lines = emptyList()
+                    overlay.setLabels(emptyList())
+                    statusLabel.text = AppLang.t("متنی دیده نشد؛ کادر را روی نوشته ببرید.", "No text seen; move the box onto the writing.")
+                    refreshPanel()
+                }
+                ArDetect.Step.KEEP -> {}
             }
+            Unit
         }
     }
 
-    private suspend fun readAncient(up: Bitmap, src: TranslationSource): List<Line> {
+    private fun accept(found: List<Line>, sig: String) {
+        val isNew = shownSig.isEmpty() || ArDetect.Stabilizer.similarity(shownSig, sig) < 0.7f
+        lines = found
+        overlay.setLabels(found.map { ArOverlayView.Label(it.rect, it.translation, it.outcome.found) })
+        statusLabel.text = AppLang.t("✓ تشخیص داده شد؛ برای ترجمهٔ کامل «ثابت کردن» را بزنید.", "✓ Detected; tap “Freeze” for a full translation.")
+        if (isNew) {
+            shownSig = sig
+            refreshPanel()
+            if (ArDetect.vibrate(this)) overlay.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
+
+    private suspend fun readAncient(up: Bitmap, src: TranslationSource, oneShot: Boolean): List<Line> {
         val script = target.script ?: return emptyList()
         val roi = roiFor(up.width, up.height)
         if (roi.width() < 20 || roi.height() < 20) return emptyList()
         val crop = Bitmap.createBitmap(up, roi.left, roi.top, roi.width(), roi.height())
         val res = InscriptionReader.readBitmap(this, crop, glyphTypeface, script, 6, 720)
-        if (res.items.isEmpty() || res.width == 0) return emptyList()
+        // صدها تکه یعنی بافت و شلوغی، نه نوشته
+        if (res.items.isEmpty() || res.width == 0 || res.items.size > 80) return emptyList()
+        val min = ArDetect.minGlyph(this, oneShot)
+        val weak = res.items.indices.filter { (res.items[it].cands.firstOrNull()?.score ?: 0f) < min }.toSet()
+        val good = res.items.size - weak.size
+        if (good < ArDetect.minLetters(this) || good * 2 < res.items.size) return emptyList()
         val sel = IntArray(res.items.size)
-        val gs = InscriptionGrouping.groups(res.items, sel, emptySet(), script.rtl)
+        val gs = InscriptionGrouping.groups(res.items, sel, weak, script.rtl)
         val f = crop.width / res.width.toFloat()
         val lang = langId()
         val out = ArrayList<Line>()
@@ -493,13 +590,19 @@ class ArTranslateActivity : ScanBaseActivity() {
         return out
     }
 
-    private suspend fun readLatin(up: Bitmap, src: TranslationSource): List<Line> {
+    private suspend fun readLatin(up: Bitmap, src: TranslationSource, oneShot: Boolean): List<Line> {
         val text = recognizer.process(InputImage.fromBitmap(up, 0)).await()
+        val roi = roiFor(up.width, up.height)
+        val min = ArDetect.minLatin(this, oneShot)
+        val letters = ArDetect.minLetters(this)
         val out = ArrayList<Line>()
         for (block in text.textBlocks) for (ln in block.lines) {
             val t = ln.text.trim()
             val box = ln.boundingBox ?: continue
-            if (t.length < 2 || t.none { it.isLetter() }) continue
+            if (!roi.contains(box.centerX(), box.centerY())) continue
+            val confidence = ln.confidence
+            if (confidence > 0f && confidence < min) continue
+            if (box.height() < up.height * 0.015f || !ArDetect.looksLikeText(t, letters)) continue
             val tokens = t.split(Regex("\\s+")).filter { it.isNotBlank() }.map { SmartTranslateEngine.TokenInput(it) }
             val oc = SmartTranslateEngine.translate(this, tokens, null, "", src, allowAi = false)
             out.add(Line(RectF(box), tokens, oc))
@@ -516,7 +619,7 @@ class ArTranslateActivity : ScanBaseActivity() {
             aiOutcome = null
             freezeBtn.text = AppLang.t("⏸ ثابت کردن", "⏸ Freeze")
             statusLabel.text = AppLang.t("دوربین را روی متن بگیرید…", "Point the camera at text…")
-            shownSig = ""; pendingSig = ""; pendingCount = 0
+            shownSig = ""; stabilizer.reset()
             return
         }
         frozen = true
@@ -780,7 +883,7 @@ class ArTranslateActivity : ScanBaseActivity() {
                 if (newO.isNotEmpty() && newT.isNotEmpty()) TranslationMemory.correct(this, scriptKey(), newO, newT)
                 SmartTranslateEngine.invalidate()
                 toast(AppLang.t("یاد گرفته شد.", "Learned."))
-                shownSig = ""; pendingSig = ""; pendingCount = 0
+                shownSig = ""; stabilizer.reset()
                 if (frozen) rerunForCurrent()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)

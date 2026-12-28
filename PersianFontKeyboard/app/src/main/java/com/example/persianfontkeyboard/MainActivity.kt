@@ -306,6 +306,15 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
 
         super.onCreate(savedInstanceState)
 
+        // بازگشت از صفحهٔ گوشی با آیکون برنامه: اگر برنامه باز است (مثلاً روی گفتگو با هوش مصنوعی)،
+        // اندروید گاهی یک صفحهٔ اصلیِ تازه روی آن می‌گذارد؛ آن را می‌بندیم تا همان صفحهٔ قبلی دیده شود.
+        if (!isTaskRoot && intent?.action == android.content.Intent.ACTION_MAIN &&
+            intent?.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) == true
+        ) {
+            finish()
+            return
+        }
+
         setContentView(R.layout.activity_main)
 
         editText = findViewById(R.id.textDisplay)
@@ -2816,7 +2825,7 @@ R.id.nav_backup ->
         com.example.persianfontkeyboard.physical.PhysicalInputHook.unregisterHider(this)
 
         fontLoadGeneration++
-        if (!isChangingConfigurations) AppLang.beforeAutoRestart = null
+        if (!isChangingConfigurations && ::editText.isInitialized) AppLang.beforeAutoRestart = null
 
         draftSaveHandler.removeCallbacks(
             draftSaveRunnable

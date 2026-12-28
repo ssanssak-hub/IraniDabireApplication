@@ -49,6 +49,16 @@ object DailyWord {
     const val CHANNEL_ID = "daily_word"
     const val NOTIFICATION_ID = 4202
 
+    private const val KEY_IN_MENU = "show_in_menu"
+
+    /** آیا کارت «واژهٔ روز» در منوی اصلی نمایش داده شود؟ */
+    fun showInMenu(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_IN_MENU, true)
+
+    fun setShowInMenu(context: Context, show: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_IN_MENU, show).apply()
+    }
+
     /** شمارهٔ روز به وقت محلی دستگاه. */
     fun dayNumber(now: Long = System.currentTimeMillis()): Long {
         val offset = TimeZone.getDefault().getOffset(now)

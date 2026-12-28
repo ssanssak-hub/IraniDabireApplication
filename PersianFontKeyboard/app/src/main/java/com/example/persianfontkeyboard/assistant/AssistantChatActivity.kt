@@ -776,6 +776,7 @@ class AssistantChatActivity : ComponentActivity() {
             val panel = ChatCards.Panel(this, ink)
             panel.title("✓ ${a.steps.size} مرحله")
             a.steps.forEach { panel.add(it) }
+            if (ChatSettings.flag(this, "stepsOpen", false)) panel.open()
             log.addView(panel.view, log.indexOfChild(reply))
         }
         segments.drop(if (first == null) 0 else 1).forEach { s ->
@@ -1086,7 +1087,9 @@ class AssistantChatActivity : ComponentActivity() {
             runOnUiThread {
                 if (isDestroyed || reply.parent !== log) return@runOnUiThread
                 if (!ChatSettings.flag(app, "showSteps", true)) return@runOnUiThread
-                val panel = live ?: ChatCards.Panel(this, ink).also { live = it; log.addView(it.view, log.indexOfChild(reply)); it.open() }
+                val panel = live ?: ChatCards.Panel(this, ink).also { live = it; log.addView(it.view, log.indexOfChild(reply))
+                    if (ChatSettings.flag(app, "stepsOpen", false)) it.open()
+                }
                 panel.title("⏳ $text"); panel.add(text); toBottom()
             }
         }

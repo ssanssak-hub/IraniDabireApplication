@@ -288,6 +288,17 @@ class DailyWordActivity : AppCompatActivity() {
         content.addView(notifySwitch, params(18))
 
         content.addView(
+            SwitchCompat(this).apply {
+                text = AppLang.t("نمایش واژهٔ روز در منوی اصلی", "Show the word of the day in the main menu")
+                setTextColor(textColor())
+                textSize = 13f
+                isChecked = DailyWord.showInMenu(this@DailyWordActivity)
+                setOnCheckedChangeListener { _, checked -> DailyWord.setShowInMenu(this@DailyWordActivity, checked) }
+            },
+            params(10)
+        )
+
+        content.addView(
             label(
                 AppLang.t("ویجت: انگشت را روی یک جای خالی از صفحهٔ خانه نگه دارید، «ویجت‌ها» را باز کنید و ویجت دبیره ایرانی را اضافه کنید تا واژهٔ روز همیشه روی صفحه باشد.", "Widget: hold your finger on an empty spot on the home screen, open “Widgets” and add the Iranian Script widget so the word of the day is always on screen."),
                 11.5f

@@ -65,6 +65,7 @@ object MenuSearch {
         val results = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val header = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
+            tag = MainMenuStyler.HEADER_TAG
             setPadding(dp(12), dp(12), dp(12), dp(8))
             addView(box, LinearLayout.LayoutParams(-1, -2))
             addView(results, LinearLayout.LayoutParams(-1, -2))
@@ -108,6 +109,7 @@ object MenuSearch {
         sub(text, "اندازهٔ آیکون‌ها", "Icon size", "میانبر", shortcuts)
         sub(text, "میانبرهای سفارشی ساخته‌شده", "Custom shortcuts you made", "", shortcuts)
         val size = AppLang.t("ابعاد کیبورد اپلیکیشن", "App keyboard size")
+        sub(text, "نمایش خطوط استفاده‌شدهٔ کیبورد", "Show recently used scripts", "اخیر خط کیبورد", size)
         sub(text, "جای کیبورد روی صفحه", "Keyboard position on screen", "", size)
         sub(text, "اندازهٔ آماده", "Quick sizes", "کیبورد", size)
         val welcome = R.id.nav_welcome_settings
