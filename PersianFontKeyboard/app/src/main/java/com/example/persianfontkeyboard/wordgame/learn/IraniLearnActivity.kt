@@ -72,6 +72,11 @@ private class FontSpan(private val tf: Typeface) : MetricAffectingSpan() {
  */
 class IraniLearnActivity : AppCompatActivity() {
 
+    companion object {
+        /** مبدل خط به خط با این متن باز می‌شود (دستیار و گفت‌وگو). */
+        const val EXTRA_CONVERTER_TEXT = "converter_text"
+    }
+
     private enum class Screen { HOME, INTRO, QUIZ, RESULT, CONVERTER }
 
     private lateinit var st: GameStyle
@@ -109,6 +114,28 @@ class IraniLearnActivity : AppCompatActivity() {
     private var convStatus: TextView? = null
     private var convAdvice: TextView? = null
     private var convRules: TextView? = null
+    private var convChoices: LinearLayout? = null
+    /** گزینش واژه‌های دوگانه فقط برای همین متن (شمارهٔ مورد ← گزینه). */
+    private val picks = HashMap<Int, Int>()
+    private var picksText = ""
+    private var reportWords: List<Pair<String, String>> = emptyList()
+    private var doubles: List<DabirehWords.Pick> = emptyList()
+
+    private val importCsv = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
+        val parsed = text?.let { DabirehCsv.read(it) }
+        parsed?.words?.forEach { LearnSettings.setException(this, it.first, it.second) }
+        android.widget.Toast.makeText(this, if (parsed == null) "فایل خوانده نشد" else "${parsed.words.size} واژه وارد شد؛ ${parsed.skipped} سطر نادرست بود", android.widget.Toast.LENGTH_LONG).show()
+        if (screen == Screen.CONVERTER) runConvert(false)
+    }
+    private val exportCsv = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)!!.use { it.write(("\uFEFF" + DabirehCsv.write(LearnSettings.exceptions(this))).toByteArray()) }
+        }.isSuccess
+        android.widget.Toast.makeText(this, if (ok) "ذخیره شد" else "ذخیره نشد", android.widget.Toast.LENGTH_SHORT).show()
+    }
     private var exportStatus: TextView? = null
     private var convRows: List<LearnConverterExport.Row> = emptyList()
 
@@ -194,6 +221,13 @@ class IraniLearnActivity : AppCompatActivity() {
             }
         })
         showHome()
+        intent.getStringExtra(EXTRA_CONVERTER_TEXT)?.let {
+            convSource = if (it.isBlank() || DabirehCore.isArabicScript(it)) 1 else 0
+            updating = true
+            convBox.setText(it)
+            updating = false
+            showConverter()
+        }
     }
 
     override fun onResume() {
@@ -945,7 +979,8 @@ class IraniLearnActivity : AppCompatActivity() {
         option("شناخت خودکار پسوند ـِگی/IGi", LearnSettings.igiRule(this), { LearnSettings.setIgiRule(this, it) })
         option("شناخت پسوند مان", LearnSettings.manRule(this), { LearnSettings.setManRule(this, it) })
         option("حذف «ی» پس از مصوت (خدای ما ← xUdaP ma)", LearnSettings.dropYeRule(this), { LearnSettings.setDropYeRule(this, it) })
-        option("واو عطف در لاتین: o (خاموش: va)", LearnSettings.vavAsO(this), { LearnSettings.setVavAsO(this, it) })
+        option("واو عطف در لاتین: 𝐨 (خاموش : 𝐯𝐚 )", LearnSettings.vavAsO(this), { LearnSettings.setVavAsO(this, it) })
+        option("دو «ی» ← iy ؛ خروجی فارسی با یک «ی» (بجز تغییر)", LearnSettings.yyRule(this), { LearnSettings.setYyRule(this, it) })
         option("ـُو ← Uv (مثلاً نُو ← nUv)", LearnSettings.uvRule(this), { LearnSettings.setUvRule(this, it) })
         option("«ی» میانجی ← P (خانه‌ی ما ← xanIP ma)", LearnSettings.ezafeRule(this), { LearnSettings.setEzafeRule(this, it) })
         option("تشخیص شناسه (رفتم ← rAftAm ، رفته ایم ← rAftIim)", LearnSettings.shenaseRule(this), { LearnSettings.setShenaseRule(this, it) })
@@ -965,6 +1000,10 @@ class IraniLearnActivity : AppCompatActivity() {
         options.addView(guide, st.lp(4))
         options.addView(st.button("📝 استثناهای «مان»", false) { showRuleListDialog(true) }, st.lp(4))
         options.addView(st.button("📝 استثناهای حذف «ی»", false) { showRuleListDialog(false) }, st.lp(4))
+        options.addView(st.button("✍ ویرایشگر واژه‌ها (CSV)") {
+            DabirehExtras.editor(this, appTf, { importCsv.launch("*/*") }, { exportCsv.launch("dabireh-words.csv") }) { runConvert(false) }
+        }, st.lp(4))
+        options.addView(st.button("🎯 آزمون واژه‌های دوگانه") { DabirehExtras.quiz(this, appTf) }, st.lp(4))
         options.addView(st.label("برای ثبت استثنا، روی هر واژه در خروجی دبیره بزنید.", 11.5f, dim = true), st.lp(4))
         options.addView(st.button("🧰 ابزارهای دبیره (واژه‌ها، حدسی‌ها، پشتیبان، شنیداری)") { DabirehTools.show(this, convBox.text.toString()) { runConvert(false) } }, st.lp(4))
         options.addView(st.button("📌 استثناهای من (واژه‌هایی که همیشه به شکل دلخواه من نوشته شوند)") { showExceptionsDialog() }, st.lp(4))
@@ -972,10 +1011,14 @@ class IraniLearnActivity : AppCompatActivity() {
         add(options, 2)
 
         convStatus = st.label("", 11.5f, dim = true).also { add(it, 6) }
+        convChoices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { add(it, 4) }
         convRules = st.label("", 12f).also { add(it, 4) }
         outD = outCard("دبیره ایرانی (فونت اپلیکیشن)", true)
         outL = outCard("لاتین", false, speakable = true)
         outP = outCard("فارسی-عربی", false, speakable = true)
+        add(st.button("⚠ این غلط است", false) {
+            DabirehExtras.report(this, appTf, reportWords) { runConvert(false) }
+        }, 6)
         addExportCard()
 
         sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -1264,13 +1307,17 @@ class IraniLearnActivity : AppCompatActivity() {
     private fun showTappable(tv: TextView, keys: String, triples: List<Triple<String, String, String>>) {
         val out = SpannableString(keys)
         var from = 0
+        var seen = 0
         for ((k, _, fa) in triples) {
+            val nth = if (convSource == 1 && DabirehCore.canonPersian(fa) in DabirehWords.homographs) seen++ else -1
             val at = if (k.isEmpty()) -1 else keys.indexOf(k, from)
             if (at < 0) continue
             from = at + k.length
             if (fa.isBlank()) continue
             out.setSpan(object : ClickableSpan() {
-                override fun onClick(widget: View) = showExceptionsDialog(DabirehCore.stripMarks(fa), k)
+                override fun onClick(widget: View) {
+                    if (nth >= 0) chooseDouble(nth, DabirehCore.canonPersian(fa)) else showExceptionsDialog(DabirehCore.stripMarks(fa), k)
+                }
                 override fun updateDrawState(ds: TextPaint) {} // ظاهر متن تغییر نمی‌کند
             }, at, from, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -1325,11 +1372,46 @@ class IraniLearnActivity : AppCompatActivity() {
             "میان دو مصوت: نوشته نمی‌شود (sā’at ← {saAt})\n\n" +
             "پایان واژه: کسرهٔ اضافه (کتابِ ← {ktabP})، و ء / ئ پایانی (جُزء ← {jUzP})\n\n" +
             "تنها میان دو فاصله: واو عطف (من و تو ← {mAn P tU})؛ لاتین va یا o\n\n" +
-            "استثنا: «ی» پایانی در واژه‌های «ـِی» (مِی، کِی) و در خوی، کوی، هوی {P} نمی‌گیرد."
+            "استثنا: «ی» پایانی در واژه‌های «ـِی» (مِی، کِی) و در خوی، کوی، هوی {P} نمی‌گیرد.\n\n" +
+            "کوی {kuy} ، جوی {juy} ، گوی {guy} ، شوی {ouy} ، پوی {puy}\n\n" +
+            "روی (رویِ) {ruyI} ؛ روی که فلز است {ruy}\n\n" +
+            "خوی که شهر است {xUy} ؛ خوی به معنی عرق و سرشت {xuy}\n\n" +
+            "پهلوی {pAhlAvi} ؛ پهلویِ {pAhluyP}"
         val tv = st.label(dabirehMarked(text), 14f).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
         AlertDialog.Builder(this).setTitle(withAppP("راهنمای حرف P"))
             .setView(ScrollView(this).also { it.addView(tv) })
             .setPositiveButton("بستن", null).show()
+    }
+
+    /** برای هر مورد واژهٔ دوگانه: دکمهٔ گزینش همان مورد. */
+    private fun showChoices() {
+        val box = convChoices ?: return
+        box.removeAllViews()
+        doubles.forEachIndexed { n, d ->
+            val option = DabirehWords.homographs.getValue(d.word)[d.option]
+            val ask = if (d.sure) "" else "❓ مطمئن نیستم؛ "
+            box.addView(st.button("$ask«${d.word}»${if (doubles.size > 1) " (${n + 1})" else ""}: ${option.meaning} (${option.latin}) — تغییر", false) {
+                chooseDouble(n, d.word)
+            }.apply { isAllCaps = false }, st.lp(2))
+        }
+    }
+
+    private fun chooseDouble(n: Int, word: String) {
+        val options = DabirehWords.homographs[word] ?: return
+        val labels = options.map { o ->
+            SpannableStringBuilder("${o.meaning}  —  ${o.latin}  —  ").also { sb ->
+                val from = sb.length
+                sb.append(o.keys)
+                sb.setSpan(FontSpan(appTf), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } as CharSequence
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("کدام «$word»؟ (فقط همین مورد)")
+            .setItems(labels) { _, i -> picks[n] = i; runConvert(false) }
+            .setNeutralButton("همیشه…") { _, _ ->
+                AlertDialog.Builder(this).setTitle("پیش‌فرض همیشگی «$word»")
+                    .setItems(labels) { _, i -> LearnSettings.setHomograph(this, word, i); picks.remove(n); runConvert(false) }.show()
+            }
+            .setNegativeButton("لغو", null).show()
     }
 
     /** تبدیل خودکار هنگام نوشتن؛ [rewrite] = تبدیل‌های خودکار را در خودِ کادر هم بنویس. */
@@ -1368,13 +1450,20 @@ class IraniLearnActivity : AppCompatActivity() {
         when (convSource) {
             0 -> {
                 val lat = DabirehCore.normalizeLatin(text).let { if (fixKg) DabirehCore.fixBackFrontLatin(it) else it }
-                keys = DabirehCore.latinToKeys(lat)
+                val split = Regex("[\\s.,;:!?()«»\"،؛؟…]+")
+                val typed = lat.split(split).filter { it.isNotEmpty() }
+                // اول فهرست واژه‌ها، بعد قاعده‌ها
+                var ki = 0
+                val base = DabirehCore.latinToKeys(lat)
+                val aligned = word.findAll(base).count() == typed.size
+                keys = word.replace(base) { m -> val i = ki++; (if (aligned) DabirehWords.keysForLatin(typed[i]) else null) ?: m.value }
                 latin = lat
                 val per = ArrayList<String>()
                 persian = word.replace(keys) { m ->
                     total++
                     val e = (if (m.value == "P") null else lexicon.byKeys(m.value))
-                    val fa = if (e != null && e.fa.isNotBlank()) { matched++; e.fa } else DabirehCore.keysToPersian(m.value)
+                    val listed = DabirehWords.faFor(m.value)
+                    val fa = if (listed != null) { matched++; listed } else if (e != null && e.fa.isNotBlank()) { matched++; e.fa } else DabirehCore.keysToPersian(m.value)
                     per.add(fa)
                     fa
                 }
@@ -1393,18 +1482,24 @@ class IraniLearnActivity : AppCompatActivity() {
                 val join = { x: String -> if (sh) DabirehCore.joinShenase(x) else x }
                 val per = DabirehCore.markYe(join(DabirehCore.normalizePersian(raw, keepHamza = true)), ownExc)
                     .let { if (ez) DabirehCore.markEzafe(it) else it }
-                val pw = DabirehCore.faWord.findAll(join(raw).let { if (ez) DabirehCore.markEzafe(it) else it })
-                    .map { it.value.removeSuffix(DabirehCore.EZAFE.toString()).replace(DabirehCore.JOIN, '\u200C') }.toList()
+                val pw = DabirehCore.faWord.findAll(DabirehCore.joinSpacedYe(join(raw)).let { if (ez) DabirehCore.markEzafe(it) else it })
+                    .map { it.value.removeSuffix(DabirehCore.EZAFE.toString()).removeSuffix(DabirehCore.YE.toString()).replace(DabirehCore.JOIN, '\u200C') }.toList()
                 val kl = ArrayList<String>()
+                if (picksText != raw) { picks.clear(); picksText = raw }
+                val resolved = DabirehWords.resolve(pw, picks)
+                doubles = resolved.filterNotNull()
+                var wi = 0
                 keys = DabirehCore.punct(DabirehCore.faWord.replace(per) { m ->
                     total++
                     val base = m.value.removeSuffix(DabirehCore.EZAFE.toString()).removeSuffix(DabirehCore.YE.toString())
                     val own = ownExc[DabirehCore.canonPersian(base)]
-                    val e = if (own != null || DabirehCore.knownKeys(base, sh) != null) null else lexicon.byPersian(base)
-                    val k = if (own != null) { matched++; own } else if (e != null) { matched++; e.keys } else p2k(base, true) // دستور ذ برای ورودی فارسی-عربی همیشه اعمال می‌شود
+                    val double = resolved.getOrNull(wi++)?.keys
+                    val listed = if (own != null) null else double ?: DabirehCore.knownKeys(base, sh) ?: DabirehWords.lessonKeys(base)
+                    val e = if (own != null || listed != null) null else lexicon.byPersian(base)
+                    val k = if (own != null) { matched++; own } else if (listed != null) { matched++; listed } else if (e != null) { matched++; e.keys } else p2k(base, true) // دستور ذ برای ورودی فارسی-عربی همیشه اعمال می‌شود
                     DabirehCore.withEzafe(k, m.value).also { kl.add(it) }
                 })
-                persian = raw
+                persian = DabirehCore.persianShown(raw)
                 val lw = kl.mapIndexed { i, k -> DabirehCore.latinFor(k, pw.getOrElse(i) { "" }, ez) }
                 var li = 0
                 latin = DabirehCore.punct(DabirehCore.faWord.replace(per) { lw.getOrElse(li++) { "" } })
@@ -1417,13 +1512,13 @@ class IraniLearnActivity : AppCompatActivity() {
                 latin = word.replace(keys) { m ->
                     total++
                     val e = (if (m.value == "P") null else lexicon.byKeys(m.value))
-                    val l = if (e != null) { matched++; e.latin } else DabirehCore.keysToLatin(m.value)
+                    val l = DabirehWords.latinFor(m.value) ?: if (e != null) { matched++; e.latin } else DabirehCore.keysToLatin(m.value)
                     ll.add(l)
                     l
                 }
                 persian = word.replace(keys) { m ->
                     val e = (if (m.value == "P") null else lexicon.byKeys(m.value))
-                    val fa = if (e != null && e.fa.isNotBlank()) e.fa else DabirehCore.keysToPersian(m.value)
+                    val fa = DabirehWords.faFor(m.value) ?: if (e != null && e.fa.isNotBlank()) e.fa else DabirehCore.keysToPersian(m.value)
                     pl.add(fa)
                     fa
                 }
@@ -1435,6 +1530,9 @@ class IraniLearnActivity : AppCompatActivity() {
         outL?.text = latin
         outP?.text = persian
         convRows = LearnConverterExport.rowsOf(triples)
+        reportWords = triples.map { it.third to it.first }
+        if (convSource != 1) doubles = emptyList()
+        showChoices()
         convRules?.text = if (convSource == 1) {
             DabirehCore.explainRules(DabirehCore.normalizePersian(text, keepHamza = true), LearnSettings.igiRule(this), LearnSettings.uvRule(this), ownExc)
                 .joinToString("\n")
@@ -1442,8 +1540,8 @@ class IraniLearnActivity : AppCompatActivity() {
         convStatus?.text = when {
             total == 0 -> ""
             convSource == 0 -> "لاتین ← دبیره دقیق است؛ فارسی-عربی از فرهنگ واژگان ($matched از $total واژه) یا به‌صورت تقریبی ساخته شد."
-            convSource == 1 && matched == total -> "همهٔ واژه‌ها با فرهنگ واژگان همگام شد ✓ (خروجی فارسی-عربی دقیقاً همان نوشتهٔ شماست)"
-            convSource == 1 -> "$matched از $total واژه در فرهنگ واژگان بود؛ بقیه تقریبی به دبیره و لاتین تبدیل شد. خروجی فارسی-عربی دقیقاً همان نوشتهٔ شماست."
+            convSource == 1 && matched == total -> "همهٔ واژه‌ها از فهرست واژه‌ها یا فرهنگ واژگان برداشته شد ✓"
+            convSource == 1 -> "$matched از $total واژه در فرهنگ واژگان بود؛ بقیه با فهرست واژه‌ها و قاعده‌ها به دبیره و لاتین تبدیل شد."
             matched == total -> "همهٔ واژه‌ها با فرهنگ واژگان همگام شد ✓"
             else -> "$matched از $total واژه در فرهنگ واژگان بود؛ بقیه تقریبی تبدیل شد (بدون اعراب، مصوت‌های کوتاه حدسی است). برای تبدیل دقیق از لاتین استفاده کنید."
         }

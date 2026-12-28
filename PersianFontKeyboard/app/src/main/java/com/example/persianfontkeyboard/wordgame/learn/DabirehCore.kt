@@ -274,7 +274,7 @@ object DabirehCore {
         val w = w0.replace("Iy", "E").replace("Uv", "^").replace("iy", "i")
         val sb = StringBuilder()
         var k = 0
-        // واو معادله: «خ» آغازین پیش از ا / ُ ← «خو»
+        // واو معدوله: «خ» آغازین پیش از ا / ُ ← «خو»
         if (w.length > 2 && w[0] == 'x' && (w[1] == 'a' || w[1] == 'U')) { sb.append("خو"); k = 1; if (w[1] == 'U') k = 2 }
         else if (w.startsWith("xio")) { sb.append("خوی"); k = 2 }
         var idx = k
@@ -326,13 +326,15 @@ object DabirehCore {
         // «خواجه گی» (با فاصله) مثل «خواجه‌گی» است: یک واژه با پسوند گی
         val s = persian.replace(Regex("ه[ \\t]+گی(?![\\u0600-\\u06FF])"), "ه\u200Cگی")
         val text = markYe(if (shenase) joinShenase(s) else s, exceptions).let { if (ezafe) markEzafe(it) else it }
-        for (m in faWord.findAll(text)) {
+        val tokens = faWord.findAll(text).toList()
+        val doubles = DabirehWords.resolve(tokens.map { it.value.removeSuffix(EZAFE.toString()).removeSuffix(YE.toString()) })
+        for ((index, m) in tokens.withIndex()) {
             sb.append(punct(text.substring(i, m.range.first)))
             val token = m.value
             val base = token.removeSuffix(EZAFE.toString()).removeSuffix(YE.toString())
             // استثناهای شخصی کاربر بر همهٔ قاعده‌ها مقدم‌اند
             val own = if (exceptions.isEmpty()) null else exceptions[canonPersian(base)]
-            sb.append(withEzafe(own ?: wordWithShenase(base, shenase, zalRule, igiAll, uvDamma), token))
+            sb.append(withEzafe(own ?: doubles[index]?.keys ?: wordWithShenase(base, shenase, zalRule, igiAll, uvDamma), token))
             i = m.range.last + 1
         }
         sb.append(punct(text.substring(i)))
@@ -357,7 +359,7 @@ object DabirehCore {
     }
 
     /** واژه‌هایی که «ی» پایانی‌شان جزو خود واژه است و هرگز P (لاتین e) نمی‌گیرند؛ کسرهٔ نوشته‌شده پس از «ی» مثل قبل P است. */
-    private val neverPWords = setOf("کوی", "خوی", "هوی")
+    private val neverPWords = setOf("کوی", "خوی", "هوی", "جوی", "گوی", "شوی", "پوی", "روی")
 
     /** پایان «ـِی» (مِی، کِی) */
     private val kasraYeEnd = Regex("\u0650[\u064B-\u0652]*[یي]$")
@@ -390,9 +392,11 @@ object DabirehCore {
 
     /** کلید واژهٔ آشنا (یا واژهٔ آشنا + شناسه)؛ واژهٔ اعراب‌دار دست کاربر است. */
     fun knownKeys(word: String, shenase: Boolean): String? {
-        if (anyMark.containsMatchIn(word)) return null
         val w = normalizePersian(word)
-        userKnown[w]?.let { return it }
+        if (!anyMark.containsMatchIn(word)) userKnown[w]?.let { return it }
+        // فهرست واژه‌های سه‌خطی پیش از قاعده‌ها
+        DabirehWords.keysFor(word)?.let { return it }
+        if (anyMark.containsMatchIn(word)) return null
         if (!shenase) return null
         fun known(x: String) = userKnown[x] ?: DabirehVerbs.forms[x.replace("\u200C", "")]
         known(w)?.let { return it }
@@ -536,15 +540,36 @@ object DabirehCore {
     /** «ی» پایانی پس از مصوت را (پیش از واژهٔ بعد، یا با کسرهٔ نوشته‌شده) با [YE] جایگزین می‌کند. */
     fun markYe(s: String, exceptions: Map<String, String> = emptyMap()): String {
         if (!dropYe) return s
-        return yeWord.replace(s) { m ->
+        val joined = joinSpacedYe(s)
+        return yeWord.replace(joined) { m ->
             val word = m.value
             val end = yeEnd.find(word)
             when {
                 end == null || canonPersian(word) in exceptions -> word
                 isNeverP(word) || isKeepYe(word) -> word
-                end.groupValues[2].isEmpty() && !yeNext.containsMatchIn(s.substring(m.range.last + 1)) -> word
+                end.groupValues[2].isEmpty() && !yeNext.containsMatchIn(joined.substring(m.range.last + 1)) -> word
                 else -> word.substring(0, end.range.first) + end.groupValues[1] + YE
             }
+        }
+    }
+
+    // «خانه ی ما» و «خانه یِ ما» (و خدا ی ما) یکسان‌اند
+    private val spacedYe = Regex("(?<=[هاو])(?:[ \\t]+|\u200C)[یي]\u0650?(?=[ \\t]+$LETTER)")
+
+    /** «ی» جدانوشتهٔ میانجی (با کسره یا بی آن) به واژهٔ پیشین می‌چسبد. */
+    fun joinSpacedYe(s: String): String = if (dropYe) spacedYe.replace(s, YE.toString()) else s
+
+    /** دو «ی» در ورودی فارسی-عربی ← iy و در خروجی فارسی-عربی یک «ی». */
+    var yyDefault = true
+
+    private val doubleYe = Regex("(?<![اآوی\\s])(?<=[\u0628-\u06CC])یی(?![ی])")
+
+    /** خروجی فارسی-عربی: «یی» پس از همخوان یک «ی» می‌شود؛ تغییر و واژه‌های فهرست دست نمی‌خورند. */
+    fun persianShown(text: String): String {
+        if (!yyDefault) return text
+        return faWord.replace(text) { m ->
+            val w = m.value
+            if (taghyirRe.containsMatchIn(w) || DabirehWords.keysFor(w) != null) w else doubleYe.replace(w, "ی")
         }
     }
 
@@ -554,7 +579,7 @@ object DabirehCore {
 
     /**
      * فارسی ← دبیره ایرانی (تقریبی؛ مصوت‌های کوتاه اگر نوشته نشده باشند حدس زده نمی‌شوند). قاعده‌ها:
-     *  • واو معادله (در هر جای واژه، پس واژه‌هایی که این واژه‌ها را دارند هم اسکلت‌شان می‌ماند):
+     *  • واو معدوله (در هر جای واژه، پس واژه‌هایی که این واژه‌ها را دارند هم اسکلت‌شان می‌ماند):
      *    خوا ← xa ، خوی ← xi ، خو + هر چیز دیگر ← xU؛ مانند خواب xab، خواست xast، خور xUr، خویش xio، خوش xUo.
      *  • «ه» ناخوانا در پایان واژه (یا پیش از نیم‌فاصله) ← I ؛ با فتحه پیش از آن ← Ah ، با ضمه ← Uh ، با کسره ← I
      *    (به ← bI ؛ بِه ← bIh).
@@ -598,7 +623,7 @@ object DabirehCore {
             when (c) {
                 TAGHYIR -> { out.addAll(listOf("t", "A", "P", "w", "i", "r")) }
                 'خ' -> {
-                    // واو معادله: خوا ← xa ، خوی ← xi ، خو+دیگر ← xU (هر جای واژه)
+                    // واو معدوله: خوا ← xa ، خوی ← xi ، خو+دیگر ← xU (هر جای واژه)
                     var j = i + 1
                     if (j < n && w[j] == DAMMA) j++
                     if (j + 1 < n && w[j] == 'و' && !hasShadda(j)) {
@@ -632,7 +657,10 @@ object DabirehCore {
                     } else if (pm == KASRA) {
                         out.add("y")                           // ـِی ← Iy
                     } else if (i + 1 < n && w[i + 1] == 'ی' && !hasShadda(i + 1)) {
-                        out.add("i"); out.add("y"); i++        // دو «ی» پشت هم ← iy
+                        val pl = prevLetter(i)
+                        // پس از ا / و (پاییز، زیبایی) ← yi ؛ پس از همخوان یا در آغاز ← iy
+                        if (pl == 'ا' || pl == 'آ' || pl == 'و') { out.add("y"); out.add("i") } else { out.add("i"); out.add("y") }
+                        i++
                     } else {
                         val pv = prevLetter(i); val nx = nextLetter(i)
                         val cons = pv == null || (isVowelLetter(pv) && pv != 'ی') || (nx != null && isVowelLetter(nx) && nx != 'ی')
@@ -793,7 +821,7 @@ object DabirehCore {
                 add("⚠ ${e.value.joinToString(" و ")} هر دو ${e.key} نوشته می‌شوند؛ «$word» را تنها از روی دبیره نمی‌توان تشخیص داد.")
             }
             if (taghyirRe.containsMatchIn(w)) add("$word: تغییر ← tAPwir (استثنا)")
-            if (Regex("خ\u064F?و.").containsMatchIn(w)) add("$word: واو معادله (خوا ← xa ، خوی ← xi ، خو ← xU)")
+            if (Regex("خ\u064F?و.").containsMatchIn(w)) add("$word: واو معدوله (خوا ← xa ، خوی ← xi ، خو ← xU)")
             if (bare.endsWith("هایی")) add("$word: پایان «هایی» ← hayi")
             else if (bare.endsWith("های")) add("$word: پایان «های» ← hayP")
             // «ه» ناخوانا

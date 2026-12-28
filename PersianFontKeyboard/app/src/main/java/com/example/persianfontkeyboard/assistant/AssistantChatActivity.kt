@@ -924,6 +924,10 @@ class AssistantChatActivity : ComponentActivity() {
         // پیام همراه فایل همیشه به مدل می‌رود
         if (pending) { ask(question.ifEmpty { "این فایل را بررسی کن و خلاصه‌اش را بگو." }); return }
         if (tutor != null) { ask(question); return }
+        DabirehBridge.run(this, question, ChatStore.current.turns.lastOrNull()?.second?.let { ChatCards.parse(it).body })?.let {
+            local(question, it)
+            return
+        }
         DabirehWrite.handle(applicationContext, question)?.let { local(question, it.message); return }
         ScriptRequest.answer(question, ChatStore.current.turns.lastOrNull()?.second?.let { ChatCards.parse(it).body })?.let {
             local(question, it)
@@ -1122,7 +1126,7 @@ class AssistantChatActivity : ComponentActivity() {
         val online = AiOnline.enabled(app) && !sees
         val budget = if (online) 24_000 else AiModel.contextChars(app) * listOf(2, 3, 4)[ChatStore.memoryLevel(app).coerceIn(0, 2)] / 4
         val memory = ChatStore.memory(app)
-        val system = ChatLogic.SYSTEM + ChatSettings.system(app) + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)]
+        val system = ChatLogic.SYSTEM + ChatSettings.system(app) + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)] + DabirehBridge.knowledge(app, question)
         // جستجو روی نخ جدا، تا صف مدل معطل اینترنت نماند
         Thread {
             var note = ""

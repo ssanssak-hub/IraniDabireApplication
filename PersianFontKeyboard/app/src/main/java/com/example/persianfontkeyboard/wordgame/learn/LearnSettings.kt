@@ -60,10 +60,26 @@ object LearnSettings {
     fun vavAsO(c: Context) = p(c).getBoolean("vav_o", false)
     fun setVavAsO(c: Context, v: Boolean) = p(c).edit().putBoolean("vav_o", v).apply()
 
+    /** دو «ی» ← iy و خروجی فارسی با یک «ی» (پیش‌فرض روشن). */
+    fun yyRule(c: Context) = p(c).getBoolean("yy_rule", true)
+    fun setYyRule(c: Context, v: Boolean) { p(c).edit().putBoolean("yy_rule", v).apply(); loadRules(c) }
+
+    /** گزینش کاربر برای واژه‌های دوگانه (خود، روی، خوی، پهلوی). */
+    fun homograph(c: Context, word: String) = p(c).getInt("homo_$word", 0)
+    fun setHomograph(c: Context, word: String, i: Int) { p(c).edit().putInt("homo_$word", i).apply(); loadRules(c) }
+
+    /** دفتر خطاها: هر خط «فارسی، غلط، درست». */
+    fun errorLog(c: Context) = p(c).getString("error_log", "").orEmpty()
+    fun addError(c: Context, fa: String, wrong: String, right: String) {
+        val lines = (errorLog(c).lines() + "$fa\t$wrong\t$right").filter { it.isNotBlank() }.takeLast(500)
+        p(c).edit().putString("error_log", lines.joinToString("\n")).apply()
+    }
+    fun clearErrors(c: Context) = p(c).edit().remove("error_log").apply()
+
     // فهرست‌های استثنا: فقط تفاوت با پیش‌فرض ذخیره می‌شود تا واژه‌های تازهٔ برنامه هم برسند
     private val listKeys = listOf("man_add", "man_del", "ye_add", "ye_del")
     private val boolKeys = listOf("igi_rule", "man_rule", "drop_ye_rule", "uv_rule", "ezafe_rule", "shenase_rule",
-        "auto_fix_kg", "vav_o", "zal_rule", "loose_latin")
+        "auto_fix_kg", "vav_o", "yy_rule", "zal_rule", "loose_latin")
 
     private fun words(c: Context, key: String) =
         p(c).getString(key, "").orEmpty().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -97,7 +113,10 @@ object LearnSettings {
         DabirehCore.shenaseDefault = shenaseRule(c)
         DabirehCore.fixKgDefault = autoFixKg(c)
         DabirehCore.vavAsO = vavAsO(c)
+        DabirehCore.yyDefault = yyRule(c)
+        DabirehWords.choice = DabirehWords.homographs.keys.associateWith { homograph(c, it) }
         DabirehCore.sharedExceptions = exceptionMap(c)
+        DabirehWords.userReverse = exceptions(c).associate { it.second to it.first }
         DabirehCore.setRuleLists(ruleList(c, true), ruleList(c, false))
     }
 

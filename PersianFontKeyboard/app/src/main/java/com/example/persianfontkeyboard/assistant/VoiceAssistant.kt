@@ -239,6 +239,8 @@ class VoiceAssistant(
             }.start()
             return
         }
+        val dabireh = if (core.inConversation) null else DabirehBridge.run(act, command)
+        if (dabireh != null) { answer(Reply(dabireh), text, id); return }
         val reply = if (command.isEmpty()) Reply("بله؟", true) else core.handle(command)
         if (reply.unknown && AssistantPrefs.flag(context, "useModel", false) && AiModel.file(context).exists()) askModel(command, reply, text, id)
         else answer(reply, text, id)

@@ -14,6 +14,7 @@ import com.example.persianfontkeyboard.dictionary.DictionaryRepository
 import com.example.persianfontkeyboard.dictionary.WordEntity
 import com.example.persianfontkeyboard.dictionary.reindexed
 import com.example.persianfontkeyboard.wordgame.learn.DabirehCore
+import com.example.persianfontkeyboard.wordgame.learn.DabirehWords
 import com.example.persianfontkeyboard.wordgame.learn.LearnSettings
 import kotlinx.coroutines.runBlocking
 
@@ -150,21 +151,28 @@ object DabirehWrite {
         if (marks.containsMatchIn(word)) return Result(DabirehCore.persianToKeys(word, ezafe = ez, shenase = sh), said, false)
         val own = pairs(c, "say")
         var guessed = false
-        fun one(token: String): String {
+        fun one(token: String, double: String? = null): String {
             val w = token.removeSuffix(DabirehCore.EZAFE.toString()).removeSuffix(DabirehCore.YE.toString())
-            if (w != token) return DabirehCore.withEzafe(one(w), token)
+            if (w != token) return DabirehCore.withEzafe(one(w, double), token)
             if (w == "و") return "P"
             // استثناهای شخصی مبدل در دستیار هم مقدم‌اند
             own0[DabirehCore.canonPersian(w)]?.let { return it }
+            if (double != null && own[w] == null) return double
             if (w == "برای" && own[w] == null) return "bArayI"
             if (own[w] == null) DabirehCore.knownKeys(w, sh)?.let { return it }
+            if (own[w] == null) DabirehWords.lessonKeys(w)?.let { return it }
             val said = own[w] ?: COMMON[w]
             if (own[w] == null) dictionary(c, w)?.let { return it }
             if (said == null) { guessed = true; return DabirehCore.persianToKeys(w, shenase = sh) }
             if (said.startsWith("@")) return said.drop(1)
             return if (DabirehCore.isArabicScript(said)) DabirehCore.persianToKeys(said) else latinKeys(c, said)
         }
-        val keys = own[plain]?.let { one(plain) } ?: dictionary(c, plain) ?: DabirehCore.punct(DabirehCore.faWord.replace(plain) { one(it.value) })
+        val keys = own[plain]?.let { one(plain) } ?: dictionary(c, plain) ?: DabirehCore.punct(run {
+            val tokens = DabirehCore.faWord.findAll(plain).map { it.value.removeSuffix(DabirehCore.EZAFE.toString()).removeSuffix(DabirehCore.YE.toString()) }.toList()
+            val doubles = DabirehWords.resolve(tokens)
+            var n = 0
+            DabirehCore.faWord.replace(plain) { one(it.value, doubles.getOrNull(n++)?.keys) }
+        })
         return Result(keys, said, guessed)
     }
 
