@@ -678,13 +678,10 @@ object EmojiFontManager {
      * مثل بقیهٔ فونت‌های دانلودی رمزنگاری‌شده نصب می‌شود و در همین فهرست (انتخاب / حذف) می‌آید.
      * تا وقتی نصب است دوباره دانلود نمی‌شود؛ فقط پس از حذف می‌توان دوباره دانلودش کرد.
      */
-    const val IPHONE_URL = "https://github.com/Keinta15/Magisk-iOS-Emoji/releases/download/v26.4/Magisk_iOS_Emoji_26.4.zip"
+    const val IPHONE_URL = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/download/speech-models/emoji-ios-17.4.zip"
     /** برچسب نسخهٔ همان آدرس ثابت بالا؛ وقتی بررسی Releases ممکن نباشد برای نصب همین نسخه ثبت می‌شود. */
-    const val IPHONE_DEFAULT_TAG = "v26.4"
-    /** Releases مخزن؛ برای پیدا کردن نسخهٔ تازه (اگر صاحب اثر به‌روزرسانی کند و لینک بالا از کار بیفتد). */
-    private const val IPHONE_LATEST_API = "https://api.github.com/repos/Keinta15/Magisk-iOS-Emoji/releases/latest"
-    private const val IPHONE_LIST_API = "https://api.github.com/repos/Keinta15/Magisk-iOS-Emoji/releases?per_page=5"
-    const val IPHONE_RELEASES_PAGE = "https://github.com/Keinta15/Magisk-iOS-Emoji/releases"
+    const val IPHONE_DEFAULT_TAG = "17.4"
+    const val IPHONE_RELEASES_PAGE = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/tag/speech-models"
     /** نام فایل ثابت برای ورودی نصب‌شده (کلید فهرست)؛ برای سازگاری با نصب‌های قبلی تغییر نکرده است. */
     const val IPHONE_FILE = "Emoji-lO.17.4.ttf"
     private const val KEY_IPHONE_TAG = "iphone_installed_tag"
@@ -720,68 +717,9 @@ object EmojiFontManager {
     /** نتیجهٔ بررسی به‌روزرسانی؛ [available] یعنی نسخهٔ نصب‌شده با آخرین Release فرق دارد. */
     class IphoneUpdate(val available: Boolean, val latest: IphoneRelease, val installedTag: String)
 
-    private fun httpJson(url: String): String? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        return try {
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 20000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", "DabireIrani-App")
-            conn.setRequestProperty("Accept", "application/vnd.github+json")
-            if (conn.responseCode != 200) null else conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-        } finally {
-            conn.disconnect()
-        }
-    }
+    /** Fixed link in our own repo; to ship a new version change IPHONE_URL and IPHONE_DEFAULT_TAG. */
+    fun fetchIphoneLatest(): IphoneRelease? = IphoneRelease(IPHONE_DEFAULT_TAG, IPHONE_URL, 0L)
 
-    private fun parseRelease(o: JSONObject): IphoneRelease? {
-        if (o.optBoolean("draft", false)) return null
-        val tag = o.optString("tag_name", "").trim()
-        val assets = o.optJSONArray("assets") ?: return null
-        var best: JSONObject? = null
-        for (i in 0 until assets.length()) {
-            val a = assets.optJSONObject(i) ?: continue
-            val name = a.optString("name", "")
-            if (!name.endsWith(".zip", true)) continue
-            // فایل اصلی ایموجی آیفون (Magisk_iOS_Emoji_*.zip) بر بقیهٔ ZIPها ترجیح دارد
-            if (best == null || (name.contains("emoji", true) && !best.optString("name", "").contains("emoji", true))) best = a
-        }
-        val a = best ?: return null
-        val url = a.optString("browser_download_url", "")
-        if (tag.isEmpty() || url.isEmpty()) return null
-        return IphoneRelease(tag, url, a.optLong("size", 0L))
-    }
-
-    /**
-     * آخرین Release مخزن را می‌خواند (روی نخ پس‌زمینه صدا بزنید). null = اینترنت/گیت‌هاب در دسترس نبود
-     * یا Release قابل‌استفاده‌ای پیدا نشد؛ در این حالت از آدرس ثابت [IPHONE_URL] استفاده می‌شود.
-     */
-    fun fetchIphoneLatest(): IphoneRelease? {
-        try {
-            httpJson(IPHONE_LATEST_API)?.let { body ->
-                parseRelease(JSONObject(body))?.let { return it }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "iphone latest release failed", e)
-        }
-        return try {
-            val arr = JSONArray(httpJson(IPHONE_LIST_API) ?: return null)
-            var found: IphoneRelease? = null
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                if (o.optBoolean("prerelease", false)) continue
-                found = parseRelease(o)
-                if (found != null) break
-            }
-            found
-        } catch (e: Exception) {
-            Log.w(TAG, "iphone release list failed", e)
-            null
-        }
-    }
-
-    /** برچسب نسخهٔ نصب‌شده؛ خالی = نامعلوم (مثلاً نصب از آدرس قدیمی). */
     fun iphoneInstalledTag(c: Context): String = prefs(c).getString(KEY_IPHONE_TAG, "") ?: ""
 
     /**

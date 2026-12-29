@@ -271,7 +271,7 @@ class AppKeyboardAttach(
         if (!visible) setVisible(true)      // کیبورد گوشی بسته و پنل پایین باز می‌شود
         if (emojiEmbedded != null) return
         val h = (act.resources.displayMetrics.heightPixels * 0.40f).toInt().coerceIn(dp(250), dp(400))
-        val e = EmojiPicker.embed(act, { target }, onSticker = { stickerSender?.invoke() }, onGif = gifSender) { closeEmoji() }
+        val e = EmojiPicker.embed(act, { target }, onSticker = stickerSender, onGif = gifSender) { closeEmoji() }
         emojiEmbedded = e
         emojiFrame.removeAllViews()
         emojiFrame.addView(e.view, FrameLayout.LayoutParams(-1, h))
