@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.security.AppLock
 import com.example.persianfontkeyboard.tvradio.TvRadioReminderWorker
 
 import android.Manifest
@@ -156,13 +157,16 @@ object TvrReminders {
         )
         val soon = r.startMs > System.currentTimeMillis()
         val time = TvrEpg.hhmm(r.startMs)
+        // با قفل برنامه روشن، نام کانال و برنامه در اعلان نمی‌آید
+        val hideNames = AppLock.isEnabled(app)
         val n = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle(
-                if (soon) AppLang.t("📺 به‌زودی: ${r.title}", "📺 Starting soon: ${r.title}")
+                if (hideNames) AppLang.t("📺 یادآور برنامه", "📺 Programme reminder")
+                else if (soon) AppLang.t("📺 به‌زودی: ${r.title}", "📺 Starting soon: ${r.title}")
                 else AppLang.t("📺 شروع شد: ${r.title}", "📺 Now on: ${r.title}")
             )
-            .setContentText(r.channelName + " • " + (if (AppLang.isEnglish) time else TehranTime.faDigits(time)))
+            .setContentText((if (hideNames) "" else r.channelName + " • ") + (if (AppLang.isEnglish) time else TehranTime.faDigits(time)))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

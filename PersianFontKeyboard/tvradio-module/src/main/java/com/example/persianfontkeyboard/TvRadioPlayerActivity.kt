@@ -280,6 +280,7 @@ class TvRadioPlayerActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         TvrAdultPrivacy.onStart()
+        TvrMore.playerStarted(this)
         if (retryAfterSettings) {
             // برگشتیم از تنظیمات تاریخ/ساعت یا VPN: پخش را دوباره امتحان کن
             retryAfterSettings = false
@@ -290,6 +291,7 @@ class TvRadioPlayerActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        TvrMore.playerStopped(this)
         wasPlaying = player?.playWhenReady ?: false
         // بستن پنجرهٔ تصویر در تصویر هم onStop را صدا می‌زند؛ آن‌جا باید پخش (و اتصال کانال) تمام شود
         if (inPip) finish() else if (isRadio()) handOffRadio() else if (!audioOnly) player?.pause()

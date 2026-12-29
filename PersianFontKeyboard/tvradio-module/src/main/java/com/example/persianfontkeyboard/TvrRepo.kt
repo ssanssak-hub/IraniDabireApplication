@@ -255,17 +255,25 @@ object TvrRepo {
      * آدرس‌های جایگزین برای پلی‌لیست‌های کشوری iptv-org (وقتی github.io در دسترس نیست).
      * اگر آدرس جایگزین هم باز نشود، همان خطای آدرس اصلی گزارش می‌شود و نسخهٔ ذخیره‌شده نمایش داده می‌شود.
      */
-    private fun mirrorsOf(p: TvrPreset): List<String> {
-        val marker = "/countries/"
-        val i = p.url.indexOf(marker)
-        val iptvOrg: List<String> = if (i < 0 || !p.url.endsWith(".m3u") || !p.url.startsWith("https://iptv-org.github.io/")) emptyList() else {
-            val cc = p.url.substring(i + marker.length)
-            listOf(
-                "https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/$cc",
-                "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/$cc"
-            )
+    internal fun mirrorsOf(p: TvrPreset): List<String> {
+        val extra = ArrayList<String>()
+        if (!TvrPresets.isAdult(p.id)) {
+            val site = "https://iptv-org.github.io/iptv/"
+            if (p.url.startsWith(site)) {
+                // همان فایل از شاخهٔ gh-pages
+                extra.add("https://raw.githubusercontent.com/iptv-org/iptv/gh-pages/" + p.url.removePrefix(site))
+                val marker = "/countries/"
+                val i = p.url.indexOf(marker)
+                if (i >= 0) {
+                    val cc = p.url.substring(i + marker.length)
+                    extra.add("https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/$cc")
+                    extra.add("https://raw.githubusercontent.com/iptv-org/iptv/master/streams/$cc")
+                }
+            }
+            val freeTv = "https://raw.githubusercontent.com/Free-TV/IPTV/master/"
+            if (p.url.startsWith(freeTv)) extra.add("https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/" + p.url.removePrefix(freeTv))
         }
-        return p.mirrors + iptvOrg
+        return (p.mirrors + extra).distinct()
     }
 
     /**

@@ -460,7 +460,7 @@ class TvRadioActivity : AppCompatActivity() {
     }
 
     private fun shown(): List<StreamItem> {
-        val base = baseList()
+        val base = TvrMore.filter(this, baseList())
         val c = category ?: return base
         return base.filter { it.info.category == c }
     }
@@ -472,6 +472,13 @@ class TvRadioActivity : AppCompatActivity() {
 
     private fun buildScopeChips() {
         scopeRow.removeAllViews()
+        if (TvrMore.kids(this)) {
+            scope = Scope.ALL
+            country = null
+            category = null
+            scopeRow.addView(chip("🔒 " + AppLang.t("خروج از حالت کودک", "Exit kids mode"), false) { TvrMore.exitKids(this) { refreshUi() } })
+            return
+        }
         fun add(label: String, s: Scope) = scopeRow.addView(chip(label, scope == s) {
             scope = s
             country = null
@@ -496,7 +503,7 @@ class TvRadioActivity : AppCompatActivity() {
 
     private fun refreshList() {
         TvrAdultPrivacy.applySecure(this, TvrAdultTools.secureScreen(this) && TvrParental.adultVisible(this))
-        val base = baseList()
+        val base = TvrMore.filter(this, baseList())
         // چیپ‌های دسته‌بندی فقط شامل دسته‌هایی است که در این نما کانال دارند
         val counts = LinkedHashMap<StreamCategory, Int>()
         for (c in StreamCategory.values()) {
@@ -694,6 +701,7 @@ class TvRadioActivity : AppCompatActivity() {
     }
 
     private fun showChannelMenu(item: StreamItem) {
+        if (TvrMore.kids(this)) return
         val fav = TvrStore.favorites(this).contains(item.key)
         val labels = arrayOf(
             if (fav) AppLang.t("حذف از علاقه‌مندی‌ها", "Remove from favorites") else AppLang.t("⭐ افزودن به علاقه‌مندی‌ها", "⭐ Add to favorites"),
@@ -702,7 +710,10 @@ class TvRadioActivity : AppCompatActivity() {
             AppLang.t("ℹ لینک‌ها و جزئیات", "ℹ Links and details"),
             AppLang.t("🎛 پیش‌تنظیم ترجمه و دوبله…", "🎛 Translation & dubbing preset…"),
             AppLang.t("🩺 بررسی این کانال", "🩺 Check this channel"),
-            AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)")
+            AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)"),
+            AppLang.t("📂 افزودن به پوشه…", "📂 Add to folder…"),
+            AppLang.t("📝 یادداشت", "📝 Note"),
+            AppLang.t("🙈 پنهان‌کردن این کانال", "🙈 Hide this channel")
         )
         AlertDialog.Builder(this)
             .setTitle(item.name)
@@ -721,6 +732,9 @@ class TvRadioActivity : AppCompatActivity() {
                         val ch = item.best
                         StreamDiagnose.show(this, item.name, ch.url, TvrRepo.headersFor(this, item, ch))
                     }
+                    7 -> TvrMore.setFolder(this, item) { refreshList() }
+                    8 -> TvrMore.note(this, item)
+                    9 -> TvrMore.hide(this, item) { refreshList() }
                     6 -> TvrUpdateUi.flagFromList(this, item) { all = TvrRepo.current; refreshUi() }
                 }
             }
@@ -771,6 +785,10 @@ class TvRadioActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ منو
 
     private fun showMenu() {
+        if (TvrMore.kids(this)) {
+            TvrMore.exitKids(this) { refreshUi() }
+            return
+        }
         val labels = arrayOf(
             AppLang.t("📡 منبع‌های فهرست کانال‌ها", "📡 Channel list sources"),
             AppLang.t("🔑 اشتراک‌ها و رمزهای من", "🔑 My subscriptions and passwords"),
@@ -794,7 +812,15 @@ class TvRadioActivity : AppCompatActivity() {
             AppLang.t("⚙ به‌روزرسانی خودکار و لینک‌های مرده", "⚙ Auto-update and dead links"),
             AppLang.t("🗂 مخزن‌های من (گیت‌هاب / هاگینگ‌فیس)", "🗂 My repositories (GitHub / Hugging Face)"),
             AppLang.t("📊 گزارش آخرین به‌روزرسانی", "📊 Last update report"),
-            AppLang.t("🧰 ابزارهای ۱۸+ (اختیاری)", "🧰 18+ tools (optional)")
+            AppLang.t("🧰 ابزارهای ۱۸+ (اختیاری)", "🧰 18+ tools (optional)"),
+            AppLang.t("📶 وضعیت منبع‌ها (سالم / منقضی)", "📶 Source status (working / expired)"),
+            AppLang.t("💾 پشتیبان علاقه‌مندی‌ها (کپی)", "💾 Back up favorites (copy)"),
+            AppLang.t("♻ بازیابی علاقه‌مندی‌ها از کلیپ‌بورد", "♻ Restore favorites from clipboard"),
+            AppLang.t("🎲 کانال شانسی از علاقه‌مندی‌ها", "🎲 Random favorite channel"),
+            AppLang.t("📦 مخزن‌های آماده (دریافت لینک تازه)", "📦 Ready repositories (get new links)"),
+            AppLang.t("▶ ادامهٔ آخرین کانال", "▶ Resume last channel"),
+            AppLang.t("📊 آمار فهرست", "📊 List statistics"),
+            AppLang.t("✨ ابزارهای تازه (پوشه، کودک، مصرف، …)", "✨ More tools (folders, kids, usage, …)")
         )
         AlertDialog.Builder(this)
             .setItems(labels) { _, which ->
@@ -823,6 +849,22 @@ class TvRadioActivity : AppCompatActivity() {
                     19 -> TvrUpdateUi.showRepos(this) { load(true, true) }
                     20 -> TvrUpdateUi.showLast(this)
                     21 -> TvrAdultTools.showDialog(this, { load(false) }, { refreshUi() })
+                    22 -> TvrExtraTools.checkSources(this)
+                    23 -> TvrExtraTools.backupFavorites(this)
+                    24 -> TvrExtraTools.restoreFavorites(this) { refreshUi() }
+                    25 -> {
+                        val pick = TvrExtraTools.randomFavorite(this, all)
+                        if (pick != null) open(pick)
+                        else toast(AppLang.t("کانال علاقه‌مندیِ قابل پخشی نیست", "No playable favorite channel"))
+                    }
+                    26 -> TvrReadyRepos.show(this) { load(true, true) }
+                    27 -> {
+                        val last = TvrExtraTools.lastWatched(this, all)
+                        if (last != null) open(last)
+                        else toast(AppLang.t("هنوز کانالی ندیده‌اید", "You haven't watched a channel yet"))
+                    }
+                    28 -> TvrExtraTools.showStats(this, all)
+                    29 -> TvrMore.menu(this, all) { refreshUi() }
                     16 -> {
                         val favs = TvrStore.favorites(this)
                         val favItems = all.filter { it.key in favs }

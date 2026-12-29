@@ -275,6 +275,12 @@ class TvrRadioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         show()
+        // ویجت («mine») هنگام قفل بودن برنامه پخش را شروع نمی‌کند؛ زنگ و ضبط زمان‌بندی‌شده دست‌نخورده‌اند
+        if (intent?.action == "mine" && TvrLock.isLockedNow(this)) {
+            android.widget.Toast.makeText(this, AppLang.t("اول قفل برنامه را باز کنید", "Unlock the app first"), android.widget.Toast.LENGTH_LONG).show()
+            if (player == null) end()
+            return START_NOT_STICKY
+        }
         // انتخاب دستی ایستگاه، حالت هوشمند را خاموش می‌کند
         if (intent?.action in listOf("play", "mine", "alarm", "remind", "next", "prev")) smart = false
         when (intent?.action) {
