@@ -14,10 +14,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -308,7 +306,8 @@ object MenuActionsHelper {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 18), dp(activity, 14), dp(activity, 18), dp(activity, 12))
         }
-        root.addView(body, LinearLayout.LayoutParams(-1, -2))
+        // محتوای بلند باید اسکرول شود تا دکمه‌های پایین کارت از صفحه بیرون نمانند
+        root.addView(android.widget.ScrollView(activity).apply { addView(body) }, LinearLayout.LayoutParams(-1, -2))
 
         val dialog = AlertDialog.Builder(activity).setView(root).create()
         dialog.setOnShowListener {
@@ -404,7 +403,7 @@ object MenuActionsHelper {
                 layoutDirection = AppLang.layoutDirection
                 val gap = dp(activity, 4)
                 listOf(
-                    AppLang.t("نسخه ${TehranTime.faDigits(AppInfo.fullVersion)}", "Version ${TehranTime.faDigits(AppInfo.fullVersion)}"),
+                    AppLang.t("نسخه ${ver(AppInfo.fullVersion)}", "Version ${AppInfo.fullVersion}"),
                     AppLang.t("رایگان", "Free"),
                     AppLang.t("بدون تبلیغ", "No ads")
                 ).forEach { label ->
@@ -430,7 +429,7 @@ object MenuActionsHelper {
         val appCard = cardContainer(activity)
         appCard.addView(infoRow(activity, AppLang.t("نام نرم‌افزار", "Software name"), activity.getString(R.string.app_name)))
         appCard.addView(thinDivider(activity))
-        appCard.addView(infoRow(activity, AppLang.t("نسخه", "Version"), TehranTime.faDigits(AppInfo.fullVersion)))
+        appCard.addView(infoRow(activity, AppLang.t("نسخه", "Version"), AppLang.t(ver(AppInfo.fullVersion), AppInfo.fullVersion)))
         appCard.addView(thinDivider(activity))
         appCard.addView(infoRow(activity, AppLang.t("شناسهٔ بسته", "Package ID"), StoreLinks.PACKAGE_ID, ltr = true))
         appCard.addView(thinDivider(activity))
@@ -472,6 +471,7 @@ object MenuActionsHelper {
             LinearLayout.LayoutParams(-1, -2)
         )
 
+        InfoExtras.developer(activity, shell.body, FEEDBACK_EMAIL)
         shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("باشه", "OK"), onPrimary = { shell.dialog.dismiss() }))
 
         MainMenuApply.show(shell.dialog, MenuTarget.ABOUT_DEV)
@@ -543,6 +543,8 @@ object MenuActionsHelper {
             LinearLayout.LayoutParams(-1, -2)
         )
 
+        InfoExtras.creators(activity, shell.body, GITHUB_URL)
+
         // ─────────────── دکمه بستن ───────────────
         shell.body.addView(
             buttonRow(
@@ -563,7 +565,7 @@ object MenuActionsHelper {
             activity = activity,
             emoji = "📜",
             title = activity.getString(R.string.about_app_title),
-            subtitle = AppLang.t("نسخه ${AppInfo.fullVersion}", "Version ${AppInfo.fullVersion}")
+            subtitle = AppLang.t("نسخه ${ver(AppInfo.fullVersion)}", "Version ${AppInfo.fullVersion}")
         )
 
         // ─────────────── معرفی ───────────────
@@ -672,6 +674,8 @@ object MenuActionsHelper {
             LinearLayout.LayoutParams(-1, -2)
         )
 
+        InfoExtras.about(activity, shell.body)
+
         // ─────────────── دکمه ───────────────
         shell.body.addView(
             buttonRow(
@@ -685,6 +689,10 @@ object MenuActionsHelper {
     }
 
     // =========================== بروزرسانی ===========================
+
+    /** رقم فارسی فقط در رابط فارسی. */
+    private fun ver(v: String): String = AppLang.t(TehranTime.faDigits(v), v)
+
 
     /**
      * «استعلام نسخهٔ جدید»: دو گزینه دارد — استعلام دستی (همین الان) و استعلام خودکار
@@ -700,7 +708,7 @@ object MenuActionsHelper {
             activity = activity,
             emoji = "🔄",
             title = AppLang.t("استعلام نسخهٔ جدید", "Check for a new version"),
-            subtitle = AppLang.t("نسخهٔ نصب‌شده: ${TehranTime.faDigits(AppInfo.fullVersion)}", "Installed version: ${TehranTime.faDigits(AppInfo.fullVersion)}")
+            subtitle = AppLang.t("نسخهٔ نصب‌شده: ${ver(AppInfo.fullVersion)}", "Installed version: ${ver(AppInfo.fullVersion)}")
         )
 
         // ─── ۱) استعلام دستی ───
@@ -747,6 +755,7 @@ object MenuActionsHelper {
             }
         }
         shell.body.addView(autoSwitch, LinearLayout.LayoutParams(-1, -2))
+        UpdateExtras.addTo(activity, shell.body)
 
         shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("بستن", "Close"), onPrimary = { shell.dialog.dismiss() }))
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
@@ -814,6 +823,7 @@ object MenuActionsHelper {
 
         UpdateChecker.checkForUpdate(activity) { result ->
             try { if (loadingDialog?.isShowing == true) loadingDialog.dismiss() } catch (_: Exception) {}
+            UpdateExtras.record(activity.applicationContext, result)
             if (!activity.isAlive()) return@checkForUpdate
 
             when (result) {
@@ -835,9 +845,9 @@ object MenuActionsHelper {
             headerEnd = 0xFF388E3C.toInt()
         )
         shell.body.addView(paragraph(activity, AppLang.t("شما از آخرین نسخه استفاده می‌کنید.", "You are using the latest version.")))
-        shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), TehranTime.faDigits(AppInfo.fullVersion)))
+        shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), ver(AppInfo.fullVersion)))
         if (info.latestVersion.isNotEmpty()) {
-            shell.body.addView(infoRow(activity, AppLang.t("آخرین نسخهٔ منتشرشده", "Latest published version"), TehranTime.faDigits(info.latestVersion)))
+            shell.body.addView(infoRow(activity, AppLang.t("آخرین نسخهٔ منتشرشده", "Latest published version"), ver(info.latestVersion)))
         }
         addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("باشه", "OK"), onPrimary = { shell.dialog.dismiss() }))
@@ -855,6 +865,10 @@ object MenuActionsHelper {
             headerEnd = 0xFFE53935.toInt()
         )
         shell.body.addView(paragraph(activity, message))
+        shell.body.addView(primaryButton(activity, AppLang.t("تلاش دوباره", "Try again")) {
+            shell.dialog.dismiss()
+            showCheckingDialog(activity)
+        }, LinearLayout.LayoutParams(-1, -2))
         shell.body.addView(buttonRow(
             activity,
             primaryLabel = AppLang.t("باشه", "OK"),
@@ -874,16 +888,17 @@ object MenuActionsHelper {
             activity = activity,
             emoji = "🚀",
             title = AppLang.t("بروزرسانی موجود است", "Update available"),
-            subtitle = AppLang.t("نسخه ${info.latestVersion}", "Version ${info.latestVersion}"),
+            subtitle = if (info.fromStore) AppLang.t("نسخهٔ تازه در فروشگاه", "A new version in the store")
+                else AppLang.t("نسخه ${ver(info.latestVersion)}", "Version ${info.latestVersion}"),
             headerStart = 0xFF1565C0.toInt(),
             headerEnd = 0xFF1E88E5.toInt()
         )
 
-        shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), TehranTime.faDigits(AppInfo.fullVersion)))
+        shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), ver(AppInfo.fullVersion)))
         shell.body.addView(infoRow(
             activity,
             if (info.fromStore) AppLang.t("شمارهٔ ساخت جدید", "New build number") else AppLang.t("نسخه جدید", "New version"),
-            TehranTime.faDigits(info.latestVersion)
+            ver(info.latestVersion)
         ))
         if (!info.fromStore) addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
         if (info.fileSize > 0) {
@@ -921,6 +936,8 @@ object MenuActionsHelper {
                 }
             ))
         }
+
+        UpdateExtras.addAvailable(activity, shell.body, info)
 
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
@@ -968,58 +985,25 @@ object MenuActionsHelper {
         )
 
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_feedback, null)
-        val radioGroup = view.findViewById<RadioGroup>(R.id.radioFeedbackType)
-        val editText = view.findViewById<EditText>(R.id.editFeedbackText)
+        val form = FeedbackForm(activity, view)
         shell.body.addView(view, LinearLayout.LayoutParams(-1, -2))
 
         shell.body.addView(buttonRow(
             activity,
-            primaryLabel = AppLang.t("ارسال", "Send"),
-            onPrimary = {
-                val typeLabel = when (radioGroup.checkedRadioButtonId) {
-                    R.id.radioSuggestion -> AppLang.t("پیشنهاد", "Suggestion")
-                    R.id.radioComplaint -> AppLang.t("انتقاد", "Criticism")
-                    R.id.radioBug -> AppLang.t("اعلام مشکل / باگ", "Report a problem / bug")
-                    else -> AppLang.t("سایر", "Other")
-                }
-                val text = editText.text.toString().trim()
-                if (text.isEmpty()) {
-                    Toast.makeText(activity, AppLang.t("لطفاً متن پیام را وارد کنید", "Please enter the message text"), Toast.LENGTH_SHORT).show()
-                } else {
-                    sendFeedbackEmail(activity, typeLabel, text)
-                    shell.dialog.dismiss()
-                }
-            },
-            secondaryLabel = AppLang.t("انصراف", "Cancel"),
+            primaryLabel = AppLang.t("ارسال با ایمیل", "Send by email"),
+            onPrimary = { if (form.sendEmail(FEEDBACK_EMAIL)) shell.dialog.dismiss() },
+            secondaryLabel = AppLang.t("بستن", "Close"),
             onSecondary = { shell.dialog.dismiss() }
         ))
 
         MainMenuApply.show(shell.dialog, MenuTarget.FEEDBACK)
     }
 
-    private fun sendFeedbackEmail(activity: Activity, type: String, body: String) {
-        val intent = Intent(Intent.ACTION_SENDTO).apply {
-            data = Uri.parse("mailto:")
-            putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
-            putExtra(Intent.EXTRA_SUBJECT, AppLang.t("بازخورد دبیره ایرانی - $type", "Iranian Script feedback - $type"))
-            putExtra(Intent.EXTRA_TEXT, body)
-        }
-        try {
-            activity.startActivity(Intent.createChooser(intent, AppLang.t("ارسال بازخورد از طریق ایمیل", "Send feedback by email")))
-        } catch (e: Exception) {
-            Toast.makeText(activity, AppLang.t("برنامه‌ی ایمیل روی دستگاه پیدا نشد", "No email app was found on the device"), Toast.LENGTH_SHORT).show()
-        }
-    }
-
     // =========================== نسخه وب ===========================
 
     fun openWebVersion(activity: Activity) {
-        // اگر کاربر ظاهر منو را برای این بخش فعال کرده باشد، پیش از باز شدن مرورگر یک کارت هم‌ظاهر با منو نشان داده می‌شود
-        if (MainMenuApply.isOn(activity, MenuTarget.WEB_VERSION)) {
-            showWebVersionDialog(activity)
-        } else {
-            openUrl(activity, WEBSITE_URL)
-        }
+        // کارت همیشه نشان داده می‌شود تا گزینه‌های رونوشت، QR و میان‌بر در دسترس باشند
+        showWebVersionDialog(activity)
     }
 
     private fun showWebVersionDialog(activity: Activity) {
@@ -1042,6 +1026,7 @@ object MenuActionsHelper {
                 openUrl(activity, WEBSITE_URL)
             }
         )
+        InfoExtras.web(activity, shell.body, WEBSITE_URL)
         shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("بستن", "Close"), onPrimary = { shell.dialog.dismiss() }))
         MainMenuApply.show(shell.dialog, MenuTarget.WEB_VERSION)
     }

@@ -227,6 +227,11 @@ object SpeechQuick {
             }
             SttDialog(act)
         }
-        d.show(ownScript = ownScript) { pick -> if (pick.text.isNotEmpty()) onText(pick.text) }
+        d.show(ownScript = ownScript) { pick ->
+            if (pick.text.isNotEmpty()) {
+                onText(pick.text)
+                SpeakingVoice.onDictated(ctx, pick.text)
+            }
+        }
     }
 }

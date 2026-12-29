@@ -56,7 +56,13 @@ object SpeakingAppDialog {
             AppLang.t("• کشیدن انگشت روی صفحه: کاوش و شنیدن موارد زیر انگشت\n\n", "• Sliding your finger on the screen: explore and hear items under your finger\n\n") +
             AppLang.t("برای آموزش کامل و تمرین، از تنظیمات TalkBack گزینهٔ «آموزش TalkBack» را باز کنید.", "For full training and practice, open “TalkBack tutorial” in TalkBack's settings.")
 
-    fun show(act: AppCompatActivity, mainText: () -> String = { "" }) {
+    fun show(
+        act: AppCompatActivity,
+        stt: com.example.persianfontkeyboard.dictionary.SttDialog,
+        box: android.widget.EditText,
+        insert: (String) -> Unit,
+        mainText: () -> String = { "" }
+    ) {
         fun dp(v: Int) = (v * act.resources.displayMetrics.density).toInt()
 
         val col = LinearLayout(act).apply {
@@ -160,6 +166,35 @@ object SpeakingAppDialog {
                 Toast.LENGTH_SHORT
             ).show()
         }
+
+        // ── گفتن با صدا (موتور تبدیل صدا به متن) ──
+        col.addView(text(AppLang.t("گفتن با صدا", "Voice typing"), 14f, bold = true, top = 14))
+        toggle(
+            AppLang.t("بازخوانی متن دیکته‌شده", "Read back dictated text"),
+            AppLang.t("پس از هر دیکته (حتی با کلید میکروفون کیبورد)، TalkBack متن نوشته‌شده را می‌خواند.", "After each dictation (including the keyboard mic key), TalkBack reads what was typed."),
+            SpeakingVoice.readBack(act)
+        ) { SpeakingVoice.setReadBack(act, it) }.forEach { col.addView(it) }
+        col.addView(button(AppLang.t("🎙 بگویید تا بنویسم", "🎙 Speak and I'll write")) {
+            SpeechQuick.listen(act, stt) { insert(it) }
+        })
+        col.addView(button(AppLang.t("🔁 دیکتهٔ پیوسته (برای پایان بگویید «تمام»)", "🔁 Continuous dictation (say “stop” to end)")) {
+            SpeakingVoice.dictateContinuously(act, stt, insert)
+        })
+        col.addView(button(AppLang.t("🗣 فرمان صوتی", "🗣 Voice command")) {
+            SpeakingVoice.listenCommand(act, stt, box, insert)
+        })
+        col.addView(text(SpeakingVoice.help(), 10.5f, top = 0))
+
+        val signature = android.widget.EditText(act).apply {
+            hint = AppLang.t("متن امضا (با گفتن «امضا» نوشته می‌شود)", "Signature (say “signature” to insert it)")
+            textSize = 12.5f
+            setText(SpeakingVoice.signature(act))
+        }
+        col.addView(signature)
+        col.addView(button(AppLang.t("ذخیرهٔ امضا", "Save signature")) {
+            SpeakingVoice.setSignature(act, signature.text.toString())
+            Toast.makeText(act, AppLang.t("ذخیره شد", "Saved"), Toast.LENGTH_SHORT).show()
+        })
 
         // ── دکمه‌ها ──
         col.addView(text(AppLang.t("ابزارها", "Tools"), 14f, bold = true, top = 14))

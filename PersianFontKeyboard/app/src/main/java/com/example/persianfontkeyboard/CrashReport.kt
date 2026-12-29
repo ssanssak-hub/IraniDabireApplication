@@ -61,8 +61,16 @@ object CrashReport {
                 file(act).delete()
             }
             .setNeutralButton("ارسال") { _, _ ->
-                act.startActivity(Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                // اول ایمیل پشتیبانی؛ اگر برنامهٔ ایمیل نبود، اشتراک‌گذاری عادی
+                runCatching {
+                    act.startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                        .putExtra(Intent.EXTRA_EMAIL, arrayOf("support@ssanssak.ir"))
+                        .putExtra(Intent.EXTRA_SUBJECT, "Crash report")
+                        .putExtra(Intent.EXTRA_TEXT, text))
+                }.onFailure {
+                    act.startActivity(Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                }
                 file(act).delete()
             }
             .setNegativeButton("پاک کن") { _, _ -> file(act).delete() }

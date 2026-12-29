@@ -288,7 +288,7 @@
     <string name="label_live_movie_activity">Live movie player</string>
     <string name="label_live_movie_player_activity">Live movie player</string>
     <!-- نام آیتم‌های منوی کناری (جدا از رشته‌های دکمه‌ها و عنوان صفحه‌ها) -->
-    <string name="drawer_text_settings">Text and Shortcut Settings</string>
+    <string name="drawer_text_settings">Text, Shortcut and Keyboard Settings</string>
     <string name="drawer_select_font">Add, Update and Choose Font</string>
     <string name="drawer_free_design">Painting and Free Design Tools</string>
     <string name="drawer_main_menu_settings">App Menu Effects</string>

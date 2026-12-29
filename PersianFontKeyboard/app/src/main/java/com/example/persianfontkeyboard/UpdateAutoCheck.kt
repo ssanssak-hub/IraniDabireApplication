@@ -64,14 +64,25 @@ object UpdateAutoCheck {
         if (isEnabled(c)) schedule(c, checkNow = false)
     }
 
-    private fun schedule(c: Context, checkNow: Boolean) {
+    /** پس از تغییر فاصله یا شرط وای‌فای. */
+    fun reschedule(c: Context) {
+        if (isEnabled(c)) schedule(c, checkNow = false, policy = ExistingPeriodicWorkPolicy.UPDATE)
+    }
+
+    /** «برای این نسخه اعلان نده». */
+    fun skip(c: Context, version: String) {
+        prefs(c).edit().putString(KEY_LAST_NOTIFIED, version).apply()
+        runCatching { NotificationManagerCompat.from(c).cancel(NOTIFICATION_ID) }
+    }
+
+    private fun schedule(c: Context, checkNow: Boolean, policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP) {
         val app = c.applicationContext
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val constraints = Constraints.Builder().setRequiredNetworkType(if (UpdateExtras.wifiOnly(app)) NetworkType.UNMETERED else NetworkType.CONNECTED).build()
         val wm = WorkManager.getInstance(app)
         wm.enqueueUniquePeriodicWork(
             WORK_PERIODIC,
-            ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<UpdateCheckWorker>(6, TimeUnit.HOURS)
+            policy,
+            PeriodicWorkRequestBuilder<UpdateCheckWorker>(UpdateExtras.intervalHours(app), TimeUnit.HOURS)
                 .setConstraints(constraints)
                 .build()
         )
@@ -101,7 +112,7 @@ object UpdateAutoCheck {
 
         val published = TehranTime.full(info.publishedAt)
         val big = buildString {
-            append(AppLang.t("نسخهٔ ", "Version ")).append(TehranTime.faDigits(info.latestVersion)).append(AppLang.t(" منتشر شد.\n", "  was released.\n"))
+            append(AppLang.t("نسخهٔ ", "Version ")).append(AppLang.t(TehranTime.faDigits(info.latestVersion), info.latestVersion)).append(AppLang.t(" منتشر شد.\n", "  was released.\n"))
             if (info.publishedAt > 0L) append(AppLang.t("زمان انتشار: ", "Release time: ")).append(published).append('\n')
             append(AppLang.t("نسخهٔ نصب‌شده: ", "Installed version: ")).append(TehranTime.faDigits(AppInfo.fullVersion))
         }
@@ -141,6 +152,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : Worker(con
         val c = applicationContext
         if (!UpdateAutoCheck.isEnabled(c)) return Result.success()
         val r = UpdateChecker.checkBlocking(c)
+        UpdateExtras.record(c, r)
         if (r is UpdateChecker.CheckResult.UpdateAvailable) UpdateAutoCheck.notifyUpdate(c, r)
         // در خطا (مثلاً اینترنت ناپایدار) دوره‌ی بعدی دوباره تلاش می‌کند
         return Result.success()

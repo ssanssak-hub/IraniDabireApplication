@@ -56,7 +56,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minLines="4"
-        android:gravity="top|end"
+        android:gravity="top|start"
         android:textDirection="firstStrong"
         android:inputType="textMultiLine"
         android:background="?attr/appBackground"

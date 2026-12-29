@@ -22,7 +22,7 @@ enum class MenuTarget(val key: String, val title: String, val group: String) {
     WELCOME("welcome", AppLang.t("نام من و خوش‌آمدگویی (پنجرهٔ تنظیمات)", "My name and welcome (settings window)"), GROUP_MAIN),
 
     // ---- بخش‌های اصلی برنامه (همهٔ آیتم‌ها و پنجره‌های درون هر بخش) ----
-    TEXT_SETTINGS("text_settings", AppLang.t("تنظیمات نوشته و میان‌برها (همهٔ آیتم‌های درون آن)", "Text and Shortcut Settings (all items inside it)"), GROUP_SECTIONS),
+    TEXT_SETTINGS("text_settings", AppLang.t("تنظیمات نوشته، میان‌برها و کیبورد (همهٔ آیتم‌های درون آن)", "Text, Shortcut and Keyboard Settings (all items inside it)"), GROUP_SECTIONS),
     SWIPE_TYPING("swipe_typing", AppLang.t("تایپ کشیدنی (تنظیمات و آیتم‌های درون آن)", "Swipe typing (settings and items inside it)"), GROUP_SECTIONS),
     SPEAKING_APP("speaking_app", AppLang.t("اپلیکیشن سخنگو (TalkBack)", "Talking app (TalkBack)"), GROUP_SECTIONS),
     HANDWRITING("handwriting", AppLang.t("ساخت دستخط شخصی (همهٔ صفحه‌ها و پنجره‌ها)", "Create Personal Handwriting (all pages and windows)"), GROUP_SECTIONS),

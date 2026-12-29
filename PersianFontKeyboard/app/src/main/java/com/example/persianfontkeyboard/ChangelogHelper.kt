@@ -59,7 +59,7 @@ object ChangelogHelper {
     private const val RAW_BASE = "https://raw.githubusercontent.com/$REPO/main/$REMOTE_HISTORY_DIR"
     private const val CONTENTS_API = "https://api.github.com/repos/$REPO/contents/$REMOTE_HISTORY_DIR"
 
-    private data class Release(val tag: String, val body: String, val url: String)
+    private data class Release(val tag: String, val body: String, val url: String, val substitute: Boolean = false)
     private data class Section(val title: String, val icon: String, val items: List<String>)
     private data class VersionEntry(
         val version: String,
@@ -161,7 +161,9 @@ object ChangelogHelper {
                     showVersionDialog(activity, entries, entry)
                 },
                 onRelease = { openUrl(activity, "https://github.com/$REPO/releases") },
-                onClose = close
+                onClose = close,
+                onSince = { showSince(activity, entries) },
+                onRefresh = { refreshHistory(activity, entries, close) }
             )
         }
     }
@@ -206,7 +208,9 @@ object ChangelogHelper {
         entries: List<VersionEntry>,
         onOpen: (VersionEntry) -> Unit,
         onRelease: () -> Unit,
-        onClose: () -> Unit
+        onClose: () -> Unit,
+        onSince: () -> Unit,
+        onRefresh: () -> Unit
     ): View {
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -269,6 +273,16 @@ object ChangelogHelper {
         val searchLp = LinearLayout.LayoutParams(-1, -2)
         searchLp.setMargins(dp(context, 14), dp(context, 12), dp(context, 14), 0)
         outer.addView(buildSearchField(context) { render(it) }, searchLp)
+
+        outer.addView(
+            buildActionBar(
+                context,
+                listOf(
+                    Action(AppLang.t("🧾 تغییرات از نسخه…", "🧾 Changes since…"), false, onSince),
+                    Action(AppLang.t("🌐 تازه‌سازی", "🌐 Refresh"), false, onRefresh)
+                )
+            )
+        )
 
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -797,7 +811,8 @@ object ChangelogHelper {
             context,
             eyebrow = "📝  CHANGE LOG",
             title = AppLang.t("تغییرات نسخه $version", "Version $version changes"),
-            subtitle = AppLang.t("همان محتوایی که در Release این نسخه منتشر شده است", "The same content published in this version's Release"),
+            subtitle = if (release.substitute) AppLang.t("نسخهٔ خواسته‌شده در دسترس نبود؛ این تغییرات نسخهٔ دیگری است", "The requested version wasn't available; these are another version's changes")
+                else AppLang.t("همان محتوایی که در Release این نسخه منتشر شده است", "The same content published in this version's Release"),
             sections = parseSections(extractChangelog(release.body)),
             intro = intro,
             onDetails = { showDetails(context, shortVersion, versionLabel(cleaned, shortVersion), intro) },
@@ -868,17 +883,43 @@ object ChangelogHelper {
             content.addView(button, lp)
         }
 
-        if (sections.isEmpty()) {
-            val empty = text(context, emptyText, 14f, false)
-            empty.setPadding(dp(context, 12), dp(context, 18), dp(context, 12), dp(context, 18))
-            content.addView(empty)
-        } else {
-            sections.forEachIndexed { index, section ->
-                content.addView(buildSectionCard(context, section))
-                if (index != sections.lastIndex) {
-                    content.addView(Space(context), LinearLayout.LayoutParams(1, dp(context, 8)))
-                }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        fun render(rawQuery: String) {
+            val q = normalizeForSearch(rawQuery)
+            list.removeAllViews()
+            val found = if (q.isEmpty()) sections else sections.mapNotNull { section ->
+                val hits = section.items.filter { normalizeForSearch(cleanBullet(it)).contains(q) }
+                if (hits.isEmpty()) null else section.copy(items = hits)
             }
+            if (found.isEmpty()) {
+                val empty = text(context, if (q.isEmpty()) emptyText else AppLang.t("نتیجه‌ای پیدا نشد.", "No results found."), 14f, false)
+                empty.setPadding(dp(context, 12), dp(context, 18), dp(context, 12), dp(context, 18))
+                list.addView(empty)
+            }
+            found.forEachIndexed { index, section ->
+                list.addView(buildSectionCard(context, section))
+                if (index != found.lastIndex) list.addView(Space(context), LinearLayout.LayoutParams(1, dp(context, 8)))
+            }
+        }
+        render("")
+        content.addView(list)
+
+        if (sections.isNotEmpty()) {
+            val plain = plainText(title, sections)
+            val searchLp = LinearLayout.LayoutParams(-1, -2)
+            searchLp.setMargins(dp(context, 14), dp(context, 10), dp(context, 14), 0)
+            outer.addView(buildSearchField(context) { render(it) }, searchLp)
+            outer.addView(
+                buildActionBar(
+                    context,
+                    listOf(
+                        Action(AppLang.t("📋 رونوشت", "📋 Copy"), false) { copyText(context, plain) },
+                        Action(AppLang.t("📤 اشتراک", "📤 Share"), false) { shareText(context, plain) },
+                        Action(AppLang.t("🔊 شنیدن", "🔊 Listen"), false) { SpeechQuick.speak(context, plain) },
+                        Action(AppLang.t("⏹ توقف", "⏹ Stop"), false) { SpeechQuick.stop() }
+                    )
+                )
+            )
         }
 
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
@@ -886,6 +927,71 @@ object ChangelogHelper {
         outer.addView(actions, LinearLayout.LayoutParams(-1, -2))
 
         return outer
+    }
+
+    private fun plainText(title: String, sections: List<Section>): String = buildString {
+        append(title).append('\n')
+        sections.forEach { section ->
+            append('\n').append(section.title).append('\n')
+            section.items.forEach { append("• ").append(cleanBullet(it)).append('\n') }
+        }
+    }
+
+    private fun copyText(context: Context, value: String) {
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("changelog", value))
+        Toast.makeText(context, AppLang.t("رونوشت شد", "Copied"), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareText(context: Context, value: String) {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, value)
+        runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+    }
+
+    /** همهٔ تغییرات نسخه‌های تازه‌تر از نسخهٔ انتخابی، دسته‌بندی‌شده بر اساس بخش. */
+    private fun showSince(activity: Activity, entries: List<VersionEntry>) {
+        val labels = entries.drop(1).map { it.label }.toTypedArray()
+        if (labels.isEmpty()) {
+            Toast.makeText(activity, AppLang.t("فقط یک نسخه ثبت شده است", "Only one version is recorded"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(AppLang.t("از کدام نسخه به بعد؟", "Since which version?"))
+            .setItems(labels) { _, i ->
+                val merged = entries.take(i + 1).flatMap { it.sections }.groupBy { it.title }
+                    .map { (title, group) -> Section(title, group.first().icon, group.flatMap { it.items }.distinct()) }
+                showCardDialog(activity, MenuTarget.CHANGELOG_HISTORY) { close ->
+                    buildNotesView(
+                        activity,
+                        eyebrow = "🧾  SUMMARY",
+                        title = AppLang.t("تغییرات پس از نسخه ${labels[i]}", "Changes after version ${labels[i]}"),
+                        subtitle = AppLang.t("جمع‌بندی ${i + 1} نسخه", "Summary of ${i + 1} versions"),
+                        sections = merged,
+                        emptyText = AppLang.t("موردی ثبت نشده است.", "No items recorded."),
+                        actions = buildActionBar(activity, listOf(Action(AppLang.t("بستن", "Close"), false, close)))
+                    )
+                }
+            }.show()
+    }
+
+    /** نسخه‌های مخزن را می‌گیرد و با نسخه‌های همراه برنامه یکی می‌کند. */
+    private fun refreshHistory(activity: Activity, current: List<VersionEntry>, close: () -> Unit) {
+        Toast.makeText(activity, AppLang.t("در حال دریافت از اینترنت…", "Fetching from the internet…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            val remote = readRemoteHistory()
+            Handler(Looper.getMainLooper()).post {
+                if (activity.isFinishing || activity.isDestroyed) return@post
+                if (remote.isEmpty()) {
+                    Toast.makeText(activity, AppLang.t("دریافت ممکن نشد", "Couldn't fetch"), Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val all = (remote + current).distinctBy { it.version }
+                    .sortedWith { a, b -> compareVersions(b.version, a.version) }
+                close()
+                showHistoryDialog(activity, all)
+            }
+        }.start()
     }
 
     private fun buildSectionCard(context: Context, section: Section): View {
@@ -968,7 +1074,7 @@ object ChangelogHelper {
 
             Handler(Looper.getMainLooper()).post {
                 if (finalResult != null) saveCache(activity, finalResult)
-                callback(finalResult)
+                callback(finalResult?.copy(substitute = finalResult.tag != wantedTag))
             }
         }.start()
     }
@@ -1110,6 +1216,7 @@ object ChangelogHelper {
     private fun cleanBullet(text: String): String =
         text.replace(Regex("\\[([^]]+)]\\([^)]*\\)"), "$1")
             .replace("`", "")
+            .replace("**", "")
             .trim()
 
     private fun saveCache(context: Context, release: Release) {

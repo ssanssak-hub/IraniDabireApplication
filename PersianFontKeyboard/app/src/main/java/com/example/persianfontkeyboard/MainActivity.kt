@@ -787,21 +787,52 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
     }
 
     /** کادر «متن و رنگ»؛ هم از دکمهٔ «تنظیمات متن» و هم از آیتم «تنظیمات متن» منوی اصلی باز می‌شود. */
+    /** نوشتهٔ درشت، رنگ پرکنتراست و کلیدهای بزرگ با هم؛ با زدن دوباره، مقادیر قبلی برمی‌گردند. */
+    private fun toggleAccessibleMode() {
+        val p = getSharedPreferences("app_prefs", MODE_PRIVATE)
+        val keys = KeyboardSizeSettings(this)
+        val colors = getSharedPreferences("accessible_backup", MODE_PRIVATE)
+        val on = !p.getBoolean("accessible_mode", false)
+        if (on) {
+            val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            colors.edit().putFloat("size", TextSizeManager.get(this)).putFloat("keys", keys.keyScale)
+                .putInt("color", TextColorManager.getColor(this))
+                .putBoolean("custom", TextColorManager.getColor(this) != TextColorManager.defaultColor(this)).apply()
+            currentTextSizeSp = 40f
+            keys.keyScale = KeyboardSizeSettings.MAX_KEY_SCALE
+            TextColorManager.setColor(this, if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
+        } else {
+            currentTextSizeSp = colors.getFloat("size", TextSizeManager.DEFAULT_SP)
+            keys.keyScale = colors.getFloat("keys", KeyboardSizeSettings.DEFAULT_KEY_SCALE)
+            TextColorManager.setColor(this, if (colors.getBoolean("custom", false)) colors.getInt("color", 0) else null)
+        }
+        TextSizeManager.set(this, currentTextSizeSp)
+        p.edit().putBoolean("accessible_mode", on).apply()
+        Toast.makeText(this, if (on) AppLang.t("حالت دسترسی‌پذیر روشن شد", "Accessible mode on")
+            else AppLang.t("حالت دسترسی‌پذیر خاموش شد", "Accessible mode off"), Toast.LENGTH_SHORT).show()
+        recreate()
+    }
+
     private fun showTextAndColorDialog() {
-        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"), AppLang.t("ابعاد کیبورد اپلیکیشن", "App keyboard size"))
+        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"), AppLang.t("ابعاد کیبورد اپلیکیشن", "App keyboard size"), AppLang.t("♿ حالت دسترسی‌پذیر (روشن/خاموش)", "♿ Accessible mode (on/off)"), AppLang.t("🔍 جستجو در تنظیمات", "🔍 Search settings"))
+        fun open(which: Int) {
+            when (which) {
+                0 -> TextSettingsApplier.showDialog(this) { settings ->
+                    applyTextSettings(settings)
+                    applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
+                }
+                1 -> showTextColorPicker()
+                2 -> paletteFromImageLauncher.launch("image/*")
+                3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
+                4 -> KeyboardSizeHook.openDialog(this) // همان پنجرهٔ دستگیرهٔ بالای کیبورد
+                5 -> toggleAccessibleMode()
+            }
+        }
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("متن و رنگ", "Text & color"))
             .setItems(items) { _, which ->
-                when (which) {
-                    0 -> TextSettingsApplier.showDialog(this) { settings ->
-                        applyTextSettings(settings)
-                        applyTextColor(if (settings.textColor != 0) settings.textColor else TextColorManager.getColor(this))
-                    }
-                    1 -> showTextColorPicker()
-                    2 -> paletteFromImageLauncher.launch("image/*")
-                    3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
-                    4 -> KeyboardSizeHook.openDialog(this) // همان پنجرهٔ دستگیرهٔ بالای کیبورد
-                }
+                if (which == 6) SettingsSearch.show(this, items.take(6)) { open(it) } else open(which)
             }.show()
     }
 
@@ -1406,7 +1437,9 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                     startActivity(Intent(this, AppIconActivity::class.java))
 
                 R.id.nav_speaking_app ->
-                    SpeakingAppDialog.show(this) { editText.text?.toString().orEmpty() }
+                    SpeakingAppDialog.show(this, speechInput, editText, { insertAtCursor(it) }) {
+                        editText.text?.toString().orEmpty()
+                    }
 
                 R.id.nav_onboarding ->
                     startActivity(

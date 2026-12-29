@@ -289,7 +289,7 @@
     <string name="label_live_movie_player_activity">پخش زنده فیلم (پلیر)</string>
     <string name="label_media_to_text_activity">تبدیل چندرسانه به متن و برعکس + ترجمه</string>
     <!-- نام آیتم‌های منوی کناری (جدا از رشته‌های دکمه‌ها و عنوان صفحه‌ها) -->
-    <string name="drawer_text_settings">تنظیمات نوشته و میان‌برها</string>
+    <string name="drawer_text_settings">تنظیمات نوشته، میان‌برها و کیبورد</string>
     <string name="drawer_select_font">افزودن، بروزرسانی و انتخاب فونت</string>
     <string name="drawer_free_design">ابزار نگارگری و طراحی آزاد</string>
     <string name="drawer_main_menu_settings">جلوه منو اپلیکیشن</string>
