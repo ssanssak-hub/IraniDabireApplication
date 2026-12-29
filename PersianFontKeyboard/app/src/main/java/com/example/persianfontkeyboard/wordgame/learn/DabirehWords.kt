@@ -17,7 +17,7 @@ object DabirehWords {
             "خود" to listOf(Option("xUd", "خویشتن، خویش"), Option("xud", "کلاه‌خود")),
             "روی" to listOf(Option("ruyI", "رویِ، چهره"), Option("ruy", "فلز روی")),
             "خوی" to listOf(Option("xUy", "شهر خوی"), Option("xuy", "عرق؛ سرشت")),
-            "پهلوی" to listOf(Option("pAhlAVi", "زبان و دوره‌ی پهلوی", "pahlavi"), Option("pAhluP", "پهلویِ (کنارِ)", "pahluye"))
+            "پهلوی" to listOf(Option("pAhlAVi", "زبان و دوره‌ی پهلوی", "pahlavi"), Option("pAhluP", "پهلویِ (کنارِ)", "pahlu-ye"))
         )
     }
 

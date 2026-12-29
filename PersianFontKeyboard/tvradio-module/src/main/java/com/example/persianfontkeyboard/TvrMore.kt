@@ -257,7 +257,9 @@ object TvrMore {
             t("📤 اشتراک متنی علاقه‌مندی‌ها", "📤 Share favorites as text"),
             t("💾 پشتیبان پوشه، یادداشت و پنهان‌ها", "💾 Back up folders, notes, hidden"),
             t("♻ بازیابی آن‌ها", "♻ Restore them"),
-            t("🛡 امنیت و پاسداری (قفل برنامه)", "🛡 Security (app lock)")
+            t("🛡 امنیت و پاسداری (قفل برنامه)", "🛡 Security (app lock)"),
+            if (TvrParental.biometricOn(act)) t("👆 اثر انگشت برای قفل والدین: روشن", "👆 Fingerprint for parental lock: on")
+            else t("👆 اثر انگشت برای قفل والدین: خاموش", "👆 Fingerprint for parental lock: off")
         )
         AlertDialog.Builder(act).setItems(labels) { _, i ->
             when (i) {
@@ -270,6 +272,7 @@ object TvrMore {
                 6 -> backup(act)
                 7 -> restore(act, done)
                 8 -> act.startActivity(Intent(act, SecurityActivity::class.java))
+                9 -> TvrParental.toggleBiometric(act)
             }
         }.showStyled()
     }

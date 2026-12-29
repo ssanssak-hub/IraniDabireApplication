@@ -713,7 +713,8 @@ class TvRadioActivity : AppCompatActivity() {
             AppLang.t("🚩 این لینک خراب است (یافتن جایگزین)", "🚩 This link is broken (find a replacement)"),
             AppLang.t("📂 افزودن به پوشه…", "📂 Add to folder…"),
             AppLang.t("📝 یادداشت", "📝 Note"),
-            AppLang.t("🙈 پنهان‌کردن این کانال", "🙈 Hide this channel")
+            AppLang.t("🙈 پنهان‌کردن این کانال", "🙈 Hide this channel"),
+            AppLang.t("↗ باز کردن با پخش‌کنندهٔ دیگر", "↗ Open with another player")
         )
         AlertDialog.Builder(this)
             .setTitle(item.name)
@@ -735,6 +736,7 @@ class TvRadioActivity : AppCompatActivity() {
                     7 -> TvrMore.setFolder(this, item) { refreshList() }
                     8 -> TvrMore.note(this, item)
                     9 -> TvrMore.hide(this, item) { refreshList() }
+                    10 -> TvrPlus.openExternal(this, item)
                     6 -> TvrUpdateUi.flagFromList(this, item) { all = TvrRepo.current; refreshUi() }
                 }
             }
@@ -820,10 +822,10 @@ class TvRadioActivity : AppCompatActivity() {
             AppLang.t("📦 مخزن‌های آماده (دریافت لینک تازه)", "📦 Ready repositories (get new links)"),
             AppLang.t("▶ ادامهٔ آخرین کانال", "▶ Resume last channel"),
             AppLang.t("📊 آمار فهرست", "📊 List statistics"),
-            AppLang.t("✨ ابزارهای تازه (پوشه، کودک، مصرف، …)", "✨ More tools (folders, kids, usage, …)")
+            AppLang.t("✨ ابزارهای تازه (پوشه، کودک، مصرف، …)", "✨ More tools (folders, kids, usage, …)"),
+            AppLang.t("🔥 پربیننده‌های من", "🔥 My most watched")
         )
-        AlertDialog.Builder(this)
-            .setItems(labels) { _, which ->
+        TvrPlus.showMenu(this, labels) { which ->
                 when (which) {
                     0 -> showSourcesDialog()
                     1 -> showAccountsDialog()
@@ -865,6 +867,7 @@ class TvRadioActivity : AppCompatActivity() {
                     }
                     28 -> TvrExtraTools.showStats(this, all)
                     29 -> TvrMore.menu(this, all) { refreshUi() }
+                    30 -> TvrPlus.mostWatched(this, all) { open(it) }
                     16 -> {
                         val favs = TvrStore.favorites(this)
                         val favItems = all.filter { it.key in favs }
@@ -885,8 +888,6 @@ class TvRadioActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .showStyled()
     }
 
     private fun showNotice(then: (() -> Unit)?) {

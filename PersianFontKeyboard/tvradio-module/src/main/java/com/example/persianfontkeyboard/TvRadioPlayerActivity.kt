@@ -885,6 +885,7 @@ class TvRadioPlayerActivity : AppCompatActivity() {
         if (triedFor != item.key) {
             triedUrls.clear()
             triedFor = item.key
+            TvrPlus.countPlay(this, item)
             lastErrorText = ""
         }
         varIdx = variant.coerceIn(0, item.variants.lastIndex)
@@ -1289,6 +1290,15 @@ class TvRadioPlayerActivity : AppCompatActivity() {
         // کد خطا و نام فایل (مثل «HTTP 403 · seg.m4s») زیر پیام نشان داده می‌شود
         errorText.text = if (lastErrorText.isNotBlank() && !body.contains(lastErrorText)) body + "\n\n" + lastErrorText else body
         populateFixRow(ex, auth)
+        // وقتی هیچ لینکی از این کانال پخش نشد، کانال مشابه پیشنهاد می‌شود
+        val failed = cur
+        if (explain && failed != null && ::fixRow.isInitialized) {
+            val similar = tb(AppLang.t("📺 کانال‌های مشابه", "📺 Similar channels")) {
+                TvrPlus.similar(this, failed) { startChannelSmart(it, TvrStore.lastVariant(this, it.key)) }
+            }
+            similar.setBackgroundColor(0x44FFFFFF)
+            fixRow.addView(similar)
+        }
         credButton.visibility = if (auth) View.VISIBLE else View.GONE
         errorBox.visibility = View.VISIBLE
         // علت را برای نشان ⚠ کنار کانال نگه می‌داریم

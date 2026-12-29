@@ -1,5 +1,9 @@
 package com.example.persianfontkeyboard
 
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import com.example.persianfontkeyboard.security.AppLock
 import android.content.Context
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -220,10 +224,60 @@ object TvrParental {
             PinDialogs.setNewPin(act) { if (PinStore.hasPin(act)) { markUnlocked(act); onOk() } }
             return
         }
-        PinDialogs.askCurrentPin(act) {
-            markUnlocked(act)
-            onOk()
+        val withPin = {
+            PinDialogs.askCurrentPin(act) {
+                markUnlocked(act)
+                onOk()
+            }
         }
+        if (!biometricOn(act) || !AppLock.biometricAvailable(act)) {
+            withPin()
+            return
+        }
+        // اثر انگشت/چهره فقط اگر کاربر خودش روشنش کرده باشد؛ رمز همیشه در دسترس است
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                markUnlocked(act)
+                onOk()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_LOCKOUT ||
+                    errorCode == BiometricPrompt.ERROR_LOCKOUT_PERMANENT
+                ) withPin()
+            }
+        }
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(AppLang.t("قفل والدین", "Parental lock"))
+            .setNegativeButtonText(AppLang.t("وارد کردن رمز", "Use PIN"))
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            .build()
+        try {
+            BiometricPrompt(act, ContextCompat.getMainExecutor(act), callback).authenticate(info)
+        } catch (_: Exception) {
+            withPin()
+        }
+    }
+
+    private fun bioPrefs(c: Context) = c.applicationContext.getSharedPreferences("tvr_plus", Context.MODE_PRIVATE)
+
+    fun biometricOn(c: Context): Boolean = bioPrefs(c).getBoolean("parent_bio", false)
+
+    /** روشن‌کردن فقط با رمز برنامه؛ خاموش‌کردن آزاد است (سخت‌گیرتر می‌شود). */
+    fun toggleBiometric(act: AppCompatActivity) {
+        fun set(on: Boolean) {
+            bioPrefs(act).edit().putBoolean("parent_bio", on).apply()
+            Toast.makeText(
+                act,
+                if (on) AppLang.t("روشن شد؛ هر اثر انگشتِ ثبت‌شده در گوشی قفل را باز می‌کند", "On: any fingerprint enrolled on this phone opens the lock")
+                else AppLang.t("خاموش شد", "Off"),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        if (biometricOn(act)) set(false)
+        else if (!AppLock.biometricAvailable(act) || !PinStore.hasPin(act))
+            Toast.makeText(act, AppLang.t("اول رمز برنامه و اثر انگشت گوشی را تنظیم کنید", "Set up the app PIN and phone biometrics first"), Toast.LENGTH_LONG).show()
+        else PinDialogs.askCurrentPin(act) { set(true) }
     }
 
     /** پنجرهٔ انتخاب دسته‌های قفل‌شده؛ تغییر وقتی قفلی فعال است رمز می‌خواهد. */

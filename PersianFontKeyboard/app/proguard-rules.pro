@@ -68,12 +68,21 @@
 
 # ماژول دانلودی «تلویزیون و رادیو» از بیرون به کلاس‌های برنامه و کتابخانه‌ها دست می‌زند؛ اگر R8 روشن شد نباید حذف یا تغییرنام شوند
 -keep class com.example.persianfontkeyboard.** { *; }
--keep class androidx.** { *; }
+# فقط کتابخانه‌هایی که ماژول صدا می‌زند (و والدهای کلاس‌هایشان) کامل نگه داشته می‌شوند تا R8 بقیه را کوچک کند.
+# مرحلهٔ compat در tvradio-module.yml هر کلاس یا متد گمشده را گزارش می‌دهد؛ اگر ماژول کتابخانهٔ تازه‌ای خواست اینجا اضافه شود.
+-keep class androidx.activity.** { *; }
+-keep class androidx.appcompat.** { *; }
+-keep class androidx.biometric.** { *; }
+-keep class androidx.core.** { *; }
+-keep class androidx.fragment.** { *; }
+-keep class androidx.lifecycle.** { *; }
+-keep class androidx.savedstate.** { *; }
+-keep class androidx.media3.** { *; }
+-keep class androidx.recyclerview.** { *; }
+-keep class androidx.security.crypto.** { *; }
+-keep class androidx.work.** { *; }
 -keep class kotlin.** { *; }
 -keep class kotlinx.** { *; }
--keep class com.google.android.** { *; }
 # ماژول از OkHttp هم استفاده می‌کند
--keep class okhttp3.** { *; }
--keep class okio.** { *; }
 # ساخت کد QR در ماژول
 -keep class com.google.zxing.** { *; }
