@@ -1237,7 +1237,31 @@ jobs:
           set -euo pipefail
           pip install --quiet telethon
           python - <<'PY'
-          import os, re, json, asyncio, subprocess
+          import os, re, html, json, asyncio, subprocess
+          from datetime import datetime, timezone, timedelta
+
+          def gregorian_to_jalali(gy, gm, gd):
+              g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+              gy2 = gy + 1 if gm > 2 else gy
+              days = (355666 + (365 * gy) + ((gy2 + 3) // 4) - ((gy2 + 99) // 100)
+                      + ((gy2 + 399) // 400) + gd + g_d_m[gm - 1])
+              jy = -1595 + (33 * (days // 12053))
+              days %= 12053
+              jy += 4 * (days // 1461)
+              days %= 1461
+              if days > 365:
+                  jy += (days - 1) // 365
+                  days = (days - 1) % 365
+              if days < 186:
+                  jm = 1 + (days // 31)
+                  jd = 1 + (days % 31)
+              else:
+                  jm = 7 + ((days - 186) // 30)
+                  jd = 1 + ((days - 186) % 30)
+              return jy, jm, jd
+
+          MONTHS_FA = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+                       'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
 
           user_id = int(os.environ['USER_CHAT_ID'])
           bot_token = os.environ['BOT_TOKEN']
@@ -1274,15 +1298,39 @@ jobs:
                   cut = cut[:nl]
               return cut.rstrip() + suffix
 
-          # کپشن متن ساده (بدون Markdown تا هیچ کاراکتری ارسال را نشکند)
-          plain = re.sub(r'[*`]', '', changelog)
+          tehran_tz = timezone(timedelta(hours=3, minutes=30))
+          now_tehran = datetime.now(tehran_tz)
+          jy, jm, jd = gregorian_to_jalali(now_tehran.year, now_tehran.month, now_tehran.day)
+
+          def to_fa_digits(s):
+              return str(s).translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))
+
+          date_fa = f"{to_fa_digits(jd)} {MONTHS_FA[jm - 1]} {to_fa_digits(jy)}"
+          hour = to_fa_digits(now_tehran.strftime('%H:%M'))
+          full_time = f"{date_fa} — {hour}"
+
+          # همان متن پست کانال؛ HTML چون Bot API و Telethon هر دو آن را یکسان می‌فهمند
+          repo = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest"
           header = (
-              f"📦 دبیره ایرانی | نسخه {version_full}\n"
-              f"📊 حجم: {size_mb}\n"
-              f"🔗 https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest\n\n"
+              f"📦 <b>دبیره ایرانی</b> | نسخه <code>{version_full}</code>\n"
+              f"📊 حجم: <b>{size_mb}</b>\n"
+              f"📅 {full_time}\n"
+              f'🔗 <a href="{repo}">📥 دانلود از GitHub</a>\n'
+              f"\n"
+              f'🌐 <a href="https://sanssak.ir">وب‌سایت</a> | ✈️ <a href="https://t.me/dabireirani">تلگرام</a>'
+              f' | 📸 <a href="https://instagram.com/sanss_ak">اینستاگرام</a>\n'
+              f"━━━━━━━━━━━━━━━━━━━━\n\n"
           )
-          caption = header + fit(plain, 1024 - u16(header) - 8)
-          assert u16(caption) <= 1024, "caption too long"
+
+          def visible(s):
+              """متنی که تلگرام در سقف ۱۰۲۴ می‌شمارد (بدون تگ‌ها)."""
+              return html.unescape(re.sub(r'<[^>]+>', '', s))
+
+          body = html.escape(fit(changelog, 1024 - u16(visible(header))), quote=False)
+          body = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', body)
+          body = re.sub(r'`([^`<>]+)`', r'<code>\1</code>', body)
+          caption = header + body
+          assert u16(visible(caption)) <= 1024, "caption too long"
 
           BOT_API_LIMIT = 49 * 1024 * 1024  # حد ارسال فایل با Bot API ≈ 50MB
 
@@ -1294,6 +1342,7 @@ jobs:
                   ['curl', '-sS', '--max-time', '900', '-K', '-', '-X', 'POST',
                    '--form-string', f'chat_id={user_id}',
                    '--form-string', f'caption={caption}',
+                   '--form-string', 'parse_mode=HTML',
                    '-F', f'document=@{file_path}'],
                   input=cfg, capture_output=True, text=True)
               if out.returncode != 0:
@@ -1321,12 +1370,12 @@ jobs:
                       peer = await client.get_input_entity(user_id)
                   except Exception:
                       peer = InputPeerUser(user_id, 0)
-                  msg = await client.send_file(peer, file_path, caption=caption, force_document=True)
+                  msg = await client.send_file(peer, file_path, caption=caption, parse_mode='html', force_document=True)
                   print(f"✅ ارسال شد (message_id={msg.id})")
               finally:
                   await client.disconnect()
 
-          print(f"📎 فایل: {versioned_apk} ({size_mb}) → کاربر {user_id} | caption={u16(caption)}/1024")
+          print(f"📎 فایل: {versioned_apk} ({size_mb}) → کاربر {user_id} | caption={u16(visible(caption))}/1024")
           if size_bytes <= BOT_API_LIMIT:
               send_via_bot_api()
           else:

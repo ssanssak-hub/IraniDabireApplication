@@ -135,7 +135,7 @@ jobs:
             echo "📄 فایل‌های تغییر‌کرده:"; echo "$CHANGED" | sed 's/^/  - /'
             if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/fonts/|\.github/scripts/generate_fonts_manifest\.py$)'; then fonts=true; fi
             if echo "$CHANGED" | grep -qE '^(PersianFontKeyboard/app/src/main/assets/onboarding/|\.github/scripts/onboarding_manifest\.py$)'; then onboarding=true; fi
-            if echo "$CHANGED" | grep -qE '^release-notes/'; then notes=true; fi
+            if echo "$CHANGED" | grep -qE '^(release-notes/|\.github/scripts/archive_release_notes\.py$)'; then notes=true; fi
             if echo "$CHANGED" | grep -qE '^\.github/workflows/sync-fonts\.yml$'; then fonts=true; onboarding=true; notes=true; fi
           fi
           echo "fonts=$fonts" >> "$GITHUB_OUTPUT"
