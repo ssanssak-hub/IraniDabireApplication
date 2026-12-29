@@ -78,6 +78,12 @@ class InboxActivity : AdminListActivityBase() {
             if (canOpen) {
                 row.addView(button(if (n.type.startsWith("chat_")) AppLang.t("باز کردن تالار", "Open the forum") else AppLang.t("مشاهدهٔ واژه", "View the word")) { openWord(uid, n) }, LinearLayout.LayoutParams(0, -2, 1f))
             }
+            if (n.type == NotificationRepository.TYPE_ADMIN_REPLY) {
+                row.addView(button(AppLang.t("دیدن گفتگو", "View conversation")) {
+                    lifecycleScope.launch { runSafely { NotificationRepository.markRead(uid, n.id) } }
+                    startActivity(Intent(this, MyAdminMessagesActivity::class.java))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
             if (!n.read) {
                 row.addView(button(AppLang.t("علامت خوانده‌شده", "Mark as read"), filled = false) {
                     lifecycleScope.launch {

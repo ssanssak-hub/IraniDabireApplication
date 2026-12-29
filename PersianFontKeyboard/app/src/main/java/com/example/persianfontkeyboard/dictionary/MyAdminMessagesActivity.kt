@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.dictionary
 import android.content.Intent
 import android.widget.LinearLayout
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.showStyled
 
 /** «پیام‌های من به ادمین»: پیام‌های ارسال‌شده، پاسخ ادمین، و حذف تکی / چندتایی / همه. */
 class MyAdminMessagesActivity : AdminListActivityBase() {
@@ -47,9 +48,11 @@ class MyAdminMessagesActivity : AdminListActivityBase() {
             if (m.reply.isNotBlank()) {
                 c.addView(label(AppLang.t("↩ پاسخ ادمین: ${m.reply}", "↩ Admin's reply: ${m.reply}"), 12.5f, bold = true), lp(6))
                 if (m.repliedAt > 0) c.addView(label(fmtDate(m.repliedAt), 10.5f, secondary = true), lp(2))
-            } else {
+            } else if (m.thread.none { it.first }) {
                 c.addView(label(AppLang.t("⏳ هنوز پاسخی نیامده است.", "⏳ No reply yet."), 12f, secondary = true), lp(6))
             }
+            for ((fromAdmin, t) in m.thread) c.addView(label((if (fromAdmin) "↩ " else "👤 ") + t, 13f, bold = fromAdmin), lp(4))
+            c.addView(button(AppLang.t("ادامهٔ گفتگو", "Continue the conversation")) { askMore(m.id) }, lp(6))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(
                 button(AppLang.t("حذف", "Delete"), filled = false) {
@@ -62,5 +65,17 @@ class MyAdminMessagesActivity : AdminListActivityBase() {
             c.addView(row, lp(6))
             list.addView(c, lp(8))
         }
+    }
+
+    private fun askMore(id: String) {
+        val box = input(AppLang.t("پیام شما", "Your message"), 3)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton(AppLang.t("ارسال", "Send")) { _, _ ->
+                val t = box.text.toString().trim()
+                if (t.isNotEmpty()) runBulk(AppLang.t("پیام ثبت شد", "Message saved")) { AdminMessages.followUp(id, t) }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
     }
 }

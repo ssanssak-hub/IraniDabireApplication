@@ -2,6 +2,9 @@ package com.example.persianfontkeyboard.dictionary
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -25,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import com.example.persianfontkeyboard.showStyled
 import com.example.persianfontkeyboard.AppLang
 
@@ -56,6 +60,7 @@ class AuthActivity : BaseDictActivity() {
         scroll.addView(content, -1, -2)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         registerMode = intent.getBooleanExtra(EXTRA_REGISTER, false)
+        AuthRepository.askCode = { askTotpCode() }
         render()
     }
 
@@ -77,6 +82,8 @@ class AuthActivity : BaseDictActivity() {
             label(AuthRepository.email(), 12.5f, secondary = true, center = true),
             lp(2)
         )
+        val adminBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(adminBox, lp(4))
         lifecycleScope.launch {
             // اگر ادمین این حساب را غیرفعال/حذف کرده باشد، همین‌جا خارج می‌شود
             val blocked = runSafely { AuthRepository.enforceAccountState(this@AuthActivity) }.exceptionOrNull()
@@ -86,10 +93,11 @@ class AuthActivity : BaseDictActivity() {
                 return@launch
             }
             if (AuthRepository.isAdmin()) {
-                content.addView(
-                    label(AppLang.t("نقش: ادمین", "Role: admin"), 12.5f, center = true),
-                    lp(8)
-                )
+                adminBox.addView(label(AppLang.t("نقش: ادمین", "Role: admin"), 12.5f, center = true), lp(4))
+                adminBox.addView(button(AppLang.t("🛠 پنل ادمین", "🛠 Admin panel")) {
+                    startActivity(Intent(this@AuthActivity, AdminPanelActivity::class.java))
+                }, lp(6))
+                adminBox.addView(button(AppLang.t("🔐 ورود دومرحله‌ای", "🔐 Two-step sign-in"), filled = false) { twoStep() }, lp(6))
             }
         }
         content.addView(
@@ -111,6 +119,54 @@ class AuthActivity : BaseDictActivity() {
             startActivity(Intent(this, ProfileEditActivity::class.java))
         }, lp(14))
 
+        content.addView(button(AppLang.t("📋 کپی آیدی من", "📋 Copy my ID"), filled = false) { withHandle { h ->
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("id", "@$h"))
+            toast(AppLang.t("آیدی کپی شد", "ID copied"))
+        } }, lp(6))
+        content.addView(button(AppLang.t("📤 اشتراک‌گذاری آیدی", "📤 Share my ID"), filled = false) { withHandle { h ->
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "@$h")
+            startActivity(Intent.createChooser(send, null))
+        } }, lp(6))
+
+        val badge = label("", 13f, bold = true, center = true)
+        content.addView(badge, lp(6))
+        lifecycleScope.launch {
+            val me = AuthRepository.currentUser()?.uid ?: return@launch
+            val n = runSafely {
+                Counts.of(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("words")
+                    .whereEqualTo("contributorId", me).whereEqualTo("status", "approved"))
+            }.getOrNull() ?: return@launch
+            val name = when {
+                n >= 200 -> AppLang.t("🏆 استاد دبیره", "🏆 Script master")
+                n >= 50 -> AppLang.t("🥇 پژوهشگر", "🥇 Researcher")
+                n >= 10 -> AppLang.t("🥈 همیار", "🥈 Helper")
+                n >= 1 -> AppLang.t("🥉 نوآموز", "🥉 Beginner")
+                else -> AppLang.t("هنوز نشانی ندارید", "No badge yet")
+            }
+            badge.text = AppLang.t("$name · امتیاز: ${n * 10}", "$name · Points: ${n * 10}")
+        }
+        content.addView(button(AppLang.t("🔳 کد QR آیدی من", "🔳 My ID QR code"), filled = false) { withHandle { showQr("@$it") } }, lp(6))
+        content.addView(button(AppLang.t("📦 خروجی اطلاعات من", "📦 Export my data"), filled = false) { exportData() }, lp(6))
+
+        // ─── امنیت: تأیید ایمیل و تغییر گذرواژه ───
+        if (AuthRepository.hasPassword()) {
+            val verifyBtn = button(AppLang.t("✅ ارسال ایمیل تأیید", "✅ Send verification email"), filled = false) {
+                once {
+                    if (AuthRepository.emailVerified()) toast(AppLang.t("ایمیل شما تأیید شده است.", "Your email is verified."))
+                    else {
+                        AuthRepository.sendEmailVerification()
+                        toast(AppLang.t("ایمیل تأیید فرستاده شد؛ پوشهٔ هرزنامه را هم ببینید.", "Verification email sent; check spam too."))
+                    }
+                }
+            }
+            content.addView(verifyBtn, lp(8))
+            lifecycleScope.launch {
+                if (AuthRepository.emailVerified()) verifyBtn.visibility = View.GONE
+            }
+            content.addView(button(AppLang.t("🔑 تغییر گذرواژه", "🔑 Change password"), filled = false) { changePassword() }, lp(8))
+        }
+
         // ─── صندوق ورودی با شمارندهٔ نخوانده‌ها ───
         val uid = AuthRepository.currentUser()?.uid.orEmpty()
         val inboxBtn = button(AppLang.t("📬 صندوق ورودی", "📬 Inbox")) {
@@ -123,7 +179,13 @@ class AuthActivity : BaseDictActivity() {
         }
 
         // [[ADMINMSG-BEGIN]]
-        content.addView(button(AppLang.t("✉ ارسال پیام به ادمین", "✉ Send a message to admin"), filled = false) { composeAdminMessage() }, lp(8))
+        content.addView(button(AppLang.t("✉ ارسال پیام به ادمین", "✉ Send a message to admin"), filled = false) {
+            val kinds = arrayOf(AppLang.t("گزارش باگ", "Bug report"), AppLang.t("پیشنهاد", "Suggestion"), AppLang.t("پرسش", "Question"))
+            AlertDialog.Builder(this)
+                .setTitle(AppLang.t("موضوع پیام", "Message type"))
+                .setItems(kinds) { _, i -> composeAdminMessage(kinds[i]) }
+                .showStyled()
+        }, lp(8))
         content.addView(button(AppLang.t("پیام‌های من به ادمین", "My messages to admin"), filled = false) {
             startActivity(Intent(this, MyAdminMessagesActivity::class.java))
         }, lp(8))
@@ -145,11 +207,29 @@ class AuthActivity : BaseDictActivity() {
         )
 
         content.addView(button(AppLang.t("خروج از حساب", "Sign out")) {
-            lifecycleScope.launch {
-                AuthRepository.logout(this@AuthActivity)
-                render()
-            }
+            AlertDialog.Builder(this)
+                .setTitle(AppLang.t("خروج از حساب", "Sign out"))
+                .setMessage(AppLang.t("از حساب خارج می‌شوید؟", "Sign out of your account?"))
+                .setPositiveButton(AppLang.t("خروج", "Sign out")) { _, _ ->
+                    once { AuthRepository.logout(this@AuthActivity); render() }
+                }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .showStyled()
         }, lp(18))
+
+        content.addView(button(AppLang.t("📵 خروج از همهٔ دستگاه‌ها", "📵 Sign out of all devices"), filled = false) {
+            AlertDialog.Builder(this)
+                .setMessage(AppLang.t("همهٔ دستگاه‌ها (از جمله این گوشی) خارج می‌شوند. دستگاه‌های دیگر ممکن است تا یک ساعت طول بکشد.", "All devices, including this one, will be signed out. Others may take up to an hour."))
+                .setPositiveButton(AppLang.t("خروج", "Sign out")) { _, _ ->
+                    once {
+                        ServerApi.call("account", org.json.JSONObject().put("action", "revoke"))
+                        AuthRepository.logout(this@AuthActivity)
+                        render()
+                    }
+                }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .showStyled()
+        }, lp(8))
 
         content.addView(button(AppLang.t("حذف حساب کاربری", "Delete account"), filled = false) {
             confirmDelete()
@@ -176,9 +256,23 @@ class AuthActivity : BaseDictActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
 
+        val pass2Box = input(AppLang.t("تکرار گذرواژه", "Repeat password")).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
         if (registerMode) content.addView(nameBox, lp(14))
         content.addView(emailBox, lp(if (registerMode) 8 else 14))
         content.addView(passBox, lp(8))
+        if (registerMode) content.addView(pass2Box, lp(8))
+        content.addView(CheckBox(this).apply {
+            text = AppLang.t("نمایش گذرواژه", "Show password")
+            textSize = 12.5f
+            setTextColor(textColor())
+            setOnCheckedChangeListener { _, show ->
+                val type = InputType.TYPE_CLASS_TEXT or
+                    if (show) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                for (box in listOf(passBox, pass2Box)) { box.inputType = type; box.setSelection(box.text.length) }
+            }
+        }, lp(4))
 
         // ─── تیک موافقت با متن کلیک‌پذیر روی «سیاست حریم خصوصی» ───
         val agree = CheckBox(this).apply {
@@ -218,6 +312,8 @@ class AuthActivity : BaseDictActivity() {
         content.addView(button(if (registerMode) AppLang.t("ساخت حساب", "Create account") else AppLang.t("ورود", "Sign in")) {
             if (registerMode && !agree.isChecked) {
                 toast(AppLang.t("برای ساخت حساب باید سیاست حریم خصوصی را بپذیرید.", "To create an account you must accept the privacy policy."))
+            } else if (registerMode && passBox.text.toString() != pass2Box.text.toString()) {
+                pass2Box.error = AppLang.t("دو گذرواژه یکسان نیستند", "Passwords don't match")
             } else {
                 submit(nameBox, emailBox, passBox)
             }
@@ -242,10 +338,10 @@ class AuthActivity : BaseDictActivity() {
         if (!registerMode) {
             content.addView(button(AppLang.t("فراموشی گذرواژه", "Forgot password"), filled = false) {
                 val email = emailBox.text.toString().trim()
-                if (email.isEmpty()) {
-                    emailBox.error = AppLang.t("ایمیل را بنویسید", "Write the email")
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                    emailBox.error = AppLang.t("یک ایمیل درست بنویسید", "Write a valid email")
                 } else {
-                    lifecycleScope.launch {
+                    once {
                         runSafely { AuthRepository.resetPassword(email) }
                             .onSuccess {
                                 toast(AppLang.t("اگر حسابی با این ایمیل ثبت کرده باشید، پیوند بازیابی گذرواژه برایتان ارسال شد .", "If you've registered an account with this email, a password recovery link has been sent."))
@@ -294,6 +390,7 @@ class AuthActivity : BaseDictActivity() {
 
         if (email.isEmpty()) { emailBox.error = AppLang.t("ایمیل را بنویسید", "Write the email"); return }
         if (pass.length < 6) { passBox.error = AppLang.t("دست‌کم ۶ نویسه", "At least 6 characters"); return }
+        if (registerMode && name.length > 40) { nameBox.error = AppLang.t("حداکثر ۴۰ نویسه", "At most 40 characters"); return }
         if (registerMode && name.isEmpty()) { nameBox.error = AppLang.t("نام را بنویسید", "Write the name"); return }
 
         busy = true
@@ -352,7 +449,7 @@ class AuthActivity : BaseDictActivity() {
     // ─────────────────────────────────────────────────────────────
     // پیام مستقیم به ادمین
     // ─────────────────────────────────────────────────────────────
-    private fun composeAdminMessage() {
+    private fun composeAdminMessage(category: String) {
         val box = input(AppLang.t("پیام شما به ادمین (حداکثر ۱۰۰۰ نویسه)", "Your message to admin (at most 1000 characters)"), 3)
         val wrap = FrameLayout(this).apply {
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -367,7 +464,7 @@ class AuthActivity : BaseDictActivity() {
                     toast(AppLang.t("متن پیام خالی است.", "The message text is empty."))
                 } else {
                     lifecycleScope.launch {
-                        runSafely { AdminMessages.send(t) }
+                        runSafely { AdminMessages.send(t, category) }
                             .onSuccess {
                                 toast(
                                     if (it) AppLang.t("پیام شما برای ادمین ارسال شد.", "Your message was sent to the admin.")
@@ -394,16 +491,205 @@ class AuthActivity : BaseDictActivity() {
                 AppLang.t("حساب و اطلاعات کاربری شما حذف می‌شود. این کار برگشت‌پذیر نیست. ادامه می‌دهید؟", "Your account and user information will be deleted. This can't be undone. Continue?")
             )
             .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
-                lifecycleScope.launch {
-                    runSafely { AuthRepository.deleteAccount() }
-                        .onSuccess {
-                            toast(AppLang.t("حساب حذف شد", "Account deleted"))
-                            render()
-                        }
-                        .onFailure { toast(friendlyError(it)) }
+                // اول تأیید هویت؛ وگرنه داده‌ها پاک می‌شد ولی خود حساب می‌ماند
+                if (AuthRepository.hasPassword()) {
+                    askPasswords(AppLang.t("گذرواژه برای حذف حساب", "Password to delete account"),
+                        listOf(AppLang.t("گذرواژه", "Password"))) { v -> deleteAfter { AuthRepository.reauthWithPassword(v[0]) } }
+                } else {
+                    deleteAfter { AuthRepository.reauthWithGoogle(this) }
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .showStyled()
+    }
+
+    private fun deleteAfter(reauth: suspend () -> Unit) = once {
+        reauth()
+        securityAlert("delete")
+        AuthRepository.deleteAccount()
+        AuthRepository.unsubscribeFromAllUsersTopic()
+        runSafely { AuthRepository.clearGoogleCredentialState(this) }
+        toast(AppLang.t("حساب حذف شد", "Account deleted"))
+        render()
+    }
+
+    /** یک کار شبکه‌ای در هر لحظه (جلوگیری از چندبار لمس) با نمایش خطا. */
+    private fun once(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        lifecycleScope.launch {
+            val r = runSafely { block() }
+            busy = false
+            r.onFailure { if (it !is GetCredentialCancellationException) toast(friendlyError(it)) }
+        }
+    }
+
+    private suspend fun securityAlert(kind: String) {
+        runSafely { ServerApi.call("account", org.json.JSONObject().put("action", "alert").put("kind", kind)) }
+    }
+
+    private fun showQr(text: String) {
+        val size = 600
+        val bits = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, size, size)
+        val pixels = IntArray(size * size) { if (bits.get(it % size, it / size)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+        val image = android.widget.ImageView(this).apply {
+            setImageBitmap(android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888))
+            adjustViewBounds = true
+        }
+        AlertDialog.Builder(this).setTitle(text).setView(image).setPositiveButton("OK", null).showStyled()
+    }
+
+    private fun exportData() = once {
+        val mine = ProfileRepository.loadMine()
+        val messages = org.json.JSONArray()
+        for (m in AdminMessages.mine()) {
+            messages.put(org.json.JSONObject().put("text", m.text).put("reply", m.reply).put("at", m.createdAt)
+                .put("thread", org.json.JSONArray(m.thread.map { (if (it.first) "admin: " else "me: ") + it.second })))
+        }
+        val json = org.json.JSONObject()
+            .put("email", AuthRepository.email())
+            .put("name", AuthRepository.displayName())
+            .put("handle", mine.profile?.handle.orEmpty())
+            .put("bio", mine.profile?.bio.orEmpty())
+            .put("contacts", org.json.JSONObject(mine.values))
+            .put("adminMessages", messages)
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, json.toString(2))
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    override fun onDestroy() {
+        AuthRepository.askCode = null
+        super.onDestroy()
+    }
+
+    private suspend fun askTotpCode(): String? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        val box = input(AppLang.t("کد ۶ رقمی برنامهٔ احراز هویت", "6-digit authenticator code")).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        var code: String? = null
+        val dialog = AlertDialog.Builder(this)
+            .setView(box)
+            .setPositiveButton(AppLang.t("تأیید", "Confirm")) { _, _ ->
+                code = ContactFields.toAsciiDigits(box.text.toString().trim())
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .create()
+        dialog.setOnDismissListener { if (cont.isActive) cont.resumeWith(Result.success(code)) }
+        cont.invokeOnCancellation { dialog.dismiss() }
+        dialog.show()
+    }
+
+    /** فعال یا غیرفعال‌کردن TOTP؛ هر دو اول تأیید هویت می‌خواهند. */
+    private fun twoStep() {
+        val go: (suspend () -> Unit) -> Unit = { reauth ->
+            once {
+                reauth()
+                val user = AuthRepository.currentUser() ?: return@once
+                val factor = user.multiFactor.enrolledFactors.firstOrNull()
+                if (factor != null) confirmDisable(factor) else enroll(user)
+            }
+        }
+        if (AuthRepository.hasPassword()) {
+            askPasswords(AppLang.t("گذرواژه", "Password"), listOf(AppLang.t("گذرواژه", "Password"))) { v ->
+                go { AuthRepository.reauthWithPassword(v[0]) }
+            }
+        } else {
+            go { AuthRepository.reauthWithGoogle(this) }
+        }
+    }
+
+    private fun confirmDisable(factor: com.google.firebase.auth.MultiFactorInfo) {
+        AlertDialog.Builder(this)
+            .setMessage(AppLang.t("ورود دومرحله‌ای روشن است. خاموش شود؟", "Two-step sign-in is on. Turn it off?"))
+            .setPositiveButton(AppLang.t("خاموش کن", "Turn off")) { _, _ ->
+                once {
+                    AuthRepository.currentUser()?.multiFactor?.unenroll(factor)?.await()
+                    toast(AppLang.t("خاموش شد", "Turned off"))
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private suspend fun enroll(user: com.google.firebase.auth.FirebaseUser) {
+        if (!AuthRepository.emailVerified()) {
+            toast(AppLang.t("اول ایمیل را تأیید کنید.", "Verify your email first."))
+            return
+        }
+        val session = user.multiFactor.session.await()
+        val secret = com.google.firebase.auth.TotpMultiFactorGenerator.generateSecret(session).await()
+        val box = input(AppLang.t("کد ۶ رقمی", "6-digit code")).apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label(AppLang.t("این کلید را در Google Authenticator وارد کنید:", "Add this key to Google Authenticator:"), 13f))
+            addView(label(secret.sharedSecretKey, 14f, bold = true).apply { setTextIsSelectable(true) }, lp(6))
+            addView(button(AppLang.t("باز کردن برنامهٔ احراز هویت", "Open authenticator app"), filled = false) {
+                runCatching { secret.openInOtpApp(secret.generateQrCodeUrl(AuthRepository.email(), "Dabire")) }
+                    .onFailure { toast(AppLang.t("برنامه‌ای پیدا نشد؛ کلید را دستی وارد کنید.", "No app found; type the key.")) }
+            }, lp(6))
+            addView(box, lp(8))
+        }
+        AlertDialog.Builder(this)
+            .setView(wrap)
+            .setCancelable(false)
+            .setPositiveButton(AppLang.t("فعال کن", "Enable")) { _, _ ->
+                once {
+                    val code = ContactFields.toAsciiDigits(box.text.toString().trim())
+                    val assertion = com.google.firebase.auth.TotpMultiFactorGenerator.getAssertionForEnrollment(secret, code)
+                    user.multiFactor.enroll(assertion, "TOTP").await()
+                    toast(AppLang.t("ورود دومرحله‌ای فعال شد", "Two-step sign-in enabled"))
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun withHandle(use: (String) -> Unit) {
+        lifecycleScope.launch {
+            val h = ProfileRepository.currentHandle()
+            if (h.isBlank()) toast(AppLang.t("آیدی هنوز آماده نیست؛ اینترنت را بررسی کنید.", "Your ID isn't ready; check the internet."))
+            else use(h)
+        }
+    }
+
+    private fun askPasswords(title: String, hints: List<String>, onOk: (List<String>) -> Unit) {
+        val boxes = hints.map { hint ->
+            input(hint).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            boxes.forEach { addView(it, lp(6)) }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(wrap)
+            .setPositiveButton(AppLang.t("تأیید", "Confirm")) { _, _ ->
+                val v = boxes.map { it.text.toString() }
+                if (v.any { it.isEmpty() }) toast(AppLang.t("همهٔ خانه‌ها را پر کنید.", "Fill in all fields."))
+                else onOk(v)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showStyled()
+    }
+
+    private fun changePassword() = askPasswords(
+        AppLang.t("تغییر گذرواژه", "Change password"),
+        listOf(
+            AppLang.t("گذرواژهٔ فعلی", "Current password"),
+            AppLang.t("گذرواژهٔ تازه (دست‌کم ۶ نویسه)", "New password (6+ characters)"),
+            AppLang.t("تکرار گذرواژهٔ تازه", "Repeat new password")
+        )
+    ) { (old, new, again) ->
+        when {
+            new.length < 6 -> toast(AppLang.t("دست‌کم ۶ نویسه", "At least 6 characters"))
+            new != again -> toast(AppLang.t("دو گذرواژه یکسان نیستند", "Passwords don't match"))
+            else -> once {
+                AuthRepository.changePassword(old, new)
+                securityAlert("password")
+                toast(AppLang.t("گذرواژه عوض شد", "Password changed"))
+            }
+        }
     }
 }

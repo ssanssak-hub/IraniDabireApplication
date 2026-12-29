@@ -228,11 +228,63 @@ class AdminPanelActivity : BaseDictActivity() {
             item(AppLang.t("🧠 فایل‌های یادگیری (گزارش‌ها)${n(lr)}", "🧠 Learning files (reports)${n(lr)}"), AdminLearningActivity::class.java)
             item(AppLang.t("📢 ارسال اعلان همگانی", "📢 Send public notification"), BroadcastActivity::class.java)
             item(AppLang.t("مدیریت کاربران", "User management"), UsersActivity::class.java)
+            box.addView(button(AppLang.t("📜 تاریخچهٔ اعلان‌ها", "📜 Notification history")) {
+                showServer("tools") { json ->
+                    val a = json.getJSONArray("items")
+                    (0 until a.length()).joinToString("\n\n") { i ->
+                        val o = a.getJSONObject(i)
+                        val to = if (o.optString("uid").isBlank()) AppLang.t("همه", "Everyone") else AppLang.t("یک کاربر", "One user")
+                        "${java.util.Date(o.optLong("at"))} · $to\n${o.optString("title")}\n${o.optString("body")}\nadmin: ${o.optString("by")}"
+                    }.ifBlank { AppLang.t("هنوز چیزی ارسال نشده.", "Nothing sent yet.") }
+                }
+            }, lp(8))
+            box.addView(button(AppLang.t("⏰ اعلان زمان‌بندی‌شده", "⏰ Scheduled notification")) { askSchedule() }, lp(8))
+            box.addView(button(AppLang.t("🩺 سلامت سرور", "🩺 Server health")) {
+                showServer("health") { o ->
+                    listOf("email" to AppLang.t("ایمیل", "Email"), "ai" to AppLang.t("هوش مصنوعی", "AI"),
+                        "speech" to AppLang.t("تبدیل صدا", "Speech"), "appKey" to AppLang.t("کلید برنامه", "App key"))
+                        .joinToString("\n") { (k, name) -> (if (o.optBoolean(k)) "🟢 " else "🔴 ") + name }
+                }
+            }, lp(8))
             item(AppLang.t("آمار و گزارش", "Statistics and reports"), StatsActivity::class.java)
             box.addView(
                 label(AppLang.t("ادمین جدید: سند admins/UID را در کنسول Firebase بسازید (راهنما: DICTIONARY_SETUP.md).", "New admin: create the document admins/UID in the Firebase console (guide: DICTIONARY_SETUP.md)."), 11f, secondary = true, center = true),
                 lp(16)
             )
+        }
+    }
+
+    private fun askSchedule() {
+        val title = input(AppLang.t("عنوان", "Title"))
+        val body = input(AppLang.t("متن", "Text"), 3)
+        val date = input(AppLang.t("تاریخ میلادی، مثل 2027-01-05", "Date, e.g. 2027-01-05"))
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            listOf(title, body, date).forEach { addView(it) }
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ارسال در ساعت ۹ صبح تهران", "Sends at 9:00 Tehran time"))
+            .setView(wrap)
+            .setPositiveButton("OK") { _, _ ->
+                val item = org.json.JSONObject().put("title", title.text.toString()).put("body", body.text.toString())
+                    .put("date", ContactFields.toAsciiDigits(date.text.toString().trim()))
+                lifecycleScope.launch {
+                    runSafely { ServerApi.call("tools", org.json.JSONObject().put("schedule", item)) }
+                        .onSuccess { toast(AppLang.t("ثبت شد", "Scheduled")) }
+                        .onFailure { toast(friendlyError(it)) }
+                }
+            }
+            .show()
+    }
+
+    private fun showServer(path: String, format: (org.json.JSONObject) -> String) {
+        lifecycleScope.launch {
+            runSafely { format(ServerApi.call(path)) }
+                .onSuccess {
+                    androidx.appcompat.app.AlertDialog.Builder(this@AdminPanelActivity)
+                        .setMessage(it).setPositiveButton("OK", null).show()
+                }
+                .onFailure { toast(friendlyError(it)) }
         }
     }
 }

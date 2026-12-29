@@ -56,6 +56,7 @@ fun friendlyError(e: Throwable): String = when {
         "ERROR_USER_NOT_FOUND" -> AppLang.t("حسابی با این ایمیل پیدا نشد.", "No account was found with this email.")
         "ERROR_EMAIL_ALREADY_IN_USE" -> AppLang.t("این ایمیل قبلاً ثبت‌نام کرده است.", "This email has already been registered.")
         "ERROR_WEAK_PASSWORD" -> AppLang.t("گذرواژه باید دست‌کم ۶ نویسه باشد.", "The password must be at least 6 characters.")
+        "ERROR_USER_MISMATCH" -> AppLang.t("حساب انتخاب‌شده با حساب فعلی یکی نیست.", "The selected account doesn't match the current one.")
         "ERROR_USER_DISABLED" -> AppLang.t("این حساب غیرفعال شده است.", "This account has been disabled.")
         "ERROR_TOO_MANY_REQUESTS" -> AppLang.t("تلاش‌های زیاد؛ کمی بعد دوباره امتحان کنید.", "Too many attempts; try again a little later.")
         "ERROR_REQUIRES_RECENT_LOGIN" -> AppLang.t("برای این کار باید دوباره وارد شوید.", "You need to sign in again for this.")
@@ -107,6 +108,25 @@ object AuthRepository {
     }
 
     fun currentUser() = auth().currentUser
+
+    /** صفحهٔ ورود این را تنظیم می‌کند تا کد ۶ رقمی را از کاربر بگیرد؛ null = انصراف. */
+    @Volatile
+    var askCode: (suspend () -> String?)? = null
+
+    /** ورود یا تأیید هویت؛ اگر حساب مرحلهٔ دوم (TOTP) داشته باشد، کد پرسیده می‌شود. */
+    private suspend fun withSecondFactor(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: com.google.firebase.auth.FirebaseAuthMultiFactorException) {
+            val totp = com.google.firebase.auth.TotpMultiFactorGenerator.FACTOR_ID
+            val hint = e.resolver.hints.firstOrNull { it.factorId == totp } ?: throw e
+            val code = askCode?.invoke()
+                ?: throw IllegalStateException(AppLang.t("برای ورود، کد دومرحله‌ای لازم است.", "The two-step code is required."))
+            e.resolver.resolveSignIn(
+                com.google.firebase.auth.TotpMultiFactorGenerator.getAssertionForSignIn(hint.uid, code)
+            ).await()
+        }
+    }
     fun isSignedIn(): Boolean = auth().currentUser != null
     fun email(): String = auth().currentUser?.email ?: ""
     fun displayName(): String =
@@ -133,8 +153,8 @@ object AuthRepository {
     }
 
     suspend fun login(email: String, password: String) {
-        val result = auth().signInWithEmailAndPassword(email, password).await()
-        val uid = result.user?.uid ?: return
+        withSecondFactor { auth().signInWithEmailAndPassword(email, password).await() }
+        val uid = auth().currentUser?.uid ?: return
         adminCache = null
         roleCache = null
         enforceAccountState(null)   // حساب غیرفعال/حذف‌شده توسط ادمین نباید وارد شود
@@ -192,8 +212,8 @@ object AuthRepository {
     /** ورود به Firebase با توکن هویت گوگل؛ اگر سند users/{uid} نبود، می‌سازد. */
     suspend fun signInWithGoogle(idToken: String): FirebaseUser {
         val credential = GoogleAuthProvider.getCredential(idToken, null)
-        val result = auth().signInWithCredential(credential).await()
-        val user = result.user ?: throw IllegalStateException(AppLang.t("ورود با گوگل ناموفق بود.", "Google sign-in failed."))
+        withSecondFactor { auth().signInWithCredential(credential).await() }
+        val user = auth().currentUser ?: throw IllegalStateException(AppLang.t("ورود با گوگل ناموفق بود.", "Google sign-in failed."))
         adminCache = null
         roleCache = null
         enforceAccountState(null)   // قبل از ensureUserDoc تا سند حذف‌شده دوباره ساخته نشود
@@ -315,7 +335,7 @@ object AuthRepository {
         val email = user.email
             ?: throw IllegalStateException(AppLang.t("ایمیلی ثبت نشده است.", "No email is registered."))
         try {
-            EmailServer.sendVerifyEmail(email)
+            EmailServer.sendVerifyEmail(email, user.getIdToken(false).await().token.orEmpty())
         } catch (e: Exception) {
             runCatching { user.sendEmailVerification().await() }
                 .onFailure { throw e }
@@ -328,6 +348,8 @@ object AuthRepository {
     */
     suspend fun sendBroadcastNotification(title: String, body: String): Boolean =
         withContext(Dispatchers.IO) {
+            val idToken = auth().currentUser?.getIdToken(false)?.await()?.token
+                ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
             val url = java.net.URL("https://dabire-email-server.vercel.app/api/send-notification")
             val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -335,13 +357,12 @@ object AuthRepository {
                 readTimeout = 30_000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("x-api-key", "dabire-2026-secret-key-xyz")
+                setRequestProperty("Authorization", "Bearer $idToken")
             }
             try {
                 val json = org.json.JSONObject()
                     .put("title", title)
                     .put("body", body)
-                    .put("topic", "all_users")
                     .toString()
                 conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
 
@@ -425,11 +446,42 @@ object AuthRepository {
         }
     }
 
+    /** حساب با ایمیل و گذرواژه ساخته/متصل شده؟ (وگرنه فقط گوگل) */
+    fun hasPassword(): Boolean =
+        auth().currentUser?.providerData?.any { it.providerId == "password" } == true
+
+    /** تأیید دوبارهٔ هویت؛ پیش از حذف حساب یا تغییر گذرواژه لازم است. */
+    suspend fun reauthWithPassword(password: String) {
+        val user = auth().currentUser ?: return
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email(), password)
+        withSecondFactor { user.reauthenticate(credential).await() }
+    }
+
+    suspend fun reauthWithGoogle(activity: Activity) {
+        val user = auth().currentUser ?: return
+        val credential = GoogleAuthProvider.getCredential(requestGoogleIdToken(activity), null)
+        withSecondFactor { user.reauthenticate(credential).await() }
+    }
+
+    suspend fun changePassword(current: String, new: String) {
+        reauthWithPassword(current)
+        auth().currentUser?.updatePassword(new)?.await()
+    }
+
+    /** وضعیت تازهٔ تأیید ایمیل از سرور. */
+    suspend fun emailVerified(): Boolean {
+        runSafely { auth().currentUser?.reload()?.await() }
+        return auth().currentUser?.isEmailVerified == true
+    }
+
     /** حذف حساب و سند کاربر (الزام فروشگاه‌ها). */
     suspend fun deleteAccount() {
         val user = auth().currentUser ?: return
         runCatching { CloudBackup.deleteAll(user.uid) }
         runCatching { ProfileRepository.deleteMine() }
+        // صندوق ورودی و پیام‌های ادمین هم پاک شوند (تا داده‌ای از کاربر نماند)
+        runCatching { withTimeoutOrNull(15_000L) { NotificationRepository.deleteAll(user.uid) } }
+        runCatching { withTimeoutOrNull(15_000L) { AdminMessages.deleteAllMine() } }
         runCatching { db().collection("users").document(user.uid).delete().await() }
         user.delete().await()
         adminCache = null

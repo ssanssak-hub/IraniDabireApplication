@@ -694,6 +694,8 @@ service cloud.firestore {
                     && request.resource.data.fromUid == request.auth.uid
                     && request.resource.data.read == false
                     && request.resource.data.type is string && request.resource.data.type.size() <= 30
+                    // اعلان «از طرف ادمین» فقط توسط ادمین ساخته می‌شود (جلوگیری از جعل)
+                    && (!(request.resource.data.type in ['admin_reply', 'admin_message']) || isAdmin())
                     && request.resource.data.title is string && request.resource.data.title.size() <= 120
                     && request.resource.data.body is string && request.resource.data.body.size() <= 400;
       allow update: if isOwner(userId)
@@ -713,7 +715,16 @@ service cloud.firestore {
                     && request.resource.data.reply == '';
       allow update: if isAdmin()
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['reply', 'repliedAt', 'repliedBy', 'status']);
+                         .hasOnly(['reply', 'repliedAt', 'repliedBy', 'status', 'thread']);
+      // کاربر فقط می‌تواند یک پیام تازه به ادامهٔ گفتگوی خودش بیفزاید
+      allow update: if isActive() && resource.data.fromUid == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['thread', 'status'])
+                    && request.resource.data.status == 'open'
+                    && request.resource.data.thread.size() == resource.data.get('thread', []).size() + 1
+                    && request.resource.data.thread.size() <= 50
+                    && request.resource.data.thread.hasAll(resource.data.get('thread', []))
+                    && request.resource.data.thread[request.resource.data.thread.size() - 1].by == 'user'
+                    && request.resource.data.thread[request.resource.data.thread.size() - 1].text.size() <= 1000;
       allow delete: if isAdmin() || (signedIn() && resource.data.fromUid == request.auth.uid);
     }
 

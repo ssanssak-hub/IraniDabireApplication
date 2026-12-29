@@ -1,6 +1,5 @@
 package com.example.persianfontkeyboard.dictionary
 
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
@@ -13,8 +12,21 @@ class AdminMessagesActivity : AdminListActivity() {
 
     override fun screenTitle(): String = AppLang.t("پیام‌های کاربران", "User messages")
 
+    private var query = ""
+    private var openOnly = false
+
     override suspend fun load() {
-        val items = AdminMessages.all()
+        val items = AdminMessages.all().filter { m ->
+            (!openOnly || m.status == AdminMessages.OPEN) &&
+                (query.isBlank() || listOf(m.fromName, m.fromEmail, m.category, m.text).any { it.contains(query, ignoreCase = true) })
+        }
+        list.addView(button(if (query.isBlank()) AppLang.t("🔍 جستجو (نام، دسته، متن)", "🔍 Search (name, type, text)") else "🔍 $query  ✕", filled = false) {
+            if (query.isNotBlank()) { query = ""; reloadNow() } else askSearch()
+        }, lp())
+        list.addView(button(if (openOnly) AppLang.t("نمایش همه", "Show all") else AppLang.t("فقط بی‌پاسخ‌ها", "Unanswered only"), filled = false) {
+            openOnly = !openOnly
+            reloadNow()
+        }, lp(4))
         val open = items.count { it.status == AdminMessages.OPEN }
         status.text = if (items.isEmpty()) AppLang.t("پیامی نیست.", "There is no message.") else AppLang.t("${items.size} پیام  ·  $open بدون پاسخ", "${items.size} messages  ·  $open unanswered")
         if (items.isNotEmpty()) {
@@ -43,6 +55,7 @@ class AdminMessagesActivity : AdminListActivity() {
         }
         for (m in items) {
             val answered = m.status == AdminMessages.REPLIED
+            val meta = listOf(m.category, m.device).filter { it.isNotBlank() }.joinToString("  ·  ")
             val c = card()
             c.addView(selectBox(m.id))
             c.addView(label(m.fromName, 14.5f, bold = true))
@@ -51,14 +64,16 @@ class AdminMessagesActivity : AdminListActivity() {
                 lp(2)
             )
             c.addView(label(if (answered) AppLang.t("✅ پاسخ داده شد", "✅ Answered") else AppLang.t("🟢 بدون پاسخ", "🟢 Unanswered"), 12f, bold = true), lp(4))
+            if (meta.isNotBlank()) c.addView(label(meta, 11f, secondary = true), lp(2))
             c.addView(label(m.text, 13.5f), lp(4))
-            if (answered && m.reply.isNotBlank()) {
+            if (m.reply.isNotBlank()) {
                 c.addView(label(AppLang.t("↩ پاسخ شما: ${m.reply}", "↩ Your reply: ${m.reply}"), 12.5f, secondary = true), lp(6))
                 if (m.repliedAt > 0) c.addView(label(fmtDate(m.repliedAt), 10.5f, secondary = true), lp(2))
             }
+            for ((fromAdmin, t) in m.thread) c.addView(label((if (fromAdmin) "↩ " else "👤 ") + t, 13f, secondary = fromAdmin), lp(4))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(
-                button(if (answered) AppLang.t("ویرایش پاسخ", "Edit reply") else AppLang.t("پاسخ", "Reply"), filled = !answered) { askReply(m) },
+                button(if (answered) AppLang.t("پیام دیگر", "Reply again") else AppLang.t("پاسخ", "Reply"), filled = !answered) { askReply(m) },
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
             row.addView(
@@ -74,13 +89,35 @@ class AdminMessagesActivity : AdminListActivity() {
         }
     }
 
+    private fun askSearch() {
+        val box = input(AppLang.t("عبارت جستجو", "Search text"))
+        AlertDialog.Builder(this).setView(box)
+            .setPositiveButton("OK") { _, _ -> query = box.text.toString().trim(); reloadNow() }
+            .showStyled()
+    }
+
     private fun askReply(m: AdminMessage) {
         val box = input(AppLang.t("پاسخ به ${m.fromName}", "Reply to ${m.fromName}"), 3)
-        if (m.reply.isNotBlank()) box.setText(m.reply)
-        val wrap = FrameLayout(this).apply {
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(box)
         }
+        for (canned in listOf(
+            AppLang.t("سپاس از پیام شما؛ بررسی می‌کنیم.", "Thanks for your message; we'll look into it."),
+            AppLang.t("لطفاً برنامه را به آخرین نسخه به‌روزرسانی کنید.", "Please update the app to the latest version."),
+            AppLang.t("لطفاً مراحل بروز مشکل را دقیق‌تر بنویسید.", "Please describe the steps that cause the problem.")
+        )) inner.addView(button(canned, filled = false) { box.setText(canned) }, lp(4))
+        inner.addView(button(AppLang.t("✨ پیش‌نویس با هوش مصنوعی", "✨ AI draft")) {
+            toast(AppLang.t("در حال نوشتن…", "Writing…"))
+            lifecycleScope.launch {
+                val talk = (listOf(m.text, m.reply) + m.thread.map { (if (it.first) "admin: " else "user: ") + it.second }).joinToString("\n")
+                runSafely { ServerApi.call("tools", org.json.JSONObject().put("text", talk)).getString("draft") }
+                    .onSuccess { box.setText(it) }
+                    .onFailure { toast(friendlyError(it)) }
+            }
+        }, lp(8))
+        val wrap = android.widget.ScrollView(this).apply { addView(inner) }
         AlertDialog.Builder(this)
             .setTitle(AppLang.t("پاسخ به پیام", "Reply to the message"))
             .setMessage(m.text)

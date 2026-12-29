@@ -19,7 +19,11 @@ data class AdminMessage(
     val reply: String,
     val repliedAt: Long,
     val repliedBy: String,
-    val status: String
+    val status: String,
+    val category: String,
+    val device: String,
+    /** ادامهٔ گفتگو: (از ادمین؟، متن) */
+    val thread: List<Pair<Boolean, String>>
 )
 
 /** پیام مستقیم به ادمین و پاسخ ادمین (بدون Cloud Functions). */
@@ -45,14 +49,40 @@ object AdminMessages {
         reply = d.getString("reply") ?: "",
         repliedAt = millis(d, "repliedAt"),
         repliedBy = d.getString("repliedBy") ?: "",
-        status = d.getString("status") ?: OPEN
+        status = d.getString("status") ?: OPEN,
+        category = d.getString("category") ?: "",
+        device = d.getString("device") ?: "",
+        thread = (d.get("thread") as? List<*>).orEmpty().mapNotNull { e ->
+            (e as? Map<*, *>)?.let { (it["by"] == "admin") to it["text"].toString() }
+        }
     )
 
     /**
      * ارسال پیام. true = سرور تأیید کرد؛ false = اینترنت ضعیف است و Firestore پیام را نگه می‌دارد
      * و خودش با برقراری اینترنت می‌فرستد (دوباره نفرستید).
      */
-    suspend fun send(text: String): Boolean {
+    private fun entry(by: String, text: String) =
+        FieldValue.arrayUnion(mapOf("by" to by, "text" to text, "at" to System.currentTimeMillis()))
+
+    private fun deviceInfo(): String {
+        val ctx = com.google.firebase.FirebaseApp.getInstance().applicationContext
+        val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()
+        return "v$version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}"
+    }
+
+    /** پیام بعدی کاربر در همان گفتگو. false = بعداً با وصل‌شدن اینترنت می‌رود. */
+    suspend fun followUp(id: String, text: String): Boolean {
+        val task = col().document(id).update(mapOf("thread" to entry("user", text.trim().take(1000)), "status" to OPEN))
+        val sent = withTimeoutOrNull(8_000L) { task.await() } != null
+        if (sent) notifyAdmins()
+        return sent
+    }
+
+    private suspend fun notifyAdmins() {
+        runSafely { ServerApi.call("account", org.json.JSONObject().put("action", "notify-admins")) }
+    }
+
+    suspend fun send(text: String, category: String = ""): Boolean {
         val user = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         val clean = text.trim().take(1000)
         if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("متن پیام خالی است.", "The message text is empty."))
@@ -64,10 +94,14 @@ object AdminMessages {
                 "text" to clean,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "reply" to "",
-                "status" to OPEN
+                "status" to OPEN,
+                "category" to category,
+                "device" to deviceInfo()
             )
         )
-        return withTimeoutOrNull(8_000L) { task.await() } != null
+        val sent = withTimeoutOrNull(8_000L) { task.await() } != null
+        if (sent) notifyAdmins()
+        return sent
     }
 
     /** پیام‌های ارسالیِ خودِ کاربر (تازه‌ترین اول؛ مرتب‌سازی سمت کلاینت تا ایندکس ترکیبی لازم نشود). */
@@ -89,10 +123,12 @@ object AdminMessages {
         val clean = text.trim().take(1000)
         if (clean.isEmpty()) throw IllegalArgumentException(AppLang.t("متن پاسخ خالی است.", "The reply text is empty."))
         val ref = col().document(id)
-        val toUid = ref.get().await().getString("fromUid").orEmpty()
+        val old = parse(ref.get().await())
+        val toUid = old.fromUid
+        val first = old.reply.isBlank() && old.thread.isEmpty()
         ref.update(
             mapOf<String, Any>(
-                "reply" to clean,
+                (if (first) "reply" to clean else "thread" to entry("admin", clean)),
                 "repliedAt" to FieldValue.serverTimestamp(),
                 "repliedBy" to admin.uid,
                 "status" to REPLIED
@@ -104,6 +140,11 @@ object AdminMessages {
                     toUid, NotificationRepository.TYPE_ADMIN_REPLY,
                     AppLang.t("ادمین به پیام شما پاسخ داد", "The admin replied to your message"), clean, id
                 )
+            }
+            // اعلان روی گوشی کاربر؛ نبود توکن یا خطای سرور مانع ثبت پاسخ نیست
+            runSafely {
+                ServerApi.call("send-notification", org.json.JSONObject().put("uid", toUid)
+                    .put("title", AppLang.t("پاسخ ادمین", "Admin reply")).put("body", clean.take(200)))
             }
         }
     }

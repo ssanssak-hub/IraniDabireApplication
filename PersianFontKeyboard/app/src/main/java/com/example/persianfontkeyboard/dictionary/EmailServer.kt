@@ -26,8 +26,8 @@ object EmailServer {
         postJson("$BASE_URL/api/send-reset", email)
 
     /** ارسال ایمیل تأیید آدرس ایمیل. true = سرور قبول کرد. */
-    suspend fun sendVerifyEmail(email: String): Boolean =
-        postJson("$BASE_URL/api/send-verify", email)
+    suspend fun sendVerifyEmail(email: String, idToken: String): Boolean =
+        postJson("$BASE_URL/api/send-verify", email, idToken)
 
     /** خطای سرور با کد HTTP؛ code=0 یعنی سرور اصلاً در دسترس نبود. */
     class ServerException(val code: Int, message: String) : Exception(message)
@@ -86,7 +86,7 @@ object EmailServer {
             }
         }
 
-    private suspend fun postJson(url: String, email: String): Boolean =
+    private suspend fun postJson(url: String, email: String, idToken: String = ""): Boolean =
         withContext(Dispatchers.IO) {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -95,6 +95,7 @@ object EmailServer {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("x-api-key", API_KEY)
+                if (idToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $idToken")
             }
             try {
                 val body = JSONObject().put("email", email).toString()
