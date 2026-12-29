@@ -177,6 +177,13 @@
         <!-- سامانه چاپگری (چاپ تک‌بعدی، دوبعدی، سه‌بعدی و برش لیزری) -->
         <activity
             android:name=".print.PrintSystemActivity"
+            android:exported="false"
+            android:label="@string/label_print_system_activity" />
+
+        <!-- ورودی برنامه‌های دیگر فقط از این نام است؛ extraهای داخلی برایش نادیده گرفته می‌شود -->
+        <activity-alias
+            android:name=".print.PrintShareAlias"
+            android:targetActivity=".print.PrintSystemActivity"
             android:exported="true"
             android:label="@string/label_print_system_activity">
             <!-- از برنامه‌های دیگر: «اشتراک» یا «باز کردن با» ← چاپ با دبیره ایرانی -->
@@ -206,7 +213,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/svg+xml" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <activity
             android:name=".print.ScanEditorActivity"

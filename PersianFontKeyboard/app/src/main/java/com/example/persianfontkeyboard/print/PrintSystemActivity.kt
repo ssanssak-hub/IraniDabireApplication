@@ -264,7 +264,9 @@ class PrintSystemActivity : AppCompatActivity() {
 
     @Suppress("DEPRECATION")
     private fun readIncomingIntent() {
-        val i = intent ?: return
+        var i = intent ?: return
+        // از بیرون (هر چیزی جز نام خود صفحه) فقط اشتراک/باز کردنِ استاندارد پذیرفته می‌شود
+        if (i.component?.className != PrintSystemActivity::class.java.name) i = ExternalPrintIntent.clean(i, packageName)
         i.getStringExtra(PrintHelper.EXTRA_LASER_IMAGE)?.let {
             laserUri = Uri.parse(it); sl.source = LaserSource.IMAGE; sl.imageUse = ImageUse.RASTER; sl.mode = LaserMode.RASTER; kind = PrintKind.LASER
         }
