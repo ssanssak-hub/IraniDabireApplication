@@ -1,0 +1,70 @@
+name: tmp-apply-edits
+on:
+  push:
+    branches: [feat/gif-and-iphone-font]
+    paths: [.github/workflows/tmp-apply-edits.yml]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Apply exact edits
+        run: |
+          python3 - <<'PY'
+          base = 'PersianFontKeyboard/app/src/main/java/com/example/persianfontkeyboard/'
+
+          def rep(path, old, new):
+              p = base + path
+              s = open(p, encoding='utf-8').read()
+              assert s.count(old) == 1, (path, old, s.count(old))
+              open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+
+          def cut(path, start, end, new):
+              p = base + path
+              s = open(p, encoding='utf-8').read()
+              assert s.count(start) == 1 and s.count(end) == 1, (path, start, end)
+              a, b = s.index(start), s.index(end)
+              assert a < b, (path, start, end)
+              open(p, 'w', encoding='utf-8').write(s[:a] + new + s[b:])
+
+          f = 'EmojiFontManager.kt'
+          repo = 'https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases'
+          rep(f, 'https://github.com/Keinta15/Magisk-iOS-Emoji/releases/download/v26.4/Magisk_iOS_Emoji_26.4.zip', repo + '/download/speech-models/emoji-ios-17.4.zip')
+          rep(f, 'IPHONE_DEFAULT_TAG = "v26.4"', 'IPHONE_DEFAULT_TAG = "17.4"')
+          rep(f, '"https://github.com/Keinta15/Magisk-iOS-Emoji/releases"', '"' + repo + '/tag/speech-models"')
+          cut(f, '    /** Releases ', '    const val IPHONE_RELEASES_PAGE', '')
+          cut(f, '    private fun httpJson(', '    fun iphoneInstalledTag(',
+              '    /** Fixed link in our own repo; to ship a new version change IPHONE_URL and IPHONE_DEFAULT_TAG. */\n'
+              '    fun fetchIphoneLatest(): IphoneRelease? = IphoneRelease(IPHONE_DEFAULT_TAG, IPHONE_URL, 0L)\n\n')
+
+          f = 'EmojiPicker.kt'
+          rep(f, 'if (tgt != null && onGif != null) pages.add(GifStore.panel(act) { f -> dialog?.dismiss(); onGif.invoke(f) })',
+              'if (tgt != null && (onGif != null || onSticker == null)) pages.add(GifStore.panel(act) { f -> if (onGif != null) { dialog?.dismiss(); onGif.invoke(f) } else insertGif(f) })')
+          rep(f, 'onGif?.let { send -> pages.add(GifStore.panel(act) { f -> send(f) }) }',
+              'if (onGif != null || onSticker == null) pages.add(GifStore.panel(act) { f -> if (onGif != null) onGif.invoke(f) else insertGif(f) })')
+          rep(f, '        private fun buildBar(): View {',
+              '        private fun insertGif(file: java.io.File) {\n'
+              '            val t = tgt ?: return\n'
+              '            EmojiText.attachLive(t)\n'
+              '            keepCaret(t)\n'
+              '            if (!EmojiText.insertAtCursor(t, GifInline.token(file.nameWithoutExtension))) {\n'
+              '                Toast.makeText(act, AppLang.t("به حداکثر طول متن رسیده‌اید.", "You\'ve reached the maximum text length."), Toast.LENGTH_SHORT).show()\n'
+              '            }\n'
+              '            if (closeOnPick) dialog?.dismiss()\n'
+              '        }\n\n'
+              '        private fun buildBar(): View {')
+
+          rep('dictionary/AppKeyboardAttach.kt', 'onSticker = { stickerSender?.invoke() }', 'onSticker = stickerSender')
+
+          f = 'dictionary/GifStore.kt'
+          rep(f, 'MAX_BYTES = 8L * 1024 * 1024', 'MAX_BYTES = 32L * 1024 * 1024')
+          rep(f, '۸ مگابایت؛', '۳۲ مگابایت؛')
+          rep(f, '۸ مگابایت بودند', '۳۲ مگابایت بودند')
+          rep(f, 'over 8 MB', 'over 32 MB')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "feat: GIF tab in all local editors; iPhone emoji font from own release"
+          git push
