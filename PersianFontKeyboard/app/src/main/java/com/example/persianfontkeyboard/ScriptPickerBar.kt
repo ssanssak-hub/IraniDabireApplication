@@ -75,10 +75,10 @@ object ScriptPickerBar {
             addView(favStrip)
         }
         var shownState = ""
-        fun state() = "${showRecent(ctx)}|${saved(ctx, KEY_FAV)}|${saved(ctx, KEY_RECENT)}"
+        fun state() = "${showStar(ctx)}|${showRecent(ctx)}|${saved(ctx, KEY_FAV)}|${saved(ctx, KEY_RECENT)}"
         fun renderFavorites() {
             favStrip.removeAllViews()
-            val fav = saved(ctx, KEY_FAV)
+            val fav = if (showStar(ctx)) saved(ctx, KEY_FAV) else emptyList()
             val recent = if (showRecent(ctx)) saved(ctx, KEY_RECENT).filter { it !in fav }.take(3) else emptyList()
             val scripts = keyboard.scriptList()
             for (s in (fav + recent).mapNotNull { n -> scripts.firstOrNull { it.name == n } }) {
@@ -90,6 +90,11 @@ object ScriptPickerBar {
                     setTextColor(ThemeManager.themeColor(ctx, R.attr.appText))
                     setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5))
                     setOnClickListener { close(); choose(ctx, keyboard, s.name); favStrip.post { renderFavorites() } }
+                    // نگه‌داشتن روی ★: تغییر ترتیب یا برداشتن ستاره
+                    if (s.name in fav) setOnLongClickListener { view ->
+                        arrangeFavorite(view, s.name) { favStrip.post { renderFavorites() } }
+                        true
+                    }
                 })
             }
             favScroll.visibility = if (favStrip.childCount > 0) View.VISIBLE else View.GONE
@@ -175,6 +180,8 @@ object ScriptPickerBar {
         setOnClickListener { onClick() }
     }
 
+    private fun showStar(ctx: Context) = KeyboardSizeSettings(ctx).showFavoriteScripts
+
     private fun showRecent(ctx: Context) = KeyboardSizeSettings(ctx).showRecentScripts
 
     /**
@@ -215,6 +222,23 @@ object ScriptPickerBar {
         return first.mapNotNull { n -> scripts.firstOrNull { it.name == n } } + scripts.filter { it.name !in first }
     }
 
+    private fun arrangeFavorite(anchor: View, name: String, changed: () -> Unit) {
+        val ctx = anchor.context
+        val menu = android.widget.PopupMenu(ctx, anchor)
+        fun item(title: String, edit: (MutableList<String>, Int) -> Unit) =
+            menu.menu.add(title).setOnMenuItemClickListener {
+                val list = saved(ctx, KEY_FAV).toMutableList()
+                val at = list.indexOf(name)
+                if (at >= 0) { edit(list, at); save(ctx, KEY_FAV, list); changed() }
+                true
+            }
+        item(AppLang.t("⏮ اول ردیف", "⏮ Move first")) { l, i -> l.add(0, l.removeAt(i)) }
+        item(AppLang.t("یک جا جلوتر", "Move earlier")) { l, i -> if (i > 0) java.util.Collections.swap(l, i, i - 1) }
+        item(AppLang.t("یک جا عقب‌تر", "Move later")) { l, i -> if (i < l.lastIndex) java.util.Collections.swap(l, i, i + 1) }
+        item(AppLang.t("✕ برداشتن ستاره", "✕ Remove star")) { l, i -> l.removeAt(i) }
+        menu.show()
+    }
+
     private fun choose(ctx: Context, keyboard: CustomKeyboardView, name: String) {
         if (!keyboard.selectScriptByName(name)) return
         save(ctx, KEY_RECENT, (listOf(name) + saved(ctx, KEY_RECENT).filter { it != name }).take(5))
@@ -233,7 +257,8 @@ object ScriptPickerBar {
         if (scripts.isEmpty()) return
         strip.removeAllViews()
         val current = keyboard.currentScript()?.name
-        val favorites = saved(ctx, KEY_FAV)
+        val star = showStar(ctx)
+        val favorites = if (star) saved(ctx, KEY_FAV) else emptyList()
         val matches = ordered(ctx, scripts)
             .filter { SearchNorm.matches("${it.name} ${ScriptNames.block(it.name)} ${it.note}", query) }
         if (matches.isEmpty()) {
@@ -276,7 +301,7 @@ object ScriptPickerBar {
                     choose(ctx, keyboard, s.name)
                 }
                 // نگه‌داشتن: افزودن/حذف از محبوب‌ها
-                setOnLongClickListener {
+                if (star) setOnLongClickListener {
                     val fav = saved(ctx, KEY_FAV)
                     save(ctx, KEY_FAV, if (s.name in fav) fav - s.name else fav + s.name)
                     favoritesChanged()

@@ -550,6 +550,8 @@ class AssistantChatActivity : ComponentActivity() {
         item("♻ بازیابی پشتیبان") { restoreFrom.launch(arrayOf("*/*")) }
         item("🔎 جستجو در همین گفت‌وگو") { findInChat() }
         item("📄 PDF کل گفت‌وگو") { exportChat() }
+        item("✨ کار با کل گفت‌وگو…") { wholeChat() }
+        item("🌍 زبان پاسخ", ChatSettings.int(this, "answerLang", 0) != 0) { answerLanguage() }
         item("📚 پوشهٔ دانش من") { knowledgeMenu() }
         item("📌 پاسخ‌های سنجاق‌شده") { pinMenu() }
         item("📌 سنجاق این گفت‌وگو", ChatStore.current.pinned) { ChatStore.current.pinned = !ChatStore.current.pinned; ChatStore.save(applicationContext) }
@@ -775,6 +777,8 @@ class AssistantChatActivity : ComponentActivity() {
         if (a.steps.isNotEmpty() && ChatSettings.flag(this, "showSteps", true)) {
             val panel = ChatCards.Panel(this, ink)
             panel.title("✓ ${a.steps.size} مرحله")
+            val spent = a.steps.last().substringAfter("آماده شد در ", "")
+            if (spent.isNotEmpty()) panel.time = "⏱ $spent"
             a.steps.forEach { panel.add(it) }
             if (ChatSettings.flag(this, "stepsOpen", false)) panel.open()
             log.addView(panel.view, log.indexOfChild(reply))
@@ -847,19 +851,7 @@ class AssistantChatActivity : ComponentActivity() {
             voice.stop()
             SentenceReader.show(this, answerText()) { q -> input.setText("دربارهٔ این بخش «$q»: "); input.setSelection(input.text.length); input.requestFocus() }
         })
-        extras.addView(pill("🔁 پاسخ دوباره") {
-            val chat = ChatStore.current
-            val last = chat.turns.lastOrNull()
-            if (working != null || last == null || last.second != reply.tag) {
-                status.text = "فقط آخرین پاسخ را می‌توان دوباره ساخت"
-            } else {
-                val index = chat.turns.lastIndex
-                if (chat.file != null && chat.files[index]?.substringBefore('\n') == chat.file?.lineSequence()?.first()?.take(80)) chat.pending = true
-                if (chat.pending) chat.files.remove(index)
-                chat.turns.removeAt(index)
-                show(); ask(last.first)
-            }
-        })
+        extras.addView(pill("🔁 پاسخ دوباره") { regenerate(reply) })
         extras.addView(pill("✨ تغییر پاسخ") { rewrite(reply) })
         extras.addView(pill("🌿 شاخه") { branch(ChatStore.current.turns.indexOfFirst { it.second == reply.tag }) })
         extras.addView(pill("💡 پرسش بعدی") {
@@ -881,17 +873,26 @@ class AssistantChatActivity : ComponentActivity() {
         small(R.drawable.ic_ai_share, "اشتراک پاسخ") { share(answerText()) }
         small(R.drawable.ic_ai_speak, "خواندن پاسخ") { SpeechQuick.speak(this, answerText()) }
         small(R.drawable.ic_ai_stop, "قطع خواندن") { SpeechQuick.stop() }
-        small(R.drawable.ic_ai_retry, "پاسخ دوبارهٔ آخرین پرسش") {
-            if (working == null) ChatStore.current.turns.lastOrNull()?.first?.let { q ->
-                ChatStore.current.turns.removeAt(ChatStore.current.turns.lastIndex)
-                show()
-                submit(q)
-            }
-        }
+        small(R.drawable.ic_ai_retry, "پاسخ دوبارهٔ آخرین پرسش") { regenerate(reply) }
         log.addView(HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false })
         val last = ChatStore.current.turns.lastOrNull()
         if (ChatSettings.int(this, "suggest", 1) != 0 && last != null && last.second == reply.tag) followRow(ChatBlocks.followUps(last.first))
         toBottom()
+    }
+
+    /** فقط آخرین پاسخ؛ فایلِ همان پیام هم دوباره فرستاده می‌شود. */
+    private fun regenerate(reply: TextView) {
+        val chat = ChatStore.current
+        val last = chat.turns.lastOrNull()
+        if (working != null || reading || last == null || last.second != reply.tag) {
+            status.text = "فقط آخرین پاسخ را می‌توان دوباره ساخت"
+            return
+        }
+        val index = chat.turns.lastIndex
+        if (chat.file != null && chat.files[index]?.substringBefore('\n') == chat.file?.lineSequence()?.first()?.take(80)) chat.pending = true
+        if (chat.pending) chat.files.remove(index)
+        chat.turns.removeAt(index)
+        show(); ask(last.first)
     }
 
     private fun share(text: String) =
@@ -924,6 +925,8 @@ class AssistantChatActivity : ComponentActivity() {
         // پیام همراه فایل همیشه به مدل می‌رود
         if (pending) { ask(question.ifEmpty { "این فایل را بررسی کن و خلاصه‌اش را بگو." }); return }
         if (tutor != null) { ask(question); return }
+        (QuickCalc.answer(question) ?: QuickDate.answer(question))?.let { local(question, it); return }
+        if (actions) QuickReminder.run(this, question)?.let { local(question, it); return }
         DabirehBridge.run(this, question, ChatStore.current.turns.lastOrNull()?.second?.let { ChatCards.parse(it).body })?.let {
             local(question, it)
             return
@@ -1062,10 +1065,10 @@ class AssistantChatActivity : ComponentActivity() {
         return notes.toString()
     }
 
-    private fun ask(question: String) {
+    private fun ask(question: String, useSearch: Boolean = true) {
         if (ChatSettings.name(this).isBlank()) {
             input.setText(question)
-            ChatSettings.requireName(this, cancelled = { autoReturn = false }) { input.setText(""); refreshGreeting(); ask(question) }
+            ChatSettings.requireName(this, cancelled = { autoReturn = false }) { input.setText(""); refreshGreeting(); ask(question, useSearch) }
             return
         }
         val returning = autoReturn
@@ -1106,7 +1109,9 @@ class AssistantChatActivity : ComponentActivity() {
         ticker.post(object : Runnable {
             override fun run() {
                 if (working !== cancel || isDestroyed) return
-                status.text = "⏱ ${seconds()} ثانیه"
+                val clock = "⏱ ${seconds()} ثانیه"
+                // اگر نمایش مراحل خاموش باشد پنلی نیست و زمان بالا می‌ماند
+                live?.let { it.time = clock } ?: run { status.text = clock }
                 ticker.postDelayed(this, 1000)
             }
         })
@@ -1120,13 +1125,14 @@ class AssistantChatActivity : ComponentActivity() {
         // فقط Gemma صدا را هم مستقیم می‌شنود؛ مدل‌های دیگر متن گفتار را می‌گیرند
         val sees = image != null && ModelInfo.seesImages(AiModel.activeId(app), name) &&
             !(image.endsWith(".wav") && "fastvlm" in name.lowercase())
-        val useWeb = web && tutor == null
+        val useWeb = web && tutor == null && useSearch
         val readWhole = whole
-        val useDeep = deep
+        val useDeep = deep && useSearch
+        val language = answerLanguages.getOrNull(ChatSettings.int(app, "answerLang", 0))?.takeIf { it != "خودکار" && tutor == null }
         val online = AiOnline.enabled(app) && !sees
         val budget = if (online) 24_000 else AiModel.contextChars(app) * listOf(2, 3, 4)[ChatStore.memoryLevel(app).coerceIn(0, 2)] / 4
         val memory = ChatStore.memory(app)
-        val system = ChatLogic.SYSTEM + ChatSettings.system(app) + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)] + DabirehBridge.knowledge(app, question)
+        val system = ChatLogic.SYSTEM + ChatSettings.system(app) + (if (tutor == null) ChatPrefs.PERSONAS[ChatPrefs.persona(app)].second else "") + (tutor?.let { " تو معلم زبان $it هستی. کوتاه و به همان زبان گفت‌وگو کن، اگر کاربر غلط داشت با یک توضیح کوتاه فارسی درستش کن و با یک پرسش ادامه بده." } ?: "") + listOf("", " پاسخ معمولی و روشن بده.", " پاسخ کامل، مرحله‌به‌مرحله و با مثال بده.")[ChatStore.style(app).coerceIn(0, 2)] + DabirehBridge.knowledge(app, question) + (language?.let { " همیشه به زبان $it پاسخ بده." } ?: "")
         // جستجو روی نخ جدا، تا صف مدل معطل اینترنت نماند
         Thread {
             var note = ""
@@ -1185,7 +1191,7 @@ class AssistantChatActivity : ComponentActivity() {
                     if (reply.parent === log) {
                         live?.let { log.removeView(it.view) }
                         answer(reply, full)
-                        status.text = "زمان پاسخ: ${seconds()} ثانیه"
+                        status.text = if (ChatSettings.flag(app, "showSteps", true)) "" else "زمان پاسخ: ${seconds()} ثانیه"
                         if (returning && good && chat === ChatStore.current && fromEditor)
                             sendBack(plain(full), ChatSettings.int(app, "apply", 0) == ChatSettings.APPLY_KEEP)
                         else if (good && ChatSettings.int(app, "suggest", 1) == 2) suggest(question, plain(full))
@@ -1548,6 +1554,37 @@ class AssistantChatActivity : ComponentActivity() {
             ChatStore.save(applicationContext)
             done()
         }.setNegativeButton("لغو", null).show()
+    }
+
+    private fun wholeChat() {
+        if (ChatStore.current.turns.isEmpty()) { status.text = "هنوز گفت‌وگویی نیست"; return }
+        // جستجوی وب برای این درخواست‌ها بی‌معنی است
+        fun request(prompt: String) { if (working == null && !reading) ask(prompt, useSearch = false) }
+        fun transcript() = plainTurns().joinToString("\n\n") { "🧑 ${it.first}\n🤖 ${it.second}" }
+        val actions = listOf<Pair<String, () -> Unit>>(
+            "📝 خلاصهٔ گفت‌وگو" to { request("این گفت‌وگو را در چند نکتهٔ کوتاه خلاصه کن.") },
+            "✅ فهرست کارها" to { request("از این گفت‌وگو فهرست کارهایی را که باید انجام دهم بنویس. اگر کاری نیست، همین را بگو.") },
+            "🎓 آزمون از گفت‌وگو" to { request("از مطالب این گفت‌وگو سه پرسش برای سنجش یادگیری من بساز و پاسخ‌ها را ننویس تا خودم جواب بدهم.") },
+            "📤 اشتراک متن کامل" to { share(transcript().takeLast(100_000)) },
+            "📋 کپی متن کامل" to { copy(transcript().takeLast(100_000)) },
+            "📊 آمار گفت‌وگو" to {
+                val turns = plainTurns()
+                fun words(t: String) = t.split(Regex("\\s+")).count { it.isNotEmpty() }
+                dialog().setTitle("📊 آمار گفت‌وگو").setMessage(
+                    "پرسش‌ها: ${turns.size}\nواژه‌های شما: ${turns.sumOf { words(it.first) }}\nواژه‌های دستیار: ${turns.sumOf { words(it.second) }}")
+                    .setPositiveButton("بستن", null).show()
+            }
+        )
+        dialog().setTitle("کار با کل گفت‌وگو").setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }.show()
+    }
+
+    private val answerLanguages = listOf("خودکار", "فارسی", "انگلیسی", "عربی", "کردی", "ترکی استانبولی")
+
+    private fun answerLanguage() {
+        dialog().setTitle("🌍 زبان پاسخ")
+            .setSingleChoiceItems(answerLanguages.toTypedArray(), ChatSettings.int(this, "answerLang", 0)) { d, i ->
+                ChatSettings.set(this, "answerLang", i); d.dismiss()
+            }.show()
     }
 
     private fun messageMenu(view: View, text: String, index: Int) {

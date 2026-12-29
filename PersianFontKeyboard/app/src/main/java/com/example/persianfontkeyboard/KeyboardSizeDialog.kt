@@ -207,6 +207,9 @@ object KeyboardSizeDialog {
             s.phoneFontInEditor = it
             MainEditorFont.refresh(activity)
         }
+        val favoriteSwitch = addSwitch(
+            AppLang.t("★ نمایش خط‌های ستاره‌دار (با نگه‌داشتن انگشت روی خط)", "★ Show starred scripts (long-press a script)")
+        ) { s.showFavoriteScripts = it }
         val recentSwitch = addSwitch(
             AppLang.t("نمایش خطوط استفاده‌شدهٔ کیبورد اپلیکیشن", "Show recently used scripts on the app keyboard")
         ) { s.showRecentScripts = it }
@@ -252,6 +255,7 @@ object KeyboardSizeDialog {
             barSwitch.isChecked = s.showBar
             collapseSwitch.isChecked = s.autoCollapse
             phoneFontSwitch.isChecked = s.phoneFontInEditor
+            favoriteSwitch.isChecked = s.showFavoriteScripts
             recentSwitch.isChecked = s.showRecentScripts
             syncing = false
             updateEnabled()

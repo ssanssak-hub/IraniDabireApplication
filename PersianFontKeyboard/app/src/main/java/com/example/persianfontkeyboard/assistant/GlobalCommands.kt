@@ -45,7 +45,8 @@ private fun phrase(id: String, example: String, said: Set<String>, run: () -> St
 private fun smallTalk() = listOf(
     phrase("time", "ساعت چنده", setOf("ساعت چنده", "ساعت چند است", "ساعت چند شده", "ساعت رو بگو", "ساعت را بگو")) {
         val now = Calendar.getInstance()
-        "ساعت ${now.get(Calendar.HOUR_OF_DAY)} و ${now.get(Calendar.MINUTE)} دقیقه است"
+        val minute = now.get(Calendar.MINUTE)
+        "ساعت ${now.get(Calendar.HOUR_OF_DAY)}${if (minute == 0) "" else " و $minute دقیقه"} است"
     },
     phrase("hello", "سلام", setOf("سلام", "درود", "سلام دستیار")) { "سلام! چه کاری انجام بدهم؟" },
     phrase("thanks", "ممنون", setOf("ممنون", "مرسی", "متشکرم", "دستت درد نکنه", "خسته نباشی")) { "خواهش می کنم" }

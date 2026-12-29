@@ -421,6 +421,16 @@ class IraniLearnActivity : AppCompatActivity() {
             }
             add(stageCard(s, stageUnlocked(i)), 8)
         }
+        val due = DabirehLeitner.due(this)
+        add(st.label("📦 جعبهٔ لایتنر", 14f, bold = true), 18)
+        if (due.isEmpty()) add(st.label(
+            if (DabirehLeitner.size(this) == 0) "واژه‌هایی که اشتباه پاسخ دهید این‌جا برای مرور می‌آیند."
+            else "امروز واژه‌ای برای مرور نیست (${DabirehLeitner.size(this)} واژه در جعبه).", 12f, dim = true), 8)
+        else add(st.button("مرور ${due.size} واژه") {
+            val s = Stage("leitner", 0, "جعبهٔ لایتنر", emptyList(), StageKind.WORDS, due, 20)
+            stage = s; isPractice = true; startStage(s)
+        }, 8)
+
         val pw = lexicon.practiceWords()
         add(st.label("تمرین آزاد", 14f, bold = true), 18)
         if (pw.size >= 4) {
@@ -507,7 +517,15 @@ class IraniLearnActivity : AppCompatActivity() {
         val cfg = LearnSettings.config(this)
         questions = when (s.kind) {
             StageKind.LETTERS -> LearnQuiz.letterQuiz(cfg)
-            StageKind.WORDS -> LearnQuiz.wordQuiz(s.words, cfg, s.count, s.chooseSpelling)
+            StageKind.WORDS -> if (s.id != "leitner") LearnQuiz.wordQuiz(s.words, cfg, s.count, s.chooseSpelling) else {
+                // چند واژهٔ دیگر هم فقط برای گزینه‌های نادرست
+                val due = DabirehLeitner.due(this).shuffled().take(s.count)
+                val keys = due.map { it.keys }.toSet()
+                val others = lexicon.practiceWords().filter { it.keys !in keys }.shuffled().take(8)
+                LearnQuiz.wordQuiz(due + others, cfg, 0, false).filter { q ->
+                    (if (q.shownScript == 0) q.shown else q.acceptD.firstOrNull()) in keys
+                }
+            }
             StageKind.INFO -> emptyList()
         }
         if (questions.isEmpty()) { Toast.makeText(this, "پرسشی برای این مرحله نیست.", Toast.LENGTH_SHORT).show(); return }
@@ -709,6 +727,8 @@ class IraniLearnActivity : AppCompatActivity() {
         if (answered) return
         lastOk = LearnQuiz.check(q, d, p, l, LearnSettings.config(this))
         if (lastOk) { correct++; streak++ } else streak = 0
+        val keys = if (q.shownScript == 0) q.shown else q.acceptD.firstOrNull()
+        if (q.letterNum == 0) (stage?.words.orEmpty().firstOrNull { it.keys == keys })?.let { DabirehLeitner.record(this, it, lastOk) }
         answered = true
         renderQuestion()
     }
@@ -1376,7 +1396,7 @@ class IraniLearnActivity : AppCompatActivity() {
             "کوی {kuy} ، جوی {juy} ، گوی {guy} ، شوی {ouy} ، پوی {puy}\n\n" +
             "روی (رویِ) {ruyI} ؛ روی که فلز است {ruy}\n\n" +
             "خوی که شهر است {xUy} ؛ خوی به معنی عرق و سرشت {xuy}\n\n" +
-            "پهلوی {pAhlAvi} ؛ پهلویِ {pAhluyP}"
+            "پهلوی {pAhlAVi} ؛ پهلویِ {pAhluP}"
         val tv = st.label(dabirehMarked(text), 14f).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
         AlertDialog.Builder(this).setTitle(withAppP("راهنمای حرف P"))
             .setView(ScrollView(this).also { it.addView(tv) })
@@ -1500,7 +1520,7 @@ class IraniLearnActivity : AppCompatActivity() {
                     DabirehCore.withEzafe(k, m.value).also { kl.add(it) }
                 })
                 persian = DabirehCore.persianShown(raw)
-                val lw = kl.mapIndexed { i, k -> DabirehCore.latinFor(k, pw.getOrElse(i) { "" }, ez) }
+                val lw = kl.mapIndexed { i, k -> DabirehWords.latinFor(k) ?: DabirehCore.latinFor(k, pw.getOrElse(i) { "" }, ez) }
                 var li = 0
                 latin = DabirehCore.punct(DabirehCore.faWord.replace(per) { lw.getOrElse(li++) { "" } })
                 kl.forEachIndexed { i, k -> triples.add(Triple(k, lw[i], pw.getOrElse(i) { "" })) }

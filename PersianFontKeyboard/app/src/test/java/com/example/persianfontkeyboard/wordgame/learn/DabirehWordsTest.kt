@@ -13,7 +13,7 @@ class DabirehWordsTest {
         listOf(
             "خواجه" to "xajI", "سیاوش" to "siyaVAo", "سیاست" to "siyasAt", "سیاه" to "siyah", "سؤال" to "sUal", "سوال" to "sUal",
             "مؤثر" to "mUAsIr", "تعیین" to "tAPyin", "تَعیین" to "tAPyin", "پاییز" to "payiz", "کوی" to "kuy", "جوی" to "juy",
-            "رویِ" to "ruyI", "روی" to "ruyI", "خوی" to "xUy", "خود" to "xUd", "پهلوی" to "pAhlAvi", "پهلویِ" to "pAhluyP"
+            "رویِ" to "ruyI", "روی" to "ruyI", "خوی" to "xUy", "خود" to "xUd", "پهلوی" to "pAhlAVi", "پهلویِ" to "pAhluP"
         ).forEach { (fa, k) -> assertEquals(fa, k, keys(fa)) }
     }
 

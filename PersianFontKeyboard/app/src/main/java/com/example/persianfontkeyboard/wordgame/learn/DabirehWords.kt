@@ -17,7 +17,7 @@ object DabirehWords {
             "خود" to listOf(Option("xUd", "خویشتن، خویش"), Option("xud", "کلاه‌خود")),
             "روی" to listOf(Option("ruyI", "رویِ، چهره"), Option("ruy", "فلز روی")),
             "خوی" to listOf(Option("xUy", "شهر خوی"), Option("xuy", "عرق؛ سرشت")),
-            "پهلوی" to listOf(Option("pAhlAvi", "زبان و دوره‌ی پهلوی"), Option("pAhluyP", "پهلویِ (کنارِ)"))
+            "پهلوی" to listOf(Option("pAhlAVi", "زبان و دوره‌ی پهلوی", "pahlavi"), Option("pAhluP", "پهلویِ (کنارِ)", "pahluye"))
         )
     }
 
@@ -136,7 +136,7 @@ object DabirehWords {
     fun keysFor(word: String): String? {
         val c = canon(word)
         val kasra = nfc(word).endsWith('\u0650')
-        if (c == "پهلوی" && kasra) return "pAhluyP"
+        if (c == "پهلوی" && kasra) return "pAhluP"
         chosen(c)?.let { return it }
         return byCanon[c]?.let { if (kasra && !it.endsWith("P")) it + "P" else it }
     }

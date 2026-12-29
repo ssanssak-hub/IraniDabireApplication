@@ -15,9 +15,13 @@ class VoiceChat(private val act: Activity, private val heard: (String) -> Unit) 
     })) {}
     private val speaker = AssistantSpeaker(act)
 
+    private var last = ""
+    private var silent = 0
+
     fun toggle() {
         if (on) { stop(); toast("گفت‌وگوی صوتی خاموش شد"); return }
         on = true
+        silent = 0
         listen()
     }
 
@@ -26,14 +30,27 @@ class VoiceChat(private val act: Activity, private val heard: (String) -> Unit) 
         toast("بفرمایید…")
         ear.listenOnce(lang) { said ->
             if (!on) return@listenOnce
-            if (said != null) heard(said) else { stop(); toast("چیزی نشنیدم؛ گفت‌وگوی صوتی خاموش شد") }
+            if (said == null) {
+                // یک مکث کوتاه گفت‌وگو را قطع نکند
+                if (++silent < 2) listen() else { stop(); toast("چیزی نشنیدم؛ گفت‌وگوی صوتی خاموش شد") }
+                return@listenOnce
+            }
+            silent = 0
+            val word = said.trim().trimEnd('.', '!', '؟', '?')
+            when {
+                word in STOP -> { stop(); toast("گفت‌وگوی صوتی خاموش شد") }
+                word in REPEAT && last.isNotEmpty() -> answered(last)
+                else -> heard(said)
+            }
         }
     }
 
     /** [force] برای پاسخِ پیام صوتی است. */
     fun answered(text: String, force: Boolean = false) {
         if (!on && !force) return
-        val body = text.substringBefore("منابع:").take(3500)
+        last = text
+        // علامت‌های قالب‌بندی، منابع و مراحل خوانده نشوند
+        val body = Markdown.parse(ChatCards.parse(text).body).text.trim().take(3500)
         val plan = SpeechQuick.planFor(act, body)
         // فارسی با صدای دانلودشده؛ زبان‌های دیگر مثل قبل با «موتور گفتار»
         if (plan?.farsi == true) speaker.speak(plan.text) { listen() }
@@ -43,4 +60,9 @@ class VoiceChat(private val act: Activity, private val heard: (String) -> Unit) 
     fun stop() { on = false; ear.cancel(); speaker.stop(); SpeechQuick.stop() }
     fun release() { on = false; ear.release(); speaker.release() }
     private fun toast(t: String) = Toast.makeText(act, t, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        val STOP = setOf("خداحافظ", "تمام", "تموم", "بس کن", "کافیه", "پایان گفتگو", "پایان گفت‌وگو")
+        val REPEAT = setOf("دوباره بگو", "تکرار کن", "یک بار دیگه بگو", "یه بار دیگه بگو")
+    }
 }

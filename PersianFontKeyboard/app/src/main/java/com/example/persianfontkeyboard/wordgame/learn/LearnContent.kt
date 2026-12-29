@@ -396,7 +396,7 @@ object LearnContent {
                 t("این واژه‌ها نگارش ثابت دارند؛ مبدل پیش از قاعده‌ها همین فهرست را می‌بیند."),
                 mix(f("روی (چهره، رویِ) ← "), d("ruyI"), f(" ؛ روی (فلز) ← "), d("ruy")),
                 mix(f("خوی (شهر) ← "), d("xUy"), f(" ؛ خوی (عرق، سرشت) ← "), d("xuy")),
-                mix(f("پهلوی ← "), d("pAhlAvi"), f(" ؛ پهلویِ (کنارِ) ← "), d("pAhluyP"))
+                mix(f("پهلوی ← "), d("pAhlAVi"), f(" ؛ پهلویِ (کنارِ) ← "), d("pAhluP"))
             ),
             StageKind.WORDS, special, 0, showWordList = true
         ),

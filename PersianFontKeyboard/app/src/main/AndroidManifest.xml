@@ -9,6 +9,7 @@
     <!-- دستیار صوتی: چیدن دوبارهٔ دستورالعمل‌های زمان‌دار پس از روشن‌شدن گوشی -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- تالار عمومی آفلاین در پس‌زمینه (Nearby): نوع connectedDevice -->

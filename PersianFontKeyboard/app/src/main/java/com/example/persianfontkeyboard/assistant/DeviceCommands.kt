@@ -22,9 +22,10 @@ fun deviceCommands(context: Context): List<VoiceCommand> {
         return message
     }
 
-    fun today(pattern: String): String {
+    fun today(pattern: String, offset: Int = 0): String {
         val locale = ULocale("fa_IR@calendar=persian")
-        return SimpleDateFormat(pattern, locale).format(Calendar.getInstance(locale).time)
+        val day = Calendar.getInstance(locale).apply { add(Calendar.DATE, offset) }
+        return SimpleDateFormat(pattern, locale).format(day.time)
     }
 
     val device = listOf(
@@ -45,6 +46,20 @@ fun deviceCommands(context: Context): List<VoiceCommand> {
         },
         command("weekday", "امروز چند شنبه است", "امروز چند شنبه‌ست", "امروز چند شنبه") {
             "امروز ${today("EEEE")} است"
+        },
+        command("tomorrow", "فردا چندمه", "تاریخ فردا", "فردا چه روزیه") {
+            "فردا ${today("EEEE d MMMM", 1)} است"
+        },
+        command("yesterday", "دیروز چندم بود", "تاریخ دیروز", "دیروز چندمه") {
+            "دیروز ${today("EEEE d MMMM", -1)} بود"
+        },
+        command("volumeLevel", "صدا چنده", "حجم صدا چقدره", "صدا چقدره") {
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            "صدای پخش ${audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max} درصد است"
+        },
+        command("storage", "حافظه خالی چقدره", "چقدر حافظه خالی دارم", "فضای خالی چقدره") {
+            val free = android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes
+            "فضای خالی گوشی ${"%.1f".format(free / 1e9)} گیگابایت است"
         },
         command("battery", "باتری چقدره", "شارژ چقدره", "چقدر شارژ دارم", "باتری چند درصده") {
             val level = (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)

@@ -239,6 +239,9 @@ class VoiceAssistant(
             }.start()
             return
         }
+        val sum = if (core.inConversation) null
+            else QuickCalc.answer(command) ?: QuickDate.answer(command) ?: QuickReminder.run(act, command)
+        if (sum != null) { answer(Reply(sum), text, id); return }
         val dabireh = if (core.inConversation) null else DabirehBridge.run(act, command)
         if (dabireh != null) { answer(Reply(dabireh), text, id); return }
         val reply = if (command.isEmpty()) Reply("بله؟", true) else core.handle(command)

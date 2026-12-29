@@ -70,6 +70,13 @@ class KeyboardSizeSettings(context: Context) {
             prefs.edit().putFloat(K_KEY_SCALE, value.coerceIn(MIN_KEY_SCALE, MAX_KEY_SCALE)).apply()
         }
 
+    /** نمایش ستارهٔ خط‌های محبوب (ردیف بالای کیبورد و فهرست خط‌ها)؛ پیش‌فرض: روشن. */
+    var showFavoriteScripts: Boolean
+        get() = prefs.getBoolean("show_favorite_scripts", true)
+        set(value) {
+            prefs.edit().putBoolean("show_favorite_scripts", value).apply()
+        }
+
     /** نمایش خط‌های اخیراً استفاده‌شده کنار محبوب‌ها، بالای کیبورد اپلیکیشن (پیش‌فرض: خاموش). */
     var showRecentScripts: Boolean
         get() = prefs.getBoolean("show_recent_scripts", false)

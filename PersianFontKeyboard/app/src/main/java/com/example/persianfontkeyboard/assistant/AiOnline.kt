@@ -98,7 +98,8 @@ object AiOnline {
             }
             if (!con.contentType.orEmpty().contains("event-stream")) {
                 return JSONObject(con.inputStream.bufferedReader().use { it.readText() })
-                    .getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
+                    .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    .let { if (it.isNull("content")) "" else it.optString("content") }
             }
             val all = StringBuilder()
             con.inputStream.bufferedReader().use { reader ->
@@ -107,7 +108,9 @@ object AiOnline {
                     if (!line.startsWith("data:")) continue
                     val data = line.removePrefix("data:").trim()
                     if (data == "[DONE]") break
-                    val delta = JSONObject(data).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: continue
+                    val json = JSONObject(data)
+                    json.optJSONObject("error")?.let { error("سرویس آنلاین: ${it.optString("message")}") }
+                    val delta = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: continue
                     if (delta.isNull("content")) continue
                     all.append(delta.optString("content"))
                     onPart?.invoke(all.toString())
@@ -132,6 +135,21 @@ object AiOnline {
         val name = field("نام مدل", model(act), InputType.TYPE_CLASS_TEXT)
         val secretBox = field(if (prefs(act).contains("key")) "کلید ذخیره شده (خالی = بدون تغییر)" else "کلید API", "",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        box.addView(android.widget.Button(act).apply {
+            text = "🔌 آزمایش اتصال (تنظیمات ذخیره‌شده)"
+            setOnClickListener {
+                fun show(m: String) = android.widget.Toast.makeText(act, m, android.widget.Toast.LENGTH_LONG).show()
+                if (!enabled(act)) { show("اول تنظیمات را کامل، روشن و ذخیره کنید"); return@setOnClickListener }
+                isEnabled = false
+                Thread {
+                    val result = runCatching { askRemote(act.applicationContext, "Reply with OK.", "OK") { false } }
+                    act.runOnUiThread {
+                        isEnabled = true
+                        show(result.fold({ "اتصال برقرار است ✅" }, { "ناموفق: ${it.message}" }))
+                    }
+                }.start()
+            }
+        })
         AlertDialog.Builder(act).setTitle("مدل آنلاین (کلید شخصی)").setView(ScrollView(act).apply { addView(box) })
             .setPositiveButton("ذخیره") { _, _ ->
                 val newUrl = address.text.toString().trim()
