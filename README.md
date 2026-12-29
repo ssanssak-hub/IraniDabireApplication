@@ -14,9 +14,9 @@ GitHub (download): https://github.com/ssanssak-hub/Ancient-Iranian-script-downlo
 GitHub (source code): https://github.com/ssanssak-hub/Persian-font-keyboard
 
 Website: https://ssanssak.ir
-t
 
 Telegram: https://t.me/dabireirani
+
 اپلیکیشن اندرویدی دبیره ایرانی برای نوشتن، طراحی متن و کار با خط‌ها و دبیره‌های ایرانی.
 
 ## امکانات
