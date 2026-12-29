@@ -152,7 +152,7 @@ object EmojiPicker {
                 val pages = ArrayList<View>()
                 pages.add(buildEmojiPage()); pages.add(buildCustomPage())
                 if (tgt != null) pages.add(buildStickerPage())
-                if (tgt != null && onGif != null) pages.add(GifStore.panel(act) { f -> dialog?.dismiss(); onGif.invoke(f) })
+                if (tgt != null && (onGif != null || onSticker == null)) pages.add(GifStore.panel(act) { f -> if (onGif != null) { dialog?.dismiss(); onGif.invoke(f) } else insertGif(f) })
                 val pager = pagerWithHeads(header, pages)
                 val h = (act.resources.displayMetrics.heightPixels * 0.5f).toInt().coerceIn(dp(320), dp(470))
                 content = LinearLayout(act).apply {
@@ -304,7 +304,7 @@ object EmojiPicker {
             }
             header.addView(abc, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
             val pages = arrayListOf<View>(emojiPage, customPage, stickerPage)
-            onGif?.let { send -> pages.add(GifStore.panel(act) { f -> send(f) }) }
+            if (onGif != null || onSticker == null) pages.add(GifStore.panel(act) { f -> if (onGif != null) onGif.invoke(f) else insertGif(f) })
             val pager = pagerWithHeads(header, pages)
             val search = chip("🔍", AppLang.t("جستجو", "Search")).apply { setOnClickListener { toggleSearch() } }
             val gear = chip("⚙️", AppLang.t("تنظیمات ایموجی", "Emoji settings")).apply { setOnClickListener { settingsMenu() } }
@@ -332,6 +332,16 @@ object EmojiPicker {
             refreshCustom()
             refreshStickers()
             return root
+        }
+
+        private fun insertGif(file: java.io.File) {
+            val t = tgt ?: return
+            EmojiText.attachLive(t)
+            keepCaret(t)
+            if (!EmojiText.insertAtCursor(t, GifInline.token(file.nameWithoutExtension))) {
+                Toast.makeText(act, AppLang.t("به حداکثر طول متن رسیده‌اید.", "You've reached the maximum text length."), Toast.LENGTH_SHORT).show()
+            }
+            if (closeOnPick) dialog?.dismiss()
         }
 
         private fun buildBar(): View {

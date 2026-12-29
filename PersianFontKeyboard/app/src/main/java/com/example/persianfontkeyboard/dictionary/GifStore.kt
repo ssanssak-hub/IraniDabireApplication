@@ -32,14 +32,14 @@ import java.io.FileOutputStream
 /** گیف‌های ذخیره‌شدهٔ کاربر (files/talar_gifs) و پنل «گیف» کنار استیکرها. */
 object GifStore {
     private const val DIR = "talar_gifs"
-    private const val MAX_BYTES = 8L * 1024 * 1024
+    private const val MAX_BYTES = 32L * 1024 * 1024
 
     private fun dir(c: Context) = File(c.applicationContext.filesDir, DIR).apply { mkdirs() }
 
     fun list(c: Context): List<File> =
         dir(c).listFiles()?.filter { it.name.endsWith(".gif") }?.sortedByDescending { it.lastModified() }.orEmpty()
 
-    /** فقط GIF واقعی و حداکثر ۸ مگابایت؛ گیف تکراری دوباره ذخیره نمی‌شود. روی نخ پس‌زمینه صدا بزنید. */
+    /** فقط GIF واقعی و حداکثر ۳۲ مگابایت؛ گیف تکراری دوباره ذخیره نمی‌شود. روی نخ پس‌زمینه صدا بزنید. */
     fun save(c: Context, uri: Uri): Boolean = try {
         c.contentResolver.openInputStream(uri)?.use { write(c, it) } ?: false
     } catch (_: Exception) {
@@ -194,7 +194,7 @@ object GifStore {
                                 refresh()
                                 toast(
                                     if (ok == uris.size) AppLang.t("ذخیره شد.", "Saved.")
-                                    else AppLang.t("بعضی فایل‌ها گیف نبودند یا بیش از ۸ مگابایت بودند.", "Some files weren't GIFs or were over 8 MB.")
+                                    else AppLang.t("بعضی فایل‌ها گیف نبودند یا بیش از ۳۲ مگابایت بودند.", "Some files weren't GIFs or were over 32 MB.")
                                 )
                             }
                         }
