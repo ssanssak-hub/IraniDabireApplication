@@ -62,7 +62,14 @@ object NotificationRepository {
         val me = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         if (userId.isBlank() || userId == me.uid) return
         val ok = withTimeoutOrNull(10_000L) {
-            items(userId).add(
+            val db = FirebaseFirestore.getInstance()
+            val batch = db.batch()
+            batch.set(
+                db.collection("notifLimits").document(me.uid).collection("to").document(userId),
+                mapOf<String, Any>("at" to FieldValue.serverTimestamp())
+            )
+            batch.set(
+                items(userId).document(),
                 hashMapOf<String, Any>(
                     "type" to type,
                     "title" to title.take(120),
@@ -73,7 +80,8 @@ object NotificationRepository {
                     "fromUid" to me.uid,
                     "fromName" to AuthRepository.displayName().take(60)
                 )
-            ).await()
+            )
+            batch.commit().await()
             true
         }
         if (ok == null) throw java.io.IOException(AppLang.t("اتصال اینترنت ضعیف یا قطع است.", "The internet connection is weak or lost."))

@@ -196,7 +196,7 @@ object VoskRuntime {
                     tmp.inputStream().use { it.read(head) }
                     val elf = head[0] == 0x7F.toByte() && head[1] == 'E'.code.toByte() &&
                         head[2] == 'L'.code.toByte() && head[3] == 'F'.code.toByte()
-                    if (!elf || tmp.length() < MIN_LIB_BYTES) {
+                    if (!elf || tmp.length() < MIN_LIB_BYTES || !matchesOfficialHash(tmp, abi)) {
                         tmp.delete()
                         return AppLang.t("فایل موتور دانلودشده خراب است", "The downloaded engine file is corrupt")
                     }
@@ -220,6 +220,22 @@ object VoskRuntime {
         } catch (e: Exception) {
             AppLang.t("نصب موتور ناموفق بود: ${e.message}", "Installing the engine failed: ${e.message}")
         }
+    }
+
+    /** فایل باید دقیقاً همان libvosk.so بستهٔ رسمی باشد. */
+    private fun matchesOfficialHash(file: File, abi: String): Boolean {
+        val expected = BuildConfig.VOSK_SHA256.split(';')
+            .firstOrNull { it.substringBefore(':') == abi }?.substringAfter(':') ?: return false
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) } == expected
     }
 
     /** حذف موتور دانلودی برای آزاد شدن فضا (مدل‌ها دست‌نخورده می‌مانند). */

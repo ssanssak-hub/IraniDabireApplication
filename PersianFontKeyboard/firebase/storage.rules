@@ -53,10 +53,9 @@ service firebase.storage {
       }
 
       allow read: if true;
-      allow create, update: if canWrite()
-                            && request.resource.size <= 3 * 1024 * 1024
-                            && request.resource.contentType.matches('audio/.*');
-      allow delete: if canWrite();
+      // برنامه چیزی در Storage بارگذاری نمی‌کند (صداها در Firestore هستند)
+      allow create, update: if false;
+      allow delete: if activeUser() && isSuper();
     }
   }
 }

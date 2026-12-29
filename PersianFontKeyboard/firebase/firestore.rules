@@ -29,6 +29,10 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/chatBans/$(request.auth.uid))
         && get(/databases/$(database)/documents/chatBans/$(request.auth.uid)).data.get('mode', 'mute') == 'block';
     }
+    // کاربر بی‌صدا یا مسدود (chatBans) نظر هم نمی‌نویسد
+    function notMuted() {
+      return !exists(/databases/$(database)/documents/chatBans/$(request.auth.uid));
+    }
     // مشارکت‌کنندهٔ مورداعتماد = users/{uid}.role == 'contributor' (ادمین تعیین می‌کند)
     function isContributor() {
       return signedIn()
@@ -167,7 +171,7 @@ service cloud.firestore {
 
         allow read: if get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved'
                     || isAdmin();
-        allow create: if isActive()
+        allow create: if isActive() && notMuted()
                       && request.resource.data.authorId == request.auth.uid
                       && request.resource.data.text is string
                       && request.resource.data.text.size() > 0
@@ -208,7 +212,7 @@ service cloud.firestore {
                       && get(/databases/$(database)/documents/words/$(wordId)).data.status == 'approved';
 
         // ویرایش نظر توسط خود نویسنده (فقط متن و زمان ویرایش)
-        allow update: if isActive()
+        allow update: if isActive() && notMuted()
                       && resource.data.authorId == request.auth.uid
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
                       && request.resource.data.text is string
@@ -267,7 +271,7 @@ service cloud.firestore {
         }
 
         allow read: if true;
-        allow create: if isActive() && validThreadComment();
+        allow create: if isActive() && notMuted() && validThreadComment();
 
         // ویرایش متن توسط نویسنده، واکنش ایموجی (فقط کلید خودِ کاربر در reactions)،
         // یا تغییر شمارندهٔ لایک (±۱ همراه با ساخت/حذف سند لایک)
@@ -278,7 +282,7 @@ service cloud.firestore {
                               || (request.resource.data.reactions[request.auth.uid] is string
                                   && request.resource.data.reactions[request.auth.uid].size() > 0
                                   && request.resource.data.reactions[request.auth.uid].size() <= 120)))
-                      || (isActive()
+                      || (isActive() && notMuted()
                           && resource.data.authorId == request.auth.uid
                           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
                           && request.resource.data.text is string
@@ -495,7 +499,9 @@ service cloud.firestore {
                         && request.resource.data.uid == resource.data.uid
                         && request.resource.data.get('disabled', false) == resource.data.get('disabled', false))
                     || isAdmin();
-      allow delete: if isOwner(userId) || isAdmin();
+      // حساب غیرفعال نباید با پاک‌کردن سند خودش دوباره فعال شود
+      allow delete: if isAdmin()
+                    || (isOwner(userId) && resource.data.get('disabled', false) != true);
 
       // 🔖 پیام‌های ذخیره‌شدهٔ من (خصوصی): یادداشت خودم (kind = own) یا فروارد از تالار (kind = forward)
       match /savedMessages/{sid} {
@@ -688,14 +694,43 @@ service cloud.firestore {
     }
 
     // صندوق ورودی
+    // محدودیت اعلان: هر فرستنده برای هر گیرنده حداکثر هر ۳۰ ثانیه یکی
+    match /notifLimits/{fromUid}/to/{toUid} {
+      allow create: if isOwner(fromUid)
+                    && request.resource.data.keys().hasOnly(['at'])
+                    && request.resource.data.at == request.time;
+      allow update: if isOwner(fromUid)
+                    && request.resource.data.keys().hasOnly(['at'])
+                    && request.resource.data.at == request.time
+                    && (isAdmin() || request.time > resource.data.at + duration.value(30, 's'));
+    }
+
     match /notifications/{userId}/items/{notifId} {
+      function limited() {
+        return getAfter(/databases/$(database)/documents/notifLimits/$(request.auth.uid)/to/$(userId)).data.at == request.time;
+      }
+      // کاربر عادی فقط وقتی اعلان می‌سازد که رویدادش واقعاً وجود داشته باشد
+      function validEvent() {
+        let d = request.resource.data;
+        return (d.type == 'comment'
+                && get(/databases/$(database)/documents/words/$(d.relatedId)).data.contributorId == userId)
+          || (d.type == 'reply'
+                && (exists(/databases/$(database)/documents/words/$(d.relatedId))
+                    || exists(/databases/$(database)/documents/wordThreads/$(d.relatedId))))
+          || (d.type == 'chat_reply' && d.relatedId.matches('^chat:[A-Za-z0-9]+$')
+                && get(/databases/$(database)/documents/chatRooms/public/messages/$(d.relatedId.split(':')[1])).data.senderId == userId)
+          || (d.type == 'chat_mention' && d.relatedId == 'chat:mention');
+      }
       allow read: if isOwner(userId);
       allow create: if isActive()
                     && request.resource.data.fromUid == request.auth.uid
                     && request.resource.data.read == false
                     && request.resource.data.type is string && request.resource.data.type.size() <= 30
                     // اعلان «از طرف ادمین» فقط توسط ادمین ساخته می‌شود (جلوگیری از جعل)
-                    && (!(request.resource.data.type in ['admin_reply', 'admin_message']) || isAdmin())
+                    && request.resource.data.keys().hasOnly(['type', 'title', 'body', 'relatedId', 'read',
+                                                             'createdAt', 'fromUid', 'fromName'])
+                    && request.resource.data.createdAt == request.time
+                    && (isAdmin() || (notMuted() && limited() && validEvent()))
                     && request.resource.data.title is string && request.resource.data.title.size() <= 120
                     && request.resource.data.body is string && request.resource.data.body.size() <= 400;
       allow update: if isOwner(userId)
@@ -906,8 +941,16 @@ service cloud.firestore {
         }
 
         allow read: if true;
-        allow create, update: if aCanWrite() && validAudio();
-        allow delete: if aCanWrite();
+        // صدای موجود را فقط ضبط‌کننده، نویسندهٔ واژه، سازنده یا ادمین اصلی عوض/پاک می‌کند
+        function aMine() {
+          return resource == null
+            || resource.data.authorId == request.auth.uid
+            || isSuperAdmin() || cdOwner()
+            || (exists(aWord()) && get(aWord()).data.authorId == request.auth.uid);
+        }
+        allow create: if aCanWrite() && validAudio();
+        allow update: if aCanWrite() && aMine() && validAudio();
+        allow delete: if aCanWrite() && aMine();
       }
     }
   }

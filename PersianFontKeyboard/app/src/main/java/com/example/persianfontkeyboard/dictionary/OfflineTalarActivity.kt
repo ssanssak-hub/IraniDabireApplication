@@ -2100,6 +2100,10 @@ class OfflineTalarActivity : BaseDictActivity(), OfflineTalarEngine.Listener {
     }
 
     private fun joinRoom(pass: String) {
+        if (pass.trim().length < 8) {
+            toast(AppLang.t("رمز اتاق باید دست‌کم ۸ نویسه باشد.", "The room password must be at least 8 characters."))
+            return
+        }
         OfflineTalarMedia.io.execute {
             val ok = runCatching { TalarSecret.join(pass) }.isSuccess
             runOnUiThread {

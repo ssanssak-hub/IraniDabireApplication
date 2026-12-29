@@ -490,6 +490,33 @@ object OfflineTalarStore {
 
     // ------------------------------------------------------------------ تنظیمات
 
+    /** پیام خودم را امضا می‌کند (کلید یک‌بار ساخته می‌شود و در پشتیبان گوگل نیست). */
+    fun sign(m: OfflineMsg): OfflineMsg = synchronized(lock) {
+        try {
+            val p = prefs()
+            var priv = p.getString("sign_priv", null)
+            var pub = p.getString("sign_pub", null)
+            if (priv == null || pub == null) {
+                val keys = OfflineTalarSign.newKeys()
+                priv = OfflineTalarSign.hex(keys.private.encoded)
+                pub = OfflineTalarSign.hex(keys.public.encoded)
+                p.edit().putString("sign_priv", priv).putString("sign_pub", pub).apply()
+            }
+            OfflineTalarSign.sign(m, OfflineTalarSign.privateKey(priv), pub, System.currentTimeMillis())
+        } catch (_: Exception) {
+            m
+        }
+    }
+
+    /** آیا پیام دریافتی واقعاً از صاحب آن شناسه است؟ */
+    fun accept(m: OfflineMsg): Boolean = synchronized(lock) {
+        val key = "pin_" + m.senderId
+        val pinned = prefs().getString(key, null)
+        val ok = OfflineTalarSign.allowed(m, pinned)
+        if (ok && pinned == null && m.sg.isNotEmpty()) prefs().edit().putString(key, m.pk).apply()
+        ok
+    }
+
     /** شناسهٔ ۸ نویسه‌ای این دستگاه (یک‌بار ساخته می‌شود). */
     fun deviceId(): String {
         val p = prefs()

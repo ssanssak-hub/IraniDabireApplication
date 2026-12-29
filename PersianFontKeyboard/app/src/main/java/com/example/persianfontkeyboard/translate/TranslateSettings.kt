@@ -302,8 +302,26 @@ object TranslateSettings {
         }
     }
 
+    /** جایگزین وقتی رمزنگاری در دسترس نیست؛ فایل جدا تا وارد پشتیبان گوگل نشود. */
+    private fun plain(c: Context): SharedPreferences {
+        val s = c.applicationContext.getSharedPreferences("translate_plain_secrets", Context.MODE_PRIVATE)
+        val old = p(c)
+        val keys = old.all.keys.filter { it.startsWith("plain_") }
+        if (keys.isNotEmpty()) {
+            val to = s.edit()
+            val from = old.edit()
+            keys.forEach { key ->
+                if (!s.contains(key)) to.putString(key, old.getString(key, ""))
+                from.remove(key)
+            }
+            to.apply()
+            from.apply()
+        }
+        return s
+    }
+
     private fun secretGet(c: Context, k: String): String = try {
-        secure(c)?.getString(k, "") ?: p(c).getString("plain_$k", "") ?: ""
+        secure(c)?.getString(k, "") ?: plain(c).getString("plain_$k", "") ?: ""
     } catch (_: Exception) {
         ""
     }
@@ -312,9 +330,9 @@ object TranslateSettings {
         val s = secure(c)
         if (s != null) {
             s.edit().putString(k, v).apply()
-            p(c).edit().remove("plain_$k").apply()
+            plain(c).edit().remove("plain_$k").apply()
         } else {
-            p(c).edit().putString("plain_$k", v).apply()
+            plain(c).edit().putString("plain_$k", v).apply()
         }
     }
 

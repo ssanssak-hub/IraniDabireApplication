@@ -646,6 +646,7 @@ object OfflineTalarEngine {
         if (m.senderId == myId) return
         if (OfflineTalarStore.isBlocked(m.senderId)) return
         if (!OfflineTalarProtocol.isFresh(m.ts, now)) return
+        if (!OfflineTalarStore.accept(m)) return
 
         // پیامی که از قبل داریم: فقط نسخهٔ ویرایش‌شدهٔ معتبر (مثلاً متن → وویس) پذیرفته می‌شود
         val old = OfflineTalarStore.find(m.id)
@@ -907,9 +908,10 @@ object OfflineTalarEngine {
     ): SendResult {
         if (!running) return SendResult.NOT_RUNNING
         val now = System.currentTimeMillis()
-        val m = OfflineTalarProtocol.newMessage(myId, myNick, text, now, reply, mentions, word, att, fx)
+        val draft = OfflineTalarProtocol.newMessage(myId, myNick, text, now, reply, mentions, word, att, fx)
             ?: return SendResult.EMPTY
         if (!sendLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
+        val m = OfflineTalarStore.sign(draft)
         seen.add(m.id + "#" + m.ev)
         OfflineTalarStore.add(m)
         listeners.forEach { it.onMessage(m) }
@@ -933,7 +935,8 @@ object OfflineTalarEngine {
         if (!running) return SendResult.NOT_RUNNING
         val old = OfflineTalarStore.find(messageId) ?: return SendResult.EMPTY
         if (old.senderId != myId) return SendResult.EMPTY
-        val m = OfflineTalarProtocol.editedCopy(old, text, att) ?: return SendResult.EMPTY
+        val edited = OfflineTalarProtocol.editedCopy(old, text, att) ?: return SendResult.EMPTY
+        val m = OfflineTalarStore.sign(edited)
         if (!sendLimiter.tryAcquire(SystemClock.elapsedRealtime())) return SendResult.TOO_FAST
         seen.add(m.id + "#" + m.ev)
         if (!OfflineTalarStore.replace(m)) return SendResult.EMPTY

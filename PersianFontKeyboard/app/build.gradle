@@ -52,6 +52,27 @@ def shrinkRelease = (project.findProperty('shrinkRelease') ?: 'false').toString(
 //              کاربر آن را از «موتورهای پشتیبانی‌شده ← Vosk ← دانلود موتور» می‌گیرد (VoskRuntime.kt). true = مثل قبل همراه برنامه.
 def voskBundled = (project.findProperty('voskBundled') ?: 'false').toString().trim() == 'true'
 
+// SHA-256 کتابخانهٔ libvosk.so هر معماری، هنگام بیلد از بستهٔ رسمی Maven حساب می‌شود؛ برنامه موتور دانلودی را با آن می‌سنجد.
+def voskSha256 = {
+    def aar = configurations.detachedConfiguration(dependencies.create('com.alphacephei:vosk-android:0.3.47@aar')).singleFile
+    def out = []
+    def zip = new java.util.zip.ZipFile(aar)
+    try {
+        zip.entries().toList().each { entry ->
+            def parts = entry.name.tokenize('/')
+            if (parts.size() == 3 && parts[0] == 'jni' && parts[2] == 'libvosk.so') {
+                def bytes = zip.getInputStream(entry).withCloseable { it.bytes }
+                def hex = java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+                out << "${parts[1]}:${hex}"
+            }
+        }
+    } finally {
+        zip.close()
+    }
+    if (out.isEmpty()) throw new GradleException('libvosk.so not found in vosk-android AAR')
+    return out.join(';')
+}.call()
+
 android {
     namespace = 'com.example.persianfontkeyboard'
     // Compose 1.13 (BOM 2026.11.01) به API 37.1 نیاز دارد؛ targetSdk عمداً روی 36 می‌ماند (رفتار زمان اجرا عوض نمی‌شود)
@@ -86,6 +107,8 @@ android {
 
         // زمان ساخت این APK (میلی‌ثانیهٔ UTC) — برای نمایش «تاریخ نسخهٔ نصب‌شده» در استعلام نسخه
         buildConfigField "long", "BUILD_TIME_MILLIS", "${System.currentTimeMillis()}L"
+
+        buildConfigField "String", "VOSK_SHA256", "\"${voskSha256}\""
 
         buildConfigField "String", "TVR_KEY", "\"${tvrKeyMasked.encodeBase64().toString()}\""
         buildConfigField "String", "TVR_PUB", "\"${tvrPublic}\""

@@ -35,7 +35,10 @@ data class OfflineMsg(
     /** شمارندهٔ ویرایش (۰ = ویرایش‌نشده)؛ فقط فرستندهٔ اصلی می‌تواند پیام را ویرایش کند. */
     val ev: Int = 0,
     /** افکت متحرک تمام‌صفحه (یک ایموجی)؛ خالی = بدون افکت. */
-    val fx: String = ""
+    val fx: String = "",
+    /** کلید عمومی و امضای فرستنده (hex)؛ خالی = نسخهٔ قدیمی برنامه. */
+    val pk: String = "",
+    val sg: String = ""
 )
 
 /** کارت یک واژهٔ فرهنگ واژگان داخل پیام. */
@@ -181,6 +184,7 @@ object OfflineTalarProtocol {
 
     /** بسته‌های بزرگ‌تر از این بی‌درنگ دور ریخته می‌شوند. */
     const val MAX_PAYLOAD_BYTES = 30 * 1024
+    private const val SIGNATURE_ROOM = 600
 
     /** پیام با زمان بیش از این‌قدر در آینده، به «اکنون» تصحیح می‌شود. */
     const val CLOCK_SKEW_MS = 10 * 60 * 1000L
@@ -238,6 +242,7 @@ object OfflineTalarProtocol {
     const val MAX_VOICE_MS = 5L * 60 * 1000
 
     private val ID_REGEX = Regex("^[0-9a-f]{8}$")
+    private val SIG_REGEX = Regex("^[0-9a-f]{100,200}$")
     private val MSG_ID_REGEX = Regex("^[A-Za-z0-9]{8,64}$")
     private val FID_REGEX = Regex("^[A-Za-z0-9]{8,64}$")
     private val MIME_REGEX = Regex("^[a-z0-9][a-z0-9.+-]{0,40}/[a-z0-9][a-z0-9.+-]{0,60}$")
@@ -549,7 +554,7 @@ object OfflineTalarProtocol {
     /** اگر بسته از سقف Nearby بزرگ‌تر شد (مثلاً متن بلند همراه مقاله)، متن کوتاه می‌شود تا گیرنده آن را دور نریزد. */
     private fun fit(m: OfflineMsg): OfflineMsg {
         var out = m
-        while (out.text.isNotEmpty() && encode(out).size > MAX_PAYLOAD_BYTES) {
+        while (out.text.isNotEmpty() && encode(out).size > MAX_PAYLOAD_BYTES - SIGNATURE_ROOM) {
             out = out.copy(text = takeCodePoints(out.text, out.text.codePointCount(0, out.text.length) * 3 / 4))
         }
         return out
@@ -599,6 +604,10 @@ object OfflineTalarProtocol {
         m.att?.let { o.add("a", attachToJson(it)) }
         if (m.ev > 0) o.addProperty("ev", m.ev)
         if (m.fx.isNotEmpty()) o.addProperty("fx", m.fx)
+        if (m.sg.isNotEmpty()) {
+            o.addProperty("pk", m.pk)
+            o.addProperty("sg", m.sg)
+        }
         return o.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -753,7 +762,9 @@ object OfflineTalarProtocol {
             word = word,
             att = att,
             ev = (o.num("ev") ?: 0L).toInt().coerceIn(0, MAX_EDITS),
-            fx = MessageEffects.sanitize(o.str("fx"))
+            fx = MessageEffects.sanitize(o.str("fx")),
+            pk = o.str("pk")?.takeIf { SIG_REGEX.matches(it) }.orEmpty(),
+            sg = o.str("sg")?.takeIf { SIG_REGEX.matches(it) }.orEmpty()
         )
     }
 

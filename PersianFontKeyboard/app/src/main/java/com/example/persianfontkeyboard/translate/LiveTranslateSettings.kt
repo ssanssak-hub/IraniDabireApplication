@@ -253,7 +253,18 @@ object LiveTranslateSettings {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
     } catch (_: Throwable) {
-        p(c)
+        plain(c)
+    }
+
+    /** جایگزین وقتی رمزنگاری در دسترس نیست؛ فایل جدا تا وارد پشتیبان گوگل نشود. */
+    private fun plain(c: Context): SharedPreferences {
+        val s = c.applicationContext.getSharedPreferences("live_asr_plain", Context.MODE_PRIVATE)
+        val old = p(c)
+        if (old.contains("http_asr_key")) {
+            if (!s.contains("http_asr_key")) s.edit().putString("http_asr_key", old.getString("http_asr_key", "")).apply()
+            old.edit().remove("http_asr_key").apply()
+        }
+        return s
     }
 
     fun httpAsrKey(c: Context): String = secure(c).getString("http_asr_key", "") ?: ""
