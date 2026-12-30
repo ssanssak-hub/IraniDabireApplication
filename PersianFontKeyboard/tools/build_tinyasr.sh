@@ -5,6 +5,8 @@ set -euo pipefail
 # نسخه ثابت است تا تغییر API بالادست بی‌خبر برنامه را خراب نکند
 REF="${TINYASR_REF:-27a9038d667b49350b529dfcadb45c210f98be75}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
+# موتور ترجمهٔ tinytranslate هم از همین مرحلهٔ CI ساخته می‌شود (نیازی به تغییر workflow نیست)
+bash "$HERE/tools/build_tinytranslate.sh" || echo "::warning::tinytranslate build failed; the app is built without it"
 OUT="$HERE/app/src/main/cpp/tinyasr/lib/arm64-v8a"
 WORK="$(mktemp -d)"
 if [ -z "${ANDROID_NDK_HOME:-}" ]; then

@@ -51,3 +51,18 @@ if(EXISTS ${TINYASR_LIB} AND EXISTS ${TINYASR_HDR})
 else()
     message(STATUS "tinyasr: libtinyasr.a not found for ${ANDROID_ABI}; tinyasr (.tzf) models stay disabled")
 endif()
+
+# ───────── tinytranslate: ترجمهٔ آفلاین با بسته‌های .ttpack (github.com/dkaraush/tinytranslate، Apache-2.0) — اختیاری ─────────
+# libtinytranslate.a را tools/build_tinytranslate.sh می‌سازد. اگر نبود، بقیهٔ برنامه عادی بیلد می‌شود.
+set(TT_LIB ${CMAKE_CURRENT_SOURCE_DIR}/tinytranslate/lib/${ANDROID_ABI}/libtinytranslate.a)
+set(TT_HDR ${CMAKE_CURRENT_SOURCE_DIR}/tinytranslate/include/tinytranslate.h)
+if(EXISTS ${TT_LIB} AND EXISTS ${TT_HDR})
+    add_library(tinytranslate_static STATIC IMPORTED)
+    set_target_properties(tinytranslate_static PROPERTIES IMPORTED_LOCATION ${TT_LIB})
+    add_library(tinytranslate_jni SHARED tinytranslate_jni.cpp)
+    target_include_directories(tinytranslate_jni PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tinytranslate/include)
+    target_link_libraries(tinytranslate_jni PRIVATE tinytranslate_static log dl m)
+    target_link_options(tinytranslate_jni PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections)
+else()
+    message(STATUS "tinytranslate: libtinytranslate.a not found for ${ANDROID_ABI}; .ttpack models stay disabled")
+endif()

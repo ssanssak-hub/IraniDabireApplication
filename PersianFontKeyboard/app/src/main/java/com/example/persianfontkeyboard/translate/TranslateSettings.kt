@@ -10,6 +10,7 @@ import com.example.persianfontkeyboard.AppLang
 object TEngineIds {
     const val DICT = "dict"
     const val USERPACK = "userpack"
+    const val TINY = "tinytranslate"
     const val MLKIT = "mlkit"
     const val MYMEMORY = "mymemory"
     const val MICROSOFT = "microsoft"
@@ -18,11 +19,12 @@ object TEngineIds {
     const val AI_APP = "ai_app"
     const val AI_LOCAL = "ai_local"
 
-    val ALL = listOf(DICT, USERPACK, MLKIT, AI_LOCAL, MICROSOFT, MYMEMORY, LIBRE, AI_CUSTOM, AI_APP)
+    val ALL = listOf(DICT, USERPACK, TINY, MLKIT, AI_LOCAL, MICROSOFT, MYMEMORY, LIBRE, AI_CUSTOM, AI_APP)
 
     fun title(id: String): String = when (id) {
         DICT -> AppLang.t("دیکشنری‌های برنامه (آفلاین)", "App dictionaries (offline)")
         USERPACK -> AppLang.t("بسته‌های ترجمهٔ من (آفلاین)", "My translation packs (offline)")
+        TINY -> AppLang.t("tinytranslate روی گوشی (آفلاین)", "tinytranslate on the phone (offline)")
         MLKIT -> AppLang.t("ML Kit روی گوشی (آفلاین)", "ML Kit on the phone (offline)")
         AI_LOCAL -> AppLang.t("مدل هوش مصنوعی روی گوشی (دانلودی/واردشده)", "On-device AI model (downloaded/imported)")
         MICROSOFT -> AppLang.t("مایکروسافت ترنسلیتور (آنلاین)", "Microsoft Translator (online)")
@@ -33,7 +35,7 @@ object TEngineIds {
         else -> id
     }
 
-    fun isOffline(id: String): Boolean = id == DICT || id == USERPACK || id == MLKIT || id == AI_LOCAL
+    fun isOffline(id: String): Boolean = id == DICT || id == USERPACK || id == TINY || id == MLKIT || id == AI_LOCAL
     fun isAi(id: String): Boolean = id == AI_CUSTOM || id == AI_APP || id == AI_LOCAL
 }
 
@@ -176,6 +178,8 @@ object TranslateSettings {
                 m == TEngineIds.USERPACK -> base.add((base.indexOf(TEngineIds.DICT) + 1).coerceAtLeast(0), m)
                 // مایکروسافت (کیفیت بهتر از MyMemory) درست پیش از MyMemory می‌نشیند
                 m == TEngineIds.MICROSOFT && TEngineIds.MYMEMORY in base -> base.add(base.indexOf(TEngineIds.MYMEMORY), m)
+                // tinytranslate (فقط وقتی فایل‌هایش دانلود شده باشد کار می‌کند) پیش از ML Kit
+                m == TEngineIds.TINY && TEngineIds.MLKIT in base -> base.add(base.indexOf(TEngineIds.MLKIT), m)
                 else -> base.add(m)
             }
         }

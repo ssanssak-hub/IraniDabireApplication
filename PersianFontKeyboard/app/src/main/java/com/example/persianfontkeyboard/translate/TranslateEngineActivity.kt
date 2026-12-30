@@ -150,6 +150,9 @@ class TranslateEngineActivity : BaseDictActivity() {
     private fun buildTools() {
         add(header(AppLang.t("🧰 ابزارهای ترجمه", "🧰 Translation tools")), 16)
         val c = card()
+        c.addView(button(AppLang.t("📂 وارد کردن هر فایل مدل یا ترجمه", "📂 Import any model or translation file"), filled = false) {
+            startActivity(Intent(this, TinyTranslateActivity::class.java))
+        })
         c.addView(button(AppLang.t("🎙 مترجم مکالمهٔ صوتی دوطرفه", "🎙 Two-way voice conversation translator"), filled = false) {
             startActivity(Intent(this, TranslateConversationActivity::class.java))
         })
@@ -348,6 +351,7 @@ class TranslateEngineActivity : BaseDictActivity() {
     private fun engineDesc(id: String): String = when (id) {
         TEngineIds.DICT -> AppLang.t("واژه‌ها و عبارت‌های کوتاه فارسی ⇄ انگلیسی را از دیکشنری‌های خود برنامه (رسمی، شخصی و واردشده) پیدا می‌کند. کاملاً آفلاین.", "Finds short Persian ⇄ English words and phrases in the app's own dictionaries (official, personal and imported). Fully offline.")
         TEngineIds.USERPACK -> AppLang.t("از فایل‌هایی که خودتان اضافه کرده‌اید یا از GitHub / Hugging Face گرفته‌اید (دیکشنری، حافظهٔ ترجمه TMX، PO، فایل‌های زبان پروژه‌های دیگر) ترجمه می‌دهد؛ کاملاً آفلاین، برای جمله یا واژهٔ دقیق.", "Translates from files you added yourself or fetched from GitHub / Hugging Face (dictionaries, TMX translation memory, PO, language files of other projects); fully offline, for exact sentences or words.")
+        TEngineIds.TINY -> AppLang.t("مدل سبک و سریع tinytranslate برای ۸۲ زبان؛ ترجمهٔ مستقیم و کاملاً آفلاین. اولین جفت‌زبان حدود ۶۰ مگابایت است.", "The light, fast tinytranslate model for 82 languages; direct and fully offline. The first language pair is about 60 MB.")
         TEngineIds.MLKIT -> AppLang.t("ترجمهٔ عصبی کامل روی خود گوشی برای ۵۹ زبان؛ هر زبان یک‌بار (حدود ۳۰ مگابایت) دانلود می‌شود و بعد بدون اینترنت کار می‌کند.", "Full neural translation on the phone for 59 languages; each language is downloaded once (about 30 MB) and then works without internet.")
         TEngineIds.MICROSOFT -> AppLang.t("مایکروسافت ترنسلیتور (Azure): کیفیت بالا برای بیش از ۱۰۰ زبان. یا کلید Azure بدهید، یا نشانی ورکر کلودفلر خودتان را وارد کنید تا کلید در برنامه نماند.", "Microsoft Translator (Azure): high quality for 100+ languages. Either enter an Azure key, or enter your own Cloudflare Worker address so no key stays in the app.")
         TEngineIds.MYMEMORY -> AppLang.t("سرویس آنلاین رایگان و بدون کلید؛ برای متن‌های کوتاه و متوسط. سقف روزانه دارد.", "A free online service without a key; for short and medium texts. It has a daily limit.")
@@ -420,6 +424,17 @@ class TranslateEngineActivity : BaseDictActivity() {
                         }, lp(4))
                     }
                 }
+            }
+            TEngineIds.TINY -> {
+                val langs = TinyTranslatePacks.installedLanguages(this)
+                c.addView(note(
+                    if (!TinyTranslateNative.available) AppLang.t("⚠ موتور بومی در این نسخه ساخته نشده یا دستگاه ARM64 نیست.", "⚠ The native engine isn't in this build, or the device isn't ARM64.")
+                    else if (langs.isEmpty()) AppLang.t("هنوز زبانی دانلود نشده است.", "No language is downloaded yet.")
+                    else AppLang.t("زبان‌های دانلودشده: ", "Downloaded languages: ") + langs.joinToString(AppLang.t("، ", ", ")) { TranslateLangs.nameOf(it) }
+                ), lp(4))
+                c.addView(button(AppLang.t("⬇ دانلود و مدیریت زبان‌ها", "⬇ Download and manage languages"), filled = false) {
+                    startActivity(Intent(this, TinyTranslateActivity::class.java))
+                }, lp(6))
             }
             TEngineIds.MLKIT -> {
                 val status = note(AppLang.t("در حال بررسی بسته‌ها…", "Checking packs…"))

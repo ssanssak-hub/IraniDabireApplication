@@ -107,7 +107,15 @@ object TranslateLangs {
         TLang("ha", "هوسایی", "Hausa"),
         TLang("yo", "یوروبایی", "Yoruba"),
         TLang("zu", "زولو", "Zulu"),
-        TLang("jv", "جاوه‌ای", "Javanese")
+        TLang("jv", "جاوه‌ای", "Javanese"),
+        // زبان‌هایی که مدل آفلاین tinytranslate هم دارد
+        TLang("as", "آسامی", "Assamese"),
+        TLang("ba", "باشقیری", "Bashkir"),
+        TLang("ky", "قرقیزی", "Kyrgyz"),
+        TLang("lo", "لائوسی", "Lao"),
+        TLang("or", "اوریه", "Odia"),
+        TLang("tt", "تاتاری", "Tatar"),
+        TLang("yue", "کانتونی", "Cantonese")
     )
 
     private val byCode: Map<String, TLang> = all.associateBy { it.code }

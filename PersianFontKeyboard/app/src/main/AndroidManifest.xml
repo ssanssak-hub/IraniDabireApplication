@@ -853,6 +853,16 @@
             android:exported="false"
             android:label="بسته‌ها و فایل‌های زبان" />
 
+        <activity
+            android:name=".translate.TinyTranslateActivity"
+            android:exported="false"
+            android:label="زبان‌های tinytranslate" />
+
+        <service
+            android:name=".translate.TinyTranslateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <service
             android:name=".translate.TranslateKeepAliveService"
             android:exported="false"

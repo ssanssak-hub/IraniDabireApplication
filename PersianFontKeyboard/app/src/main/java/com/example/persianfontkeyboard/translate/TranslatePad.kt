@@ -45,6 +45,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.withContext
 
 /**
  * صفحهٔ کار مترجم: انتخاب زبان مبدأ/مقصد، جعبهٔ متن، نتیجه و دکمه‌ها (کپی، خواندن، ⭐، جایگزین/افزودن، مقایسه، اصلاح).
@@ -379,7 +383,7 @@ class TranslatePad(
             delay(TranslateSettings.liveDelayMs(act))
             setBusy(true)
             try {
-                val r = TranslateEngine.translate(act, text, from, to, record = false)
+                val r = streaming(text, from, to, record = false)
                 liveKey = key
                 show(text, r, speak = false)
             } catch (ce: CancellationException) {
@@ -391,6 +395,19 @@ class TranslatePad(
             } finally {
                 setBusy(false)
             }
+        }
+    }
+
+    /** ترجمه با نمایش کلمه‌به‌کلمه (برای موتورهایی که پشتیبانی می‌کنند). */
+    private suspend fun streaming(text: String, from: String, to: String, record: Boolean): TranslateEngine.Result {
+        val open = AtomicBoolean(true)
+        val me = currentCoroutineContext()[Job]
+        return try {
+            withContext(PartialSink { part -> outView.post { if (open.get() && me?.isActive == true) outView.text = part } }) {
+                TranslateEngine.translate(act, text, from, to, record = record)
+            }
+        } finally {
+            open.set(false)
         }
     }
 
@@ -406,7 +423,7 @@ class TranslatePad(
         infoView.text = ""
         job = scope.launch {
             try {
-                val r = TranslateEngine.translate(act, text, fromCode(), toCode())
+                val r = streaming(text, fromCode(), toCode(), record = true)
                 liveKey = "$text|${fromCode()}|${toCode()}"
                 show(text, r)
             } catch (ce: CancellationException) {

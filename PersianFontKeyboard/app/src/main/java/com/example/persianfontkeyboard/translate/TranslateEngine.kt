@@ -13,6 +13,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * مغز «موتور ترجمه». همهٔ بخش‌های برنامه (آیکون‌های ترجمه و صفحهٔ موتور ترجمه) فقط از همین‌جا ترجمه می‌گیرند.
@@ -36,7 +39,7 @@ object TranslateEngine {
     class Failure(message: String, val details: List<String>) : Exception(message)
 
     private val engines: Map<String, TEngine> = listOf(
-        DictEngine, UserPackEngine, MlKitEngine, MicrosoftEngine, MyMemoryEngine, LibreEngine, AiLocalEngine, AiCustomEngine, AiAppEngine
+        DictEngine, UserPackEngine, TinyTranslateEngine, MlKitEngine, MicrosoftEngine, MyMemoryEngine, LibreEngine, AiLocalEngine, AiCustomEngine, AiAppEngine
     ).associateBy { it.id }
 
     fun engine(id: String): TEngine? = engines[id]
@@ -115,7 +118,10 @@ object TranslateEngine {
         }
 
         if (useHistory && only == null && TranslateSettings.reuseHistory(app)) {
-            TranslateHistory.find(app, t, from, toReq)?.let {
+            TranslateHistory.find(app, t, from, toReq)?.takeIf {
+                // پس از تغییر لحن/کیفیت، ترجمهٔ ماشینی قدیمی tinytranslate دوباره ساخته می‌شود (اصلاح کاربر می‌ماند)
+                it.user || it.engine != TEngineIds.TINY || it.ts >= TinyTranslateEngine.styleChangedAt(app)
+            }?.let {
                 return Result(
                     it.out, from, toReq, if (it.user) "user" else it.engine,
                     if (it.user) AppLang.t("اصلاح یا انتخاب شما (ذخیره‌شده)", "Your correction or pick (saved)")
@@ -161,6 +167,7 @@ object TranslateEngine {
             )
         }
 
+        val sink = currentCoroutineContext()[PartialSink]
         for (e in plan.list) {
             try {
                 val chunks = TranslateChunker.split(t, e.maxChunk)
@@ -174,10 +181,21 @@ object TranslateEngine {
                     val base = ph?.text ?: c.text
                     val input = if (protect) TranslateGlossary.protect(base, terms) else base
                     // در پخش زنده، مدل کند بعد از ۳۰ ثانیه جای خود را به موتور بعدی می‌دهد
-                    val raw = (if (live && e.id == TEngineIds.AI_LOCAL && !isLast)
-                        kotlinx.coroutines.withTimeoutOrNull(30_000) { e.translate(app, input, from, toReq) }
-                            ?: throw java.io.IOException("AI: too slow for live")
-                    else e.translate(app, input, from, toReq)).trim()
+                    var extra: CoroutineContext = EmptyCoroutineContext
+                    if (live) extra += LiveMode
+                    // نمایش تدریجی: تکه‌های قبلی + تکهٔ در حال ترجمه (وقتی متن نشانک ندارد)
+                    if (sink != null && !protect && (ph == null || ph.items.isEmpty())) {
+                        val before = outs.toList()
+                        extra += PartialSink { part -> sink.onText(TranslateChunker.join(chunks.take(before.size + 1), before + part)) }
+                    } else if (sink != null) {
+                        extra += PartialSink { }
+                    }
+                    val raw = withContext(extra) {
+                        if (live && e.id == TEngineIds.AI_LOCAL && !isLast)
+                            kotlinx.coroutines.withTimeoutOrNull(30_000) { e.translate(app, input, from, toReq) }
+                                ?: throw java.io.IOException("AI: too slow for live")
+                        else e.translate(app, input, from, toReq)
+                    }.trim()
                     var o = if (protect) TranslateGlossary.restore(raw, terms) else raw
                     if (ph != null && ph.items.isNotEmpty()) {
                         val r = Placeholders.restore(o, ph.items)

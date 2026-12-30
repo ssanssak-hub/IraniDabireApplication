@@ -189,6 +189,11 @@ class TranslatePacksActivity : BaseDictActivity() {
                     ), lp(4)
                 )
             }
+            // فایل‌هایی که از «وارد کردن هر فایل» فرستاده شده‌اند (فقط بار اول، نه پس از چرخش صفحه)
+            val clip = intent?.clipData
+            if (savedInstanceState == null && intent?.action == SmartImport.ACTION_IMPORT && clip != null) {
+                importUris((0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
+            }
         }
     }
 
