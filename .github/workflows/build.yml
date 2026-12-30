@@ -396,11 +396,11 @@ jobs:
           echo "✅ مدل صدای Piper آماده است: $FILE ($SIZE)"
           {
             echo "### 🗣️ مدل صدای Piper (آفلاین)"
-            echo "- مدل: \`$PIPER_MODEL\` — حجم: $SIZE (داخل APK/AAB)"
+            echo "- مدل: \`$PIPER_MODEL\` — حجم: $SIZE (داخل APK)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # ═══════════════════════════════════════════════════════
-      # ۱-پ) دانلود مدل Silero VAD به assets/speech_packs (داخل APK/AAB می‌رود)
+      # ۱-پ) دانلود مدل Silero VAD به assets/speech_packs (داخل APK می‌رود)
       #    • منبع اول: silero_vad.onnx.gz از مخزن tinyasr (باز می‌شود و با نام silero_vad.onnx ذخیره می‌شود)
       #    • منبع پشتیبان: silero_vad.onnx از مخزن رسمی Silero
       #    • تغییر محتوا با SHA256 نسخهٔ شناخته‌شده بررسی و در خلاصهٔ اجرا گزارش می‌شود
@@ -629,7 +629,7 @@ jobs:
 
       # بررسی سریع کامپایل کاتلین و تست‌های واحد به ورک‌فلوی جدا منتقل شدند: .github/workflows/kotlin-check-and-test.yml
 
-      - name: Build release APK & AAB
+      - name: Build release APK
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -655,10 +655,10 @@ jobs:
           trap cleanup_on_cancel INT TERM
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleRelease bundleRelease --no-daemon --console=plain --stacktrace --warning-mode all 2>&1 | tee build.log
+            ./gradlew assembleRelease --no-daemon --console=plain --stacktrace --warning-mode all 2>&1 | tee build.log
             exit ${PIPESTATUS[0]}
           else
-            gradle assembleRelease bundleRelease --no-daemon --console=plain --stacktrace --warning-mode all 2>&1 | tee build.log
+            gradle assembleRelease --no-daemon --console=plain --stacktrace --warning-mode all 2>&1 | tee build.log
             exit ${PIPESTATUS[0]}
           fi
       - name: Upload build log on failure
@@ -669,7 +669,7 @@ jobs:
           path: PersianFontKeyboard/build.log
           retention-days: 3
 
-      - name: Rename APK & AAB
+      - name: Rename APK
         id: files
         run: |
           VERSION="${{ steps.app_version.outputs.VERSION }}"
@@ -681,10 +681,6 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk \
              "renamed/dabire_irani_iranian_script.apk"
 
-          cp app/build/outputs/bundle/release/app-release.aab \
-             "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
-          cp app/build/outputs/bundle/release/app-release.aab \
-             "renamed/dabire_irani_iranian_script.aab"
 
           APK_SIZE=$(du -h "renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk" | cut -f1)
           echo "APK_SIZE=$APK_SIZE" >> $GITHUB_OUTPUT
@@ -703,7 +699,7 @@ jobs:
           fi
           echo "✅ فایل APK موجود است: $FILE"
 
-      # مدل VAD باید دقیقاً همان فایلِ آماده‌شده، داخل APK و AAB باشد؛ وگرنه Release ساخته نمی‌شود
+      # مدل VAD باید دقیقاً همان فایلِ آماده‌شده، داخل APK باشد؛ وگرنه Release ساخته نمی‌شود
       - name: TV and radio module stays outside the APK
         run: |
           python3 ../tools/tvradio/tvr.py symbols --apk "renamed/dabire_irani_iranian_script.apk" \
@@ -725,7 +721,7 @@ jobs:
           python3 ../tools/tvradio/tvr.py compat --module "$RUNNER_TEMP/tvr/open" --symbols "$RUNNER_TEMP/host.json.gz" \
             || { echo "::warning::ماژول منتشرشده با این APK سازگار نیست؛ ورک‌فلوی ماژول را دوباره اجرا کنید"; exit 1; }
 
-      - name: Verify Silero VAD inside APK & AAB
+      - name: Verify Silero VAD inside APK
         env:
           VERSION: ${{ steps.app_version.outputs.VERSION }}
           BUILD_NUM: ${{ github.run_number }}
@@ -743,14 +739,13 @@ jobs:
             echo "✅ $2 در $1 موجود است"
           }
           check "$BASE.apk" assets/speech_packs/silero_vad.onnx
-          check "$BASE.aab" base/assets/speech_packs/silero_vad.onnx
 
       # ═══════════════════════════════════════════════════════
-      # ۱-ج) گزارش حجم APK و AAB (پیش از حذف Releaseهای قبلی، تا با نسخهٔ قبلی مقایسه شود)
+      # ۱-ج) گزارش حجم APK (پیش از حذف Releaseهای قبلی، تا با نسخهٔ قبلی مقایسه شود)
       #    • توزیع حجم بر اساس بخش (lib به تفکیک ABI، assets، dex، res)، ۲۰ فایل بزرگ‌تر و فایل‌های مدل داخل APK
       #    • فقط گزارش می‌دهد؛ اگر خطا بدهد بیلد را خراب نمی‌کند
       # ═══════════════════════════════════════════════════════
-      - name: APK & AAB size report
+      - name: APK size report
         id: size_report
         continue-on-error: true
         env:
@@ -761,10 +756,9 @@ jobs:
         run: |
           set -uo pipefail
           APK="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.apk"
-          AAB="renamed/dabire_irani_iranian_script_${VERSION}.${BUILD_NUM}.aab"
           PREV=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" \
             --jq '.assets[] | select(.name=="dabire_irani_iranian_script.apk") | .size' 2>/dev/null | head -n1 || true)
-          export APK AAB PREV
+          export APK PREV
 
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import os, zipfile, collections
@@ -776,19 +770,17 @@ jobs:
                       return f"{int(n)} B" if u == "B" else f"{n:.1f} {u}"
                   n /= 1024
 
-          apk, aab = os.environ["APK"], os.environ["AAB"]
+          apk = os.environ["APK"]
           prev = os.environ.get("PREV", "").strip()
           out = []
           p = out.append
           apk_size = os.path.getsize(apk)
 
-          p("## 📦 گزارش حجم APK و AAB")
+          p("## 📦 گزارش حجم APK")
           p("")
           p("| فایل | حجم |")
           p("|---|---|")
           p(f"| APK | **{hs(apk_size)}** |")
-          if os.path.exists(aab):
-              p(f"| AAB | **{hs(os.path.getsize(aab))}** |")
           p("")
           if prev.isdigit() and int(prev) > 0:
               d = apk_size - int(prev)
@@ -958,8 +950,6 @@ jobs:
           files: |
             PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
             PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.aab
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script.aab
           tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
           name: "دبیره ایرانی ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
           body: |
@@ -971,7 +961,6 @@ jobs:
 
             ### 📥 دانلود
             - **APK** (اندروید): `dabire_irani_iranian_script.apk`
-            - **AAB** (کافه‌بازار/پلی): `dabire_irani_iranian_script.aab`
 
             ### 🔗 لینک‌های مرتبط
             - [📥 صفحه دانلود](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
