@@ -142,7 +142,9 @@ service cloud.firestore {
                         && resource.data.status == 'pending'
                         && request.resource.data.status == 'pending'
                         && request.resource.data.contributorId == request.auth.uid
-                        && validWord());
+                        && validWord()
+                        && (request.resource.data.get('contributorHandle', '') == resource.data.get('contributorHandle', '')
+                            || handleMatches(request.resource.data.get('contributorHandle', ''))));
 
       allow delete: if isAdmin()
                     || (signedIn() && resource.data.contributorId == request.auth.uid);
@@ -311,7 +313,8 @@ service cloud.firestore {
 
     // خواندن فهرست سراسری نظرها (collection group) — «تازه‌ترین نظرها» و «نظرهای من»
     match /{path=**}/comments/{commentId} {
-      allow read: if true;
+      // فقط فهرست‌گیری و فقط برای کاربر واردشده؛ خواندن تکی تابع قانون خود هر مسیر است
+      allow list: if signedIn();
     }
 
     // 🆔 آیدی اختصاصی یکتا: handles/{handle} = {uid}. رزرو و آزادسازی همراه با نمایه (تراکنش) انجام می‌شود.
@@ -538,6 +541,15 @@ service cloud.firestore {
                       && request.resource.data.editedAt == request.time;
       }
 
+      // 🌐 پیش‌نویس‌های همگام‌شدهٔ وب‌سایت: users/{uid}/web/drafts (اپلیکیشن از آن استفاده نمی‌کند)
+      match /web/{docId} {
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isOwner(userId) && isActive() && docId == 'drafts'
+                              && request.resource.data.keys().hasOnly(['items'])
+                              && request.resource.data.items is list
+                              && request.resource.data.items.size() <= 50;
+      }
+
       // پشتیبان خصوصی
       match /backups/{backupId} {
         allow read, write: if isOwner(userId);
@@ -669,7 +681,12 @@ service cloud.firestore {
 
     // گزارش واژه‌ها
     match /reports/{reportId} {
-      allow create: if isActive() && request.resource.data.reporterId == request.auth.uid;
+      allow create: if isActive()
+                    && request.resource.data.reporterId == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['wordId', 'reason', 'reporterId', 'createdAt'])
+                    && request.resource.data.wordId is string && request.resource.data.wordId.size() <= 200
+                    && request.resource.data.reason is string && request.resource.data.reason.size() <= 2000
+                    && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdmin();
     }
 
@@ -709,6 +726,25 @@ service cloud.firestore {
       function limited() {
         return getAfter(/databases/$(database)/documents/notifLimits/$(request.auth.uid)/to/$(userId)).data.at == request.time;
       }
+      // نام‌بردن: پیام باید تازه و از خود فرستنده باشد، @آیدی گیرنده در آن باشد و متن اعلان از همان پیام باشد.
+      // شناسهٔ اعلان = mention_{messageId} تا برای یک پیام دوبار ساخته نشود.
+      function validMention() {
+        let d = request.resource.data;
+        return d.relatedId.matches('^chat:mention:[A-Za-z0-9]+$')
+          && notifId == 'mention_' + d.relatedId.split(':')[2]
+          && featureOn('chatEnabled') && !chatBlocked()
+          && d.title.matches('(?s).*(در تالار شما را نام برد|mentioned you in the forum)')
+          && mentionFrom(get(/databases/$(database)/documents/chatRooms/public/messages/$(d.relatedId.split(':')[2])).data);
+      }
+      function mentionFrom(msg) {
+        let body = request.resource.data.body;
+        return msg.senderId == request.auth.uid
+          && msg.createdAt > request.time - duration.value(10, 'm')
+          && msg.text.matches('(?s).*@' + get(/databases/$(database)/documents/profiles/$(userId)).data.handle + '([^a-z0-9_].*)?')
+          && (body == msg.text
+              || (body.size() > 1 && msg.text.size() >= body.size() - 1
+                  && body == msg.text[0:body.size() - 1] + '…'));
+      }
       // کاربر عادی فقط وقتی اعلان می‌سازد که رویدادش واقعاً وجود داشته باشد
       function validEvent() {
         let d = request.resource.data;
@@ -719,7 +755,9 @@ service cloud.firestore {
                     || exists(/databases/$(database)/documents/wordThreads/$(d.relatedId))))
           || (d.type == 'chat_reply' && d.relatedId.matches('^chat:[A-Za-z0-9]+$')
                 && get(/databases/$(database)/documents/chatRooms/public/messages/$(d.relatedId.split(':')[1])).data.senderId == userId)
-          || (d.type == 'chat_mention' && d.relatedId == 'chat:mention');
+          || (d.type == 'chat_mention' && validMention());
+          // دورهٔ گذار (نسخه‌های قدیمی اپ): در صورت نیاز ; بالا را بردار و خط زیر را فعال کن، بعداً حذفش کن
+          // || (d.type == 'chat_mention' && d.relatedId == 'chat:mention');
       }
       allow read: if isOwner(userId);
       allow create: if isActive()
