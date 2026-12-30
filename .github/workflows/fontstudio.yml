@@ -1,0 +1,103 @@
+name: Font studio module
+
+on:
+  workflow_dispatch:
+    inputs:
+      send_to_public:
+        description: 'فقط همان زیپِ تست‌شدهٔ ریلیز این مخزن را به مخزن عمومی بفرست (بدون ساخت دوباره)'
+        type: boolean
+        default: false
+      version_name:
+        description: 'نام نسخه (خالی = createfonts/module.json)'
+        type: string
+        default: ''
+      notes:
+        description: 'تغییرات (فارسی)'
+        type: string
+        default: ''
+      notes_en:
+        description: 'Changes (English)'
+        type: string
+        default: ''
+
+env:
+  TAG: font-studio
+  DEST_REPO: ssanssak-hub/Ancient-Iranian-script-download-
+  TVRADIO_ZIP_KEY: ${{ secrets.TVRADIO_ZIP_KEY }}
+  TVRADIO_SIGN_PUBLIC: ${{ secrets.TVRADIO_SIGN_PUBLIC }}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: font-studio
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !inputs.send_to_public }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-node@v6
+        with: { node-version: '22' }
+      - name: Test tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu fonts-freefont-ttf
+          pip install --quiet cryptography fonttools brotli uharfbuzz playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Run studio tests
+        run: bash tools/fontstudio/test.sh
+      - name: Encrypt, sign and verify with the app code
+        env:
+          TVRADIO_SIGN_PRIVATE: ${{ secrets.TVRADIO_SIGN_PRIVATE }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          NOTES: ${{ inputs.notes }}
+          NOTES_EN: ${{ inputs.notes_en }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p fontstudio.meta.json -O previous.json 2>/dev/null || true
+          python3 tools/fontstudio/pack.py
+          bash tools/fontstudio/verify.sh font-studio-secure.zip
+      - name: Release in this repository (for testing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          ARCHIVE="$TAG-v$(jq -r .versionName fontstudio.meta.json)-$GITHUB_RUN_NUMBER"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --latest=false --title "استودیو فونت (آخرین نسخه)" --notes "کانال آزمایشی استودیو"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber font-studio-secure.zip fontstudio.meta.json
+          gh release create "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "$ARCHIVE" --notes "نسخهٔ بایگانی" font-studio-secure.zip fontstudio.meta.json
+
+  send:
+    if: ${{ inputs.send_to_public }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Get the tested zip and verify it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p font-studio-secure.zip -p fontstudio.meta.json
+          [ "$(sha256sum font-studio-secure.zip | cut -d' ' -f1)" = "$(jq -r .sha256 fontstudio.meta.json)" ]
+          bash tools/fontstudio/verify.sh font-studio-secure.zip
+      - name: Upload to the public repository (nothing is deleted)
+        env:
+          GH_TOKEN: ${{ secrets.DESTINATION_REPO_TOKEN }}
+        run: |
+          set -e
+          ARCHIVE="$TAG-v$(jq -r .versionName fontstudio.meta.json)-$(jq -r .version fontstudio.meta.json)"
+          for t in "$TAG" "$ARCHIVE"; do
+            gh release view "$t" --repo "$DEST_REPO" >/dev/null 2>&1 || gh release create "$t" --repo "$DEST_REPO" \
+              --latest=false --title "استودیو فونت $t" --notes "این فایل را خود برنامه دانلود می‌کند."
+            gh release upload "$t" --repo "$DEST_REPO" --clobber font-studio-secure.zip fontstudio.meta.json
+          done

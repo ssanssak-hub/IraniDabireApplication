@@ -991,7 +991,7 @@ jobs:
           fi
 
           echo "🗑️  در حال حذف Release های قبلی (به‌جز $NEW_TAG)..."
-          echo "$RELEASES" | jq -r --arg tag "$NEW_TAG" '.[] | select(.tag_name != $tag and .tag_name != "tv-radio-module") | "\(.id) \(.tag_name)"' | while read -r id tag; do
+          echo "$RELEASES" | jq -r --arg tag "$NEW_TAG" '.[] | select(.tag_name != $tag and .tag_name != "tv-radio-module" and (.tag_name | startswith("font-studio") | not)) | "\(.id) \(.tag_name)"' | while read -r id tag; do
             echo "  ➜ حذف Release: $tag (id=$id)"
             curl -s -X DELETE "${AUTH[@]}" "$API/releases/$id"
             curl -s -X DELETE "${AUTH[@]}" "$API/git/refs/tags/$tag"

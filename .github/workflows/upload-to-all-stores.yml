@@ -1438,7 +1438,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$DEST_REPO/releases?per_page=100")
           echo "$RELEASES" | jq -r --arg keep "$RELEASE_TAG" \
-            '.[]? | select(.tag_name != $keep and .tag_name != "tv-radio-module" and .tag_name != "speech-models") | "\(.id) \(.tag_name)"' | while read -r id tag; do
+            '.[]? | select(.tag_name != $keep and .tag_name != "tv-radio-module" and .tag_name != "speech-models" and (.tag_name | startswith("font-studio") | not)) | "\(.id) \(.tag_name)"' | while read -r id tag; do
             if [ -n "$id" ] && [ "$id" != "null" ]; then
               curl -sS -o /dev/null -X DELETE -H "Authorization: token $DESTINATION_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
