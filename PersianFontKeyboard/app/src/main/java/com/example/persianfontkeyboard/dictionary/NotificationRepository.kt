@@ -57,8 +57,11 @@ object NotificationRepository {
         )
     }
 
-    /** ساخت اعلان برای userId (فرستنده = کاربر فعلی). برای خودِ کاربر ساخته نمی‌شود. */
-    suspend fun create(userId: String, type: String, title: String, body: String, relatedId: String) {
+    /**
+     * ساخت اعلان برای userId (فرستنده = کاربر فعلی). برای خودِ کاربر ساخته نمی‌شود.
+     * [docId]: شناسهٔ ثابت سند (برای نام‌بردن در تالار، تا برای یک پیام دوبار ساخته نشود).
+     */
+    suspend fun create(userId: String, type: String, title: String, body: String, relatedId: String, docId: String? = null) {
         val me = AuthRepository.currentUser() ?: throw IllegalStateException(AppLang.t("ابتدا وارد حساب شوید.", "First sign in."))
         if (userId.isBlank() || userId == me.uid) return
         val ok = withTimeoutOrNull(10_000L) {
@@ -69,7 +72,7 @@ object NotificationRepository {
                 mapOf<String, Any>("at" to FieldValue.serverTimestamp())
             )
             batch.set(
-                items(userId).document(),
+                if (docId == null) items(userId).document() else items(userId).document(docId),
                 hashMapOf<String, Any>(
                     "type" to type,
                     "title" to title.take(120),

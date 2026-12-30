@@ -255,13 +255,15 @@ object ChatRepository {
         }
         val ref = col().document()
         ref.set(data).await()
-        runCatching { notifyAfterSend(clean, reply, user.uid) }
+        runCatching { notifyAfterSend(clean, reply, user.uid, ref.id) }
         return SentMessage(ref.id, ask)
     }
 
-    private suspend fun notifyAfterSend(text: String, reply: ChatMessage?, myUid: String) {
+    private suspend fun notifyAfterSend(text: String, reply: ChatMessage?, myUid: String, msgId: String) {
         val me = AuthRepository.displayName()
-        val snippet = if (text.length > 120) text.take(120) + "…" else text
+        // ایموجی و خط‌های باستانی دو نویسهٔ UTF-16 هستند؛ از وسط نصف نشوند (قانون Firestore متن را تطبیق می‌دهد)
+        val cut = if (text.length > 120 && Character.isHighSurrogate(text[119])) 119 else 120
+        val snippet = if (text.length > cut) text.take(cut) + "…" else text
         val notified = HashSet<String>()
         if (reply != null && !reply.isAi && reply.senderId.isNotBlank() && reply.senderId != myUid) {
             notified += reply.senderId
@@ -277,7 +279,8 @@ object ChatRepository {
             notified += uid
             NotificationRepository.create(
                 uid, NotificationRepository.TYPE_CHAT_MENTION,
-                AppLang.t("$me در تالار شما را نام برد", "$me mentioned you in the forum"), snippet, "chat:mention"
+                AppLang.t("$me در تالار شما را نام برد", "$me mentioned you in the forum"), snippet,
+                "chat:mention:$msgId", "mention_$msgId"
             )
         }
     }
