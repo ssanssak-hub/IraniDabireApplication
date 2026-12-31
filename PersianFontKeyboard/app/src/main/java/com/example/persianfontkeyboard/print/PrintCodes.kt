@@ -166,9 +166,11 @@ class LabelSheetRenderer(private val L: LabelSettings) : SheetRenderer {
 
     private fun perSheet(): Int = max(1, L.cols.coerceIn(1, 20) * L.rows.coerceIn(1, 60))
 
+    private fun skip(): Int = L.skipCells.coerceIn(0, perSheet() - 1)
+
     override val sheetCount: Int
         get() = if (items.isEmpty()) 0 else if (L.mode == LabelMode.PER_PAGE) items.size
-        else ceil(items.size / perSheet().toDouble()).toInt()
+        else ceil((items.size + skip()) / perSheet().toDouble()).toInt()
 
     override fun prepare(pageWpts: Float, pageHpts: Float) {}
     override fun afterSheet() {}
@@ -225,7 +227,8 @@ class LabelSheetRenderer(private val L: LabelSettings) : SheetRenderer {
             val mt = mm(L.sheetMarginTopMm)
             for (k in 0 until per) {
                 if (cancelled()) return
-                val i = sheetIndex * per + k
+                val i = sheetIndex * per + k - skip()
+                if (i < 0) continue
                 if (i >= items.size) break
                 val c = k % cols
                 val r = k / cols

@@ -95,7 +95,7 @@ object FormTemplates {
             val right = r.right - 28f
             val left = r.left + 28f
             c.drawText(AppLang.t("رسید دریافت وجه", "Payment receipt"), r.centerX(), r.top + 50f, paint(20f, true, Paint.Align.CENTER))
-            c.drawText(v("org"), right, r.top + 80f, paint(13f, true))
+            fitted(c, v("org"), right, r.top + 80f, r.width() - 40f, paint(13f, true))
             c.drawText(AppLang.t("شمارهٔ رسید: $n", "Receipt number: $n"), left, r.top + 80f, paint(12f, false, Paint.Align.LEFT))
             c.drawText(AppLang.t("تاریخ: ${TehranTime.jalaliDate(System.currentTimeMillis())}", "Date: ${TehranTime.jalaliDate(System.currentTimeMillis())}"), left, r.top + 100f, paint(12f, false, Paint.Align.LEFT))
             val w = right - left
@@ -121,11 +121,11 @@ object FormTemplates {
             val m = 36f
             val right = r.right - m
             val left = r.left + m
-            c.drawText(v("biz").ifBlank { AppLang.t("فاکتور فروش", "Sales invoice") }, r.centerX(), r.top + 64f, paint(22f, true, Paint.Align.CENTER))
-            c.drawText(v("addr") + "  ·  " + v("phone"), r.centerX(), r.top + 88f, paint(11f, false, Paint.Align.CENTER))
+            fitted(c, v("biz").ifBlank { AppLang.t("فاکتور فروش", "Sales invoice") }, r.centerX(), r.top + 64f, r.width() - 40f, paint(22f, true, Paint.Align.CENTER))
+            fitted(c, v("addr") + "  ·  " + v("phone"), r.centerX(), r.top + 88f, r.width() - 40f, paint(11f, false, Paint.Align.CENTER))
             c.drawText(AppLang.t("شمارهٔ فاکتور: $n", "Invoice number: $n"), left, r.top + 120f, paint(12f, false, Paint.Align.LEFT))
             c.drawText(AppLang.t("تاریخ: ${TehranTime.jalaliDate(System.currentTimeMillis())}", "Date: ${TehranTime.jalaliDate(System.currentTimeMillis())}"), left, r.top + 138f, paint(12f, false, Paint.Align.LEFT))
-            c.drawText(AppLang.t("خریدار: ", "Buyer: ") + v("cust"), right, r.top + 120f, paint(13f, true))
+            fitted(c, AppLang.t("خریدار: ", "Buyer: ") + v("cust"), right, r.top + 120f, r.width() - 40f, paint(13f, true))
             val top = r.top + 160f
             val rowH = 30f
             val cols = floatArrayOf(right, right - 40f, right - 270f, right - 340f, right - 430f)
@@ -154,11 +154,12 @@ object FormTemplates {
             c.drawRect(RectF(r.left + 8f, r.top + 8f, r.right - 8f, r.bottom - 8f), stroke(0.8f, true))
             val right = r.right - 18f
             val w = r.width() - 36f
-            c.drawText(AppLang.t("گیرنده: ", "Recipient: ") + v("to"), right, r.top + 34f, paint(13f, true))
+            // عرض محدود تا با شماره (سمت چپ) و برچسب کناری روی هم نیفتد
+            fitted(c, AppLang.t("گیرنده: ", "Recipient: ") + v("to"), right, r.top + 34f, w - if (n.isNotBlank()) 40f else 0f, paint(13f, true))
             val used = wrapped(c, v("addr"), right, r.top + 40f, w, paint(11.5f), 15f, 3)
             val y = r.top + 40f + used + 12f
-            c.drawText(AppLang.t("کد پستی: ", "Postal code: ") + v("zip"), right, y, paint(12f, true))
-            c.drawText(AppLang.t("تلفن: ", "Phone: ") + v("tel"), right, y + 18f, paint(11.5f))
+            fitted(c, AppLang.t("کد پستی: ", "Postal code: ") + v("zip"), right, y, w, paint(12f, true))
+            fitted(c, AppLang.t("تلفن: ", "Phone: ") + v("tel"), right, y + 18f, w, paint(11.5f))
             c.drawLine(r.left + 18f, r.bottom - 72f, r.right - 18f, r.bottom - 72f, stroke(0.4f, true))
             wrapped(c, AppLang.t("فرستنده: ", "Sender: ") + v("from"), right, r.bottom - 68f, w, paint(10f), 13f, 3)
             if (n.isNotBlank()) c.drawText(n, r.left + 18f, r.top + 34f, paint(10f, false, Paint.Align.LEFT))
@@ -196,11 +197,11 @@ object FormTemplates {
             c.drawRect(RectF(r.left + m, r.top + m, r.right - m, r.bottom - m), stroke(2f))
             c.drawRect(RectF(r.left + m + 10f, r.top + m + 10f, r.right - m - 10f, r.bottom - m - 10f), stroke(0.6f))
             val right = r.right - m - 36f
-            c.drawText(v("title"), r.centerX(), r.top + 190f, paint(34f, true, Paint.Align.CENTER))
+            fitted(c, v("title"), r.centerX(), r.top + 190f, r.width() - 40f, paint(34f, true, Paint.Align.CENTER))
             wrapped(c, v("body"), right, r.top + 250f, r.width() - 2 * (m + 36f), paint(16f), 28f, 14)
-            c.drawText(AppLang.t("زمان: ", "Time: ") + v("when"), right, r.bottom - 190f, paint(15f, true))
-            c.drawText(AppLang.t("مکان: ", "Place: ") + v("where"), right, r.bottom - 160f, paint(15f, true))
-            c.drawText(v("from"), r.centerX(), r.bottom - 100f, paint(15f, false, Paint.Align.CENTER))
+            fitted(c, AppLang.t("زمان: ", "Time: ") + v("when"), right, r.bottom - 190f, r.width() - 40f, paint(15f, true))
+            fitted(c, AppLang.t("مکان: ", "Place: ") + v("where"), right, r.bottom - 160f, r.width() - 40f, paint(15f, true))
+            fitted(c, v("from"), r.centerX(), r.bottom - 100f, r.width() - 40f, paint(15f, false, Paint.Align.CENTER))
         },
         FormTemplate(
             "TICKET", AppLang.t("بلیط / کوپن شماره‌دار (۱۰ عدد در هر برگه)", "Numbered ticket / coupon (10 per sheet)"),

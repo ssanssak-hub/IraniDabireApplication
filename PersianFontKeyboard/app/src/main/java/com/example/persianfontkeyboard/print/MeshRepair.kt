@@ -257,6 +257,8 @@ object MeshRepair {
             }
             i = j
         }
+        // جهت اصلی هر وجه برای تشخیص حفرهٔ داخلی لازم است
+        val original = tris.copyOf()
         val flip = BooleanArray(T)
         val comp = IntArray(T) { -1 }
         val queue = IntArray(T)
@@ -297,14 +299,67 @@ object MeshRepair {
             val cx = v[c * 3].toDouble(); val cy = v[c * 3 + 1].toDouble(); val cz = v[c * 3 + 2].toDouble()
             vol[comp[t]] += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6.0
         }
+        // پوسته‌ای که داخل تعداد فردی پوستهٔ دیگر است و از اول وارونه بوده، حفرهٔ مدل توخالی است
+        val cavity = findCavities(v, original, comp, compCount)
         for (t in 0 until T) {
-            if (vol[comp[t]] < 0) {
+            val c = comp[t]
+            if ((vol[c] < 0) != cavity[c]) {
                 val b = tris[t * 3 + 1]
                 tris[t * 3 + 1] = tris[t * 3 + 2]
                 tris[t * 3 + 2] = b
             }
         }
         return flips
+    }
+
+    private fun findCavities(v: FloatArray, tris: IntArray, comp: IntArray, n: Int): BooleanArray {
+        val result = BooleanArray(n)
+        if (n < 2) return result
+        val members = Array(n) { ArrayList<Int>() }
+        for (t in comp.indices) members[comp[t]].add(t)
+        val box = Array(n) { floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE) }
+        for (t in comp.indices) for (k in 0 until 3) for (d in 0 until 3) {
+            val x = v[tris[t * 3 + k] * 3 + d]
+            val b = box[comp[t]]
+            if (x < b[d]) b[d] = x
+            if (x > b[d + 3]) b[d + 3] = x
+        }
+        for (s in 0 until n) {
+            val own = IntArray(members[s].size * 3)
+            for ((i, t) in members[s].withIndex()) for (k in 0 until 3) own[i * 3 + k] = tris[t * 3 + k]
+            if (signedVolume(v, own) >= 0) continue
+            val first = members[s][0]
+            val p = DoubleArray(3) { d -> (0 until 3).sumOf { v[tris[first * 3 + it] * 3 + d].toDouble() } / 3.0 }
+            var depth = 0
+            for (o in 0 until n) {
+                if (o == s || (0 until 3).any { box[o][it] >= box[s][it] || box[o][it + 3] <= box[s][it + 3] }) continue
+                var hits = 0
+                for (t in members[o]) if (rayHits(v, tris, t, p)) hits++
+                if (hits % 2 == 1) depth++
+            }
+            result[s] = depth % 2 == 1
+        }
+        return result
+    }
+
+    /** برخورد پرتو (Möller–Trumbore)؛ جهت کمی کج است تا از روی لبه‌ها رد نشود. */
+    private fun rayHits(v: FloatArray, tris: IntArray, t: Int, p: DoubleArray): Boolean {
+        val a = DoubleArray(3) { v[tris[t * 3] * 3 + it].toDouble() }
+        val e1 = DoubleArray(3) { v[tris[t * 3 + 1] * 3 + it] - a[it] }
+        val e2 = DoubleArray(3) { v[tris[t * 3 + 2] * 3 + it] - a[it] }
+        val d = doubleArrayOf(1.0, 0.000137, 0.000291)
+        fun cross(x: DoubleArray, y: DoubleArray) = doubleArrayOf(x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0])
+        fun dot(x: DoubleArray, y: DoubleArray) = x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
+        val h = cross(d, e2)
+        val det = dot(e1, h)
+        if (det > -1e-12 && det < 1e-12) return false
+        val s = DoubleArray(3) { p[it] - a[it] }
+        val u = dot(s, h) / det
+        if (u < 0 || u > 1) return false
+        val q = cross(s, e1)
+        val w = dot(d, q) / det
+        if (w < 0 || u + w > 1) return false
+        return dot(e2, q) / det > 1e-9
     }
 
     /** سوراخ‌ها را با مثلث‌های بادبزنی از مرکز پر می‌کند. خروجی: (مثلث‌های جدید، تعداد سوراخ). */
@@ -381,7 +436,7 @@ object MeshRepair {
         return Pair(out, holes)
     }
 
-    private fun removeSmallShells(vc: Int, tris: IntArray): Pair<IntArray, Int> {
+    private fun removeSmallShells(vc: Int, v: FloatArray, tris: IntArray): Pair<IntArray, Int> {
         val p = IntArray(vc) { it }
         var i = 0
         while (i < tris.size) {
@@ -400,6 +455,12 @@ object MeshRepair {
         var biggest = 0
         for (c in count.values) if (c > biggest) biggest = c
         val limit = max(20, biggest / 200)
+        // پس از یکدست‌کردن جهت‌ها فقط حفرهٔ داخلی حجم منفی دارد؛ آن را نگه می‌داریم
+        val volume = HashMap<Int, Double>()
+        for (t in 0 until tris.size / 3) {
+            val r = find(p, tris[t * 3])
+            volume[r] = (volume[r] ?: 0.0) + signedVolume(v, tris.copyOfRange(t * 3, t * 3 + 3))
+        }
         val out = IntArray(tris.size)
         var n = 0
         var removed = 0
@@ -407,7 +468,7 @@ object MeshRepair {
         i = 0
         while (i < tris.size) {
             val r = find(p, tris[i])
-            if ((count[r] ?: 0) < limit && (count[r] ?: 0) < biggest) {
+            if ((count[r] ?: 0) < limit && (count[r] ?: 0) < biggest && (volume[r] ?: 0.0) >= 0.0) {
                 if (gone.add(r)) removed++
             } else {
                 out[n++] = tris[i]; out[n++] = tris[i + 1]; out[n++] = tris[i + 2]
@@ -437,7 +498,7 @@ object MeshRepair {
         val verts = vl.toArray()
         fixOrientation(verts.size / 3, verts, tris)
         if (removeTinyShells) {
-            val rs = removeSmallShells(verts.size / 3, tris)
+            val rs = removeSmallShells(verts.size / 3, verts, tris)
             tris = rs.first
             if (rs.second > 0) log.add(AppLang.t("${rs.second} تکهٔ ریز و جدا حذف شد", "${rs.second} tiny separate pieces removed"))
         }

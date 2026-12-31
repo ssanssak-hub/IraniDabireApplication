@@ -296,6 +296,8 @@ class LabelSettings {
     var sheetMarginTopMm: Float = 10f
     var sheetMarginLeftMm: Float = 8f
     var copies: Int = 1
+    /** تعداد خانه‌های استفاده‌شدهٔ ابتدای برگهٔ اول که خالی رد می‌شوند. */
+    var skipCells: Int = 0
     var border: Boolean = false
     var rotate90: Boolean = false
 

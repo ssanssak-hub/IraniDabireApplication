@@ -357,6 +357,11 @@ class ScanEditorActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
         super.onCreate(savedInstanceState)
+        // صفحه‌های ثبت‌شدهٔ قبلی، اگر سیستم این صفحه را بسته بود
+        savedInstanceState?.let { b ->
+            mode = b.getInt("mode", mode)
+            b.getStringArrayList("pages")?.forEach { p -> File(p).takeIf { it.exists() }?.let { pages.add(it) } }
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
@@ -418,6 +423,15 @@ class ScanEditorActivity : AppCompatActivity() {
         row2.addView(btn(AppLang.t("پایان و چاپ", "Finish and print"), col(R.attr.appAccent)) { addCurrent(true) }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(row2, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        if (pages.isNotEmpty()) {
+            info.text = AppLang.t("${pages.size} صفحهٔ قبلی بازیابی شد.", "${pages.size} earlier pages were restored.")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("mode", mode)
+        outState.putStringArrayList("pages", ArrayList(pages.map { it.absolutePath }))
     }
 
     override fun onDestroy() {
@@ -494,7 +508,11 @@ class ScanEditorActivity : AppCompatActivity() {
         view.setBitmap(Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true))
     }
 
+    /** در حال پردازش یک صفحه؛ جلوی ثبت دوبارهٔ همان صفحه را می‌گیرد. */
+    private var busy = false
+
     private fun addCurrent(finishAfter: Boolean) {
+        if (busy) return
         val b = view.bitmap()
         if (b == null) {
             if (finishAfter) finishWithResult() else Toast.makeText(this, AppLang.t("ابتدا یک عکس بگیرید یا انتخاب کنید", "First take or choose a photo"), Toast.LENGTH_SHORT).show()
@@ -503,6 +521,7 @@ class ScanEditorActivity : AppCompatActivity() {
         val q = Array(4) { PointF(view.quad[it].x, view.quad[it].y) }
         val m = mode
         info.text = AppLang.t("در حال پردازش…", "Processing…")
+        busy = true
         executor.execute {
             try {
                 var out = DocFx.warp(b, q)
@@ -519,12 +538,13 @@ class ScanEditorActivity : AppCompatActivity() {
                 out.recycle()
                 pages.add(f)
                 runOnUiThread {
+                    busy = false
                     view.setBitmap(null)
                     info.text = AppLang.t("${pages.size} صفحه آماده است. صفحهٔ بعدی را بگیرید یا «پایان و چاپ» را بزنید.", "${pages.size} pages are ready. Take the next page or tap “Finish and print”.")
                     if (finishAfter) finishWithResult()
                 }
             } catch (t: Throwable) {
-                runOnUiThread { info.text = AppLang.t("پردازش ناموفق بود: ${t.message}", "Processing failed: ${t.message}") }
+                runOnUiThread { busy = false; info.text = AppLang.t("پردازش ناموفق بود: ${t.message}", "Processing failed: ${t.message}") }
             }
         }
     }

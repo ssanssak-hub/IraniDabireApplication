@@ -1,0 +1,9 @@
+{
+  "versionCodeOffset": 1000,
+  "versionName": "3.2.0",
+  "minAppVersionCode": 1,
+  "hostApi": 1,
+  "entry": "web/index.html",
+  "notes": "نمایش گلیف‌ها با نام یونیکد یا نام گلیف و ویرایش نام‌ها؛ بستهٔ رمزشده و انتشار از ریلیز؛ رفع دایرهٔ اضافه در محل بسته‌شدن حلقهٔ قلم دوسر و این‌لاین",
+  "notesEn": "Show glyphs by Unicode or glyph name and rename them; Encrypted package, published via releases; fixed the extra circle where a hollow/inline pen loop closes"
+}

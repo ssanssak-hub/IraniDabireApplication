@@ -2049,6 +2049,67 @@ R.id.nav_backup ->
             }
         })
         col.addView(Button(this).apply {
+            fun label(n: Int) = AppLang.t("تعداد خانه‌ها: $n", "Slots per list: $n")
+            text = label(QuickCharsManager.size(this@MainActivity))
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                text = label(QuickCharsManager.nextSize(this@MainActivity))
+                customKeyboard.refreshQuickRows()
+            }
+        })
+        col.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
+            text = AppLang.t("محبوب‌های جدا برای هر خط", "Separate favorites for each script")
+            textSize = 14f
+            isChecked = QuickCharsManager.perScript(this@MainActivity)
+            setOnCheckedChangeListener { _, on ->
+                QuickCharsManager.setPerScript(this@MainActivity, on)
+                refreshCounts()
+                customKeyboard.refreshQuickRows()
+            }
+        })
+        col.addView(androidx.appcompat.widget.SwitchCompat(this).apply {
+            text = AppLang.t("ردیف پرکاربردها (وقتی تاریخچهٔ اخیر روشن است)", "Most-used row (while recent history is on)")
+            textSize = 14f
+            isChecked = QuickCharsManager.frequentEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, on ->
+                QuickCharsManager.setFrequentEnabled(this@MainActivity, on)
+                customKeyboard.refreshQuickRows()
+            }
+        })
+        col.addView(Button(this).apply {
+            text = AppLang.t("مرتب‌کردن محبوب‌ها", "Reorder favorites")
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener { showReorderFavorites() }
+        })
+        col.addView(Button(this).apply {
+            text = AppLang.t("افزودن اخیرها به محبوب‌ها", "Add recent ones to favorites")
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                val n = QuickCharsManager.addRecentsToFavorites(this@MainActivity)
+                Toast.makeText(this@MainActivity, if (n > 0) AppLang.t("$n کاراکتر افزوده شد", "$n characters added") else AppLang.t("چیزی افزوده نشد (خالی، تکراری یا پر)", "Nothing added (empty, duplicate or full)"), Toast.LENGTH_SHORT).show()
+                refreshCounts()
+                customKeyboard.refreshQuickRows()
+            }
+        })
+        col.addView(Button(this).apply {
+            text = AppLang.t("کپی کاراکترهای محبوب و اخیر", "Copy favorite and recent characters")
+            isAllCaps = false
+            textSize = 12.5f
+            setOnClickListener {
+                val all = (QuickCharsManager.favorites(this@MainActivity) + QuickCharsManager.recents(this@MainActivity)).distinct()
+                if (all.isEmpty()) {
+                    Toast.makeText(this@MainActivity, AppLang.t("کاراکتری برای کپی نیست", "There is nothing to copy"), Toast.LENGTH_SHORT).show()
+                } else {
+                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("chars", all.joinToString(" ")))
+                    Toast.makeText(this@MainActivity, AppLang.t("کپی شد", "Copied"), Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
+        col.addView(Button(this).apply {
             text = AppLang.t("حذف همهٔ کاراکترهای محبوب", "Delete all favorite characters")
             isAllCaps = false
             textSize = 12.5f
@@ -2079,6 +2140,24 @@ R.id.nav_backup ->
             .setTitle(AppLang.t("تاریخچه کاراکترها", "Character history"))
             .setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
+            .show()
+    }
+
+    /** با لمس هر مورد، آن به ابتدای فهرست محبوب‌ها می‌رود. */
+    private fun showReorderFavorites() {
+        val list = QuickCharsManager.favorites(this)
+        if (list.isEmpty()) {
+            Toast.makeText(this, AppLang.t("کاراکتر محبوبی وجود ندارد", "There are no favorite characters"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("برای بردن به ابتدا لمس کنید", "Tap to move to the front"))
+            .setItems(list.mapIndexed { i, ch -> "${i + 1}.   $ch" }.toTypedArray()) { _, i ->
+                QuickCharsManager.moveFavoriteToFront(this, list[i])
+                customKeyboard.refreshQuickRows()
+                showReorderFavorites()
+            }
+            .setPositiveButton(AppLang.t("تمام", "Done"), null)
             .show()
     }
 

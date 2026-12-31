@@ -156,6 +156,11 @@ object FontStudioStore {
             .putString(KEY_REMOTE_DATE, m.releasedAt).putString(KEY_REMOTE_NOTES_FA, m.notesFa).putString(KEY_REMOTE_NOTES_EN, m.notesEn)
             .putLong(KEY_CHECKED_AT, System.currentTimeMillis()).apply()
     }
+    fun testChannel(c: Context): Boolean = prefs(c).getBoolean("test_channel", false)
+    /** با عوض شدن کانال، اطلاعات نسخهٔ کانال قبلی پاک می‌شود. */
+    fun setTestChannel(c: Context, on: Boolean) =
+        prefs(c).edit().putBoolean("test_channel", on).remove(KEY_LAST_REMOTE).apply()
+
     fun remoteName(c: Context): String = prefs(c).getString(KEY_REMOTE_NAME, "") ?: ""
     fun remoteSize(c: Context): Long = prefs(c).getLong(KEY_REMOTE_SIZE, 0L)
     fun remoteDate(c: Context): String = prefs(c).getString(KEY_REMOTE_DATE, "") ?: ""

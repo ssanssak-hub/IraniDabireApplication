@@ -50,14 +50,45 @@ object FontStudioInstaller {
     fun installFromUri(ctx: Context, uri: Uri, progress: Progress? = null): Result {
         val input = ctx.contentResolver.openInputStream(uri)
             ?: throw InstallException(AppLang.t("فایل زیپ باز نشد.", "The zip file couldn't be opened."))
-        return input.use { installFromStream(ctx, it, progress) }
+        val tmp = File.createTempFile("studio-pick", ".zip", ctx.cacheDir)
+        try {
+            input.use { source ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = source.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_TOTAL_BYTES) throw InstallException(AppLang.t("حجم بسته بیش از حد مجاز است.", "The package is larger than allowed."))
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            return installFromFile(ctx, tmp, progress)
+        } finally {
+            tmp.delete()
+        }
     }
 
-    fun installFromFile(ctx: Context, file: File, progress: Progress? = null): Result =
-        file.inputStream().use { installFromStream(ctx, it, progress) }
+    fun installFromFile(ctx: Context, file: File, progress: Progress? = null): Result {
+        if (FontStudioCrypto.isSealed(file)) {
+            val payload = try {
+                check(FontStudioCrypto.configured())
+                FontStudioCrypto.open(file)
+            } catch (_: Exception) {
+                throw InstallException(AppLang.t("این بسته باز نشد: دستکاری شده یا برای این نسخهٔ اپلیکیشن ساخته نشده است.", "Couldn't open this package: it was modified or isn't made for this build of the app."))
+            }
+            return installFromStream(ctx, payload.inputStream(), progress, trusted = true)
+        }
+        if (FontStudioCrypto.configured()) {
+            throw InstallException(AppLang.t("فقط بستهٔ رسمی رمزشده نصب می‌شود.", "Only the official encrypted package can be installed."))
+        }
+        return file.inputStream().use { installFromStream(ctx, it, progress, trusted = false) }
+    }
 
     @Synchronized
-    fun installFromStream(ctx: Context, input: InputStream, progress: Progress? = null): Result {
+    private fun installFromStream(ctx: Context, input: InputStream, progress: Progress?, trusted: Boolean): Result {
         val staging = FontStudioStore.stagingDir(ctx)
         staging.deleteRecursively()
         if (!staging.mkdirs()) throw InstallException(AppLang.t("ساخت پوشهٔ موقت ممکن نشد.", "Couldn't create the temp folder."))
@@ -91,7 +122,7 @@ object FontStudioInstaller {
             }
 
             // --- امضا ---
-            val signed = verifySignature(ctx, manifestBytes, extracted.sigBytes)
+            val signed = trusted || verifySignature(ctx, manifestBytes, extracted.sigBytes)
 
             // --- هم‌خوانی فایل‌ها با مانیفست ---
             val onDisk = extracted.hashes

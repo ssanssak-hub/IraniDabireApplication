@@ -91,8 +91,12 @@ class PrintSystemActivity : AppCompatActivity() {
     private var previewKey = ""
 
     private var mesh: Mesh? = null
+    /** آخرین فایل‌های بازشده، برای بازیابی پس از بسته‌شدن صفحه توسط سیستم. */
+    private var lastModelUri: Uri? = null
+    private var lastLaserFileUri: Uri? = null
     /** مسیر مدل STL که از بیرون (مثلاً طراحی آزاد) فرستاده شده و بعد از ساخت صفحه بارگذاری می‌شود. */
     private var pendingModelPath: String? = null
+    private var restoreModelUri: Uri? = null
     private var stats: MeshStats? = null
     private var meshView: MeshView? = null
     private var estimateText: TextView? = null
@@ -221,6 +225,7 @@ class PrintSystemActivity : AppCompatActivity() {
         kind = PrintStore.lastKind(this)
         textFont = getSharedPreferences("print_system_prefs", MODE_PRIVATE).getString("text_font", null)
         readIncomingIntent()
+        savedInstanceState?.let { restoreSelection(it) }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -247,6 +252,7 @@ class PrintSystemActivity : AppCompatActivity() {
             if (f.exists()) loadModel(Uri.fromFile(f))
         }
         pendingLaserFile?.let { u -> pendingLaserFile = null; loadLaserFile(u) }
+        restoreModelUri?.let { u -> restoreModelUri = null; loadModel(u) }
         pendingLaserModel?.let { path ->
             pendingLaserModel = null
             val f = java.io.File(path)
@@ -254,8 +260,38 @@ class PrintSystemActivity : AppCompatActivity() {
         }
     }
 
+    /** اگر سیستم صفحه را ببندد و دوباره بسازد، بخش و فایل‌های انتخاب‌شده حفظ می‌شوند. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("kind", kind.name)
+        outState.putString("source2d", source2d.name)
+        outState.putString("pdfUri", pdfUri?.toString())
+        outState.putString("modelUri", lastModelUri?.toString())
+        outState.putString("laserFileUri", lastLaserFileUri?.toString())
+        outState.putString("laserUri", laserUri?.toString())
+        // فهرست خیلی بزرگ از سقف حجم Bundle بیشتر می‌شود
+        if (imageUris.size <= 500) outState.putStringArrayList("imageUris", ArrayList(imageUris.map { it.toString() }))
+    }
+
+    private fun restoreSelection(b: Bundle) {
+        PrintKind.values().firstOrNull { it.name == b.getString("kind") }?.let { kind = it }
+        Source2D.values().firstOrNull { it.name == b.getString("source2d") }?.let { source2d = it }
+        b.getString("pdfUri")?.let { pdfUri = Uri.parse(it) }
+        b.getString("laserUri")?.let { laserUri = Uri.parse(it) }
+        // بارگذاری پس از ساخته‌شدن صفحه انجام می‌شود (در انتهای onCreate)
+        b.getString("modelUri")?.let { restoreModelUri = Uri.parse(it) }
+        b.getString("laserFileUri")?.let {
+            lastLaserFileUri = Uri.parse(it)
+            // خواندن فایل لیزر به تب لیزر می‌رود؛ پس فقط وقتی کاربر همان‌جا بوده بازیابی می‌شود
+            if (kind == PrintKind.LASER && (sl.source == LaserSource.SVG || sl.source == LaserSource.DXF || sl.source == LaserSource.GCODE)) pendingLaserFile = lastLaserFileUri
+        }
+        b.getStringArrayList("imageUris")?.let { l -> imageUris = l.map { Uri.parse(it) } }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        // بدون این صفحه دکمهٔ توقف در دسترس نیست؛ ارسال به لیزر متوقف می‌شود
+        laserCancel = true
         handler.removeCallbacksAndMessages(null)
         val ps = previewSrc
         executor.execute { try { ps?.close() } catch (_: Exception) {} }
@@ -997,7 +1033,7 @@ class PrintSystemActivity : AppCompatActivity() {
             p.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         card(AppLang.t("۷) انتخاب صفحه‌ها", "7) Page selection"), false) { p ->
-            edit(p, AppLang.t("محدودهٔ صفحه‌ها (مثلاً ۱-۳، ۵، ۷-۹؛ خالی = همه)", "Page range (for example 1-3, 5, 7-9; empty = all)"), s2d.rangeText, false) { s2d.rangeText = it; sheetIndex = 0 }
+            edit(p, AppLang.t("محدودهٔ صفحه‌ها (مثلاً ۱ تا ۳، ۵، ۷- یا آخر؛ خالی = همه)", "Page range (for example 1-3, 5, 7- or end; empty = all)"), s2d.rangeText, false) { s2d.rangeText = it; sheetIndex = 0 }
             spin(p, AppLang.t("فرد / زوج (چاپ دورو دستی)", "Odd / even (manual duplex)"), PageSel.values(), { it.title }, s2d.pageSel) { s2d.pageSel = it }
             sw(p, AppLang.t("معکوس (از آخر به اول)", "Reverse (last to first)"), s2d.reverse) { s2d.reverse = it }
         }
@@ -1074,7 +1110,7 @@ class PrintSystemActivity : AppCompatActivity() {
             edit(p, f.label, s2d.formValues[f.key] ?: f.def, f.multiline) { s2d.formValues[f.key] = it; previewKey = "" }
         }
         seek(p, AppLang.t("تعداد برگه با شماره‌گذاری خودکار", "Number of sheets with automatic numbering"), 1, 200, s2d.formCopies, "") { s2d.formCopies = it; previewKey = "" }
-        num(p, AppLang.t("شمارهٔ شروع", "Start number"), s2d.formStart.toFloat()) { s2d.formStart = it.toLong(); previewKey = "" }
+        edit(p, AppLang.t("شمارهٔ شروع", "Start number"), s2d.formStart.toString(), false) { t -> t.trim().toLongOrNull()?.let { s2d.formStart = it; previewKey = "" } }
         seek(p, AppLang.t("گام افزایش شماره", "Number step"), 1, 20, s2d.formStep, "") { s2d.formStep = it; previewKey = "" }
         seek(p, AppLang.t("تعداد ارقام شماره (با صفر پر می‌شود؛ ۰ = بدون)", "Number of digits (zero-padded; 0 = none)"), 0, 8, s2d.formDigits, "") { s2d.formDigits = it; previewKey = "" }
         note(p, AppLang.t("در متن‌ها می‌توانید {n} (شمارهٔ سریال) و {shamsi} (تاریخ امروز) بنویسید. بلیط، کارت و برچسب روی هر برگه چند عدد دارند و شماره‌ها در همهٔ خانه‌ها و برگه‌ها پشت‌سرهم ادامه پیدا می‌کنند.", "In the texts you can write {n} (serial number) and {shamsi} (today's date). Tickets, cards and labels have several items per sheet, and the numbers continue one after another in all cells and sheets."))
@@ -1138,7 +1174,7 @@ class PrintSystemActivity : AppCompatActivity() {
         val s = s2d.copy()
         val my = ++gen
         val idx = sheetIndex
-        val key = "$source2d|$pdfUri|${imageUris.joinToString()}|${textValue.hashCode()}|$textFont|${s.code2dText}|${s.code2dKind}|${s.code2dSizeMm}|${s.paper}|${s.customWmm}|${s.customHmm}|${s.formTemplate}|${s.formValues}|${s.formCopies}|${s.formStart}|${s.formStep}|${s.formDigits}|${s.webUrl}"
+        val key = "$source2d|$pdfUri|${imageUris.joinToString()}|${textValue.hashCode()}|$textFont|${s.code2dText}|${s.code2dKind}|${s.code2dSizeMm}|${s.paper}|${s.customWmm}|${s.customHmm}|${s.formTemplate}|${s.formValues}|${s.formCopies}|${s.formStart}|${s.formStep}|${s.formDigits}|${s.webUrl}|${s.textSizePt}|${s.textLineSpacing}|${s.textDir}|${s.textAlign}|${s.persianDigits}"
         val title = jobTitle()
         executor.execute {
             var bmp: Bitmap? = null
@@ -1240,7 +1276,8 @@ class PrintSystemActivity : AppCompatActivity() {
             edit(p, AppLang.t("متن برچسب‌ها (هر خط یک برچسب) — وقتی سریال خاموش است", "Label texts (one label per line) — when serial is off"), lbl.data, true) { lbl.data = it }
             edit(p, AppLang.t("پیشوند سریال", "Serial prefix"), lbl.prefix, false) { lbl.prefix = it }
             edit(p, AppLang.t("پسوند سریال", "Serial suffix"), lbl.suffix, false) { lbl.suffix = it }
-            num(p, AppLang.t("شمارهٔ شروع", "Start number"), lbl.serialStart.toFloat()) { lbl.serialStart = it.toLong() }
+            // عدد صحیح بلند؛ Float شماره‌های بزرگ (مثل بارکد ۱۳ رقمی) را خراب می‌کرد
+            edit(p, AppLang.t("شمارهٔ شروع", "Start number"), lbl.serialStart.toString(), false) { t -> t.trim().toLongOrNull()?.let { lbl.serialStart = it } }
             seek(p, AppLang.t("تعداد برچسب سریال", "Number of serial labels"), 1, 500, lbl.serialCount, "") { lbl.serialCount = it }
             seek(p, AppLang.t("گام افزایش", "Step"), 1, 100, lbl.serialStep, "") { lbl.serialStep = it }
             seek(p, AppLang.t("تعداد ارقام (با صفر پر می‌شود؛ ۰ = بدون)", "Number of digits (zero-padded; 0 = none)"), 0, 16, lbl.serialDigits, "") { lbl.serialDigits = it }
@@ -1263,6 +1300,7 @@ class PrintSystemActivity : AppCompatActivity() {
             spin(p, AppLang.t("کاغذ (حالت برگه‌ای)", "Paper (sheet mode)"), PaperSize.values().filter { it != PaperSize.CUSTOM }.toTypedArray(), { it.title }, lbl.paper) { lbl.paper = it }
             seek(p, AppLang.t("تعداد ستون (برگه‌ای)", "Number of columns (sheet)"), 1, 12, lbl.cols, "") { lbl.cols = it }
             seek(p, AppLang.t("تعداد ردیف (برگه‌ای)", "Number of rows (sheet)"), 1, 30, lbl.rows, "") { lbl.rows = it }
+            seek(p, AppLang.t("خانه‌های استفاده‌شدهٔ برگهٔ اول (رد شوند)", "Used cells on the first sheet (skip)"), 0, (lbl.cols * lbl.rows - 1).coerceAtLeast(1), lbl.skipCells, "") { lbl.skipCells = it }
             seekF(p, AppLang.t("فاصلهٔ افقی", "Horizontal gap"), 0f, 20f, 0.5f, lbl.gapXmm, "mm") { lbl.gapXmm = it }
             seekF(p, AppLang.t("فاصلهٔ عمودی", "Vertical gap"), 0f, 20f, 0.5f, lbl.gapYmm, "mm") { lbl.gapYmm = it }
             seek(p, AppLang.t("حاشیهٔ بالای برگه", "Sheet top margin"), 0, 40, lbl.sheetMarginTopMm.toInt(), "mm") { lbl.sheetMarginTopMm = it.toFloat() }
@@ -1518,14 +1556,24 @@ class PrintSystemActivity : AppCompatActivity() {
         box.addView(chart, LinearLayout.LayoutParams(-1, dp(150)))
         btn(box, AppLang.t("اشتراک فایل G-code", "Share the G-code file")) { shareFile(r.file, "text/plain") }
         btn(box, AppLang.t("ارسال G-code به OctoPrint", "Send G-code to OctoPrint")) {
-            executor.execute {
-                val err = OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, r.file, s3d.octoStartPrint)
-                handler.post { Toast.makeText(this, err ?: AppLang.t("✔ G-code به OctoPrint ارسال شد", "✔ G-code was sent to OctoPrint"), Toast.LENGTH_LONG).show() }
+            val send = {
+                executor.execute {
+                    val err = OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, r.file, s3d.octoStartPrint)
+                    handler.post { Toast.makeText(this, err ?: AppLang.t("✔ G-code به OctoPrint ارسال شد", "✔ G-code was sent to OctoPrint"), Toast.LENGTH_LONG).show() }
+                }
             }
+            if (!s3d.octoStartPrint) send()
+            else AlertDialog.Builder(this)
+                .setTitle(AppLang.t("چاپ همین حالا شروع می‌شود", "Printing will start now"))
+                .setMessage((listOf(AppLang.t("صفحهٔ چاپگر خالی و آماده است؟", "Is the printer bed clear and ready?")) + r.warnings.map { "⚠ $it" }).joinToString("\n\n"))
+                .setPositiveButton(AppLang.t("ارسال و شروع", "Send and start")) { _, _ -> send() }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .show()
         }
     }
 
     private fun loadModel(u: Uri) {
+        lastModelUri = u
         modelInfo?.text = AppLang.t("در حال خواندن مدل…", "Reading the model…")
         executor.execute {
             try {
@@ -1604,7 +1652,7 @@ class PrintSystemActivity : AppCompatActivity() {
                         val f = try { exportStlFile() } catch (e: Exception) { null }
                         val err = if (f == null) AppLang.t("ساخت فایل STL ناموفق بود", "Creating the STL file failed") else OctoPrintClient.upload(s3d.octoUrl, s3d.octoKey, f, s3d.octoStartPrint)
                         handler.post {
-                            Toast.makeText(this, err ?: AppLang.t("✔ با موفقیت به OctoPrint ارسال شد", "✔ Sent to OctoPrint successfully"), Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, err ?: if (s3d.octoStartPrint) AppLang.t("✔ فایل STL ارسال شد. STL باید اول اسلایس شود؛ چاپ خودکار شروع نمی‌شود.", "✔ STL sent. It has to be sliced first; printing does not start by itself.") else AppLang.t("✔ با موفقیت به OctoPrint ارسال شد", "✔ Sent to OctoPrint successfully"), Toast.LENGTH_LONG).show()
                             if (err == null) PrintStore.addHistory(this, jobTitle(), PrintKind.D3, "OctoPrint · ${s3d.material.title}")
                         }
                     }
@@ -1709,7 +1757,7 @@ class PrintSystemActivity : AppCompatActivity() {
             if (i + 1 < batchUris.size && !isFinishing && !isDestroyed) {
                 AlertDialog.Builder(this)
                     .setTitle(AppLang.t("فایل بعدی", "Next file"))
-                    .setMessage(AppLang.t("«$name» تمام شد. فایل بعدی چاپ شود؟", "“$name” is done. Print the next file?"))
+                    .setMessage(AppLang.t("پنجرهٔ چاپ «$name» بسته شد. فایل بعدی چاپ شود؟", "The print window for “$name” was closed. Print the next file?"))
                     .setPositiveButton(AppLang.t("بله، ادامه", "Yes, continue")) { _, _ -> runBatch(i + 1) }
                     .setNegativeButton(AppLang.t("توقف", "Stop"), null)
                     .show()
@@ -1718,12 +1766,12 @@ class PrintSystemActivity : AppCompatActivity() {
     }
 
     private fun askReminder() {
-        val uriStr: String
+        val uriStr: List<String>
         val isPdf: Boolean
         if (source2d == Source2D.PDF && pdfUri != null) {
-            uriStr = pdfUri.toString(); isPdf = true
+            uriStr = listOf(pdfUri.toString()); isPdf = true
         } else if (source2d == Source2D.IMAGE && imageUris.isNotEmpty()) {
-            uriStr = imageUris[0].toString(); isPdf = false
+            uriStr = imageUris.map { it.toString() }; isPdf = false
         } else {
             Toast.makeText(this, AppLang.t("یادآور فقط برای فایل PDF یا عکس انتخاب‌شده ممکن است", "A reminder is only possible for a chosen PDF or photo file"), Toast.LENGTH_LONG).show()
             return
@@ -1738,8 +1786,15 @@ class PrintSystemActivity : AppCompatActivity() {
             val delay = t.timeInMillis - System.currentTimeMillis()
             val title = jobTitle()
             val go = {
-                PrintReminder.schedule(this, delay, title, uriStr, isPdf)
-                Toast.makeText(this, AppLang.t("یادآور برای ساعت ${String.format(Locale.US, "%02d:%02d", h, m)} تنظیم شد", "Reminder set for ${String.format(Locale.US, "%02d:%02d", h, m)}"), Toast.LENGTH_LONG).show()
+                val app = applicationContext
+                Thread {
+                    val ok = PrintReminder.schedule(app, delay, title, uriStr, isPdf)
+                    val hm = String.format(Locale.US, "%02d:%02d", h, m)
+                    runOnUiThread {
+                        Toast.makeText(app, if (ok) AppLang.t("یادآور برای ساعت $hm تنظیم شد", "Reminder set for $hm")
+                            else AppLang.t("فایل خوانده نشد؛ یادآور تنظیم نشد", "Couldn't read the file; no reminder set"), Toast.LENGTH_LONG).show()
+                    }
+                }.start()
             }
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 pendingReminder = go
@@ -1762,7 +1817,7 @@ class PrintSystemActivity : AppCompatActivity() {
             return
         }
         if (kind == PrintKind.D3) {
-            if (mesh == null) { Toast.makeText(this, AppLang.t("ابتدا یک مدل انتخاب کنید", "First choose a model"), Toast.LENGTH_SHORT).show(); return }
+            // پروفایل اسلایسر فقط از تنظیمات ساخته می‌شود و به مدل نیاز ندارد
             saveProfile()
             return
         }
@@ -1836,6 +1891,7 @@ class PrintSystemActivity : AppCompatActivity() {
     }
 
     private fun loadLaserFile(u: Uri) {
+        lastLaserFileUri = u
         val name = nameOf(u)
         Toast.makeText(this, AppLang.t("در حال خواندن فایل…", "Reading the file…"), Toast.LENGTH_SHORT).show()
         executor.execute {
@@ -1845,9 +1901,13 @@ class PrintSystemActivity : AppCompatActivity() {
                     laserFileText = t
                     laserFileName = name
                     val head = t.trimStart().take(400)
+                    // پسوند ممکن است با حروف بزرگ باشد؛ پسوند G-code بر محتوا مقدم است
+                    val low = name.lowercase(Locale.US)
+                    val isGcode = listOf(".gcode", ".gco", ".nc", ".ngc").any { low.endsWith(it) }
                     sl.source = when {
-                        name.endsWith(".svg") || head.startsWith("<") -> LaserSource.SVG
-                        name.endsWith(".dxf") || (head.contains("SECTION") && !head.contains("G21")) -> LaserSource.DXF
+                        isGcode -> LaserSource.GCODE
+                        low.endsWith(".svg") || head.startsWith("<") -> LaserSource.SVG
+                        low.endsWith(".dxf") || (head.contains("SECTION") && !head.contains("G21")) -> LaserSource.DXF
                         else -> LaserSource.GCODE
                     }
                     sl.mode = LaserPlan.effMode(sl)
@@ -2157,7 +2217,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 seek(p, AppLang.t("تعداد ردیف‌ها", "Number of rows"), 1, 30, sl.arrRows, "") { sl.arrRows = it }
                 seekF(p, AppLang.t("فاصلهٔ افقی بین نسخه‌ها", "Horizontal gap between copies"), 0f, 50f, 0.5f, sl.arrGapX.coerceIn(0f, 50f), "mm") { sl.arrGapX = it }
                 seekF(p, AppLang.t("فاصلهٔ عمودی بین نسخه‌ها", "Vertical gap between copies"), 0f, 50f, 0.5f, sl.arrGapY.coerceIn(0f, 50f), "mm") { sl.arrGapY = it }
-                num(p, AppLang.t("شمارهٔ شروع {n}", "Start number {n}"), sl.serialStart.toFloat()) { sl.serialStart = it.toLong() }
+                edit(p, AppLang.t("شمارهٔ شروع {n}", "Start number {n}"), sl.serialStart.toString(), false) { t -> t.trim().toLongOrNull()?.let { sl.serialStart = it } }
                 seek(p, AppLang.t("گام افزایش {n}", "Step of {n}"), 1, 100, sl.serialStep, "") { sl.serialStep = it }
                 seek(p, AppLang.t("صفرهای پیش از شماره {n} (۰ = بدون)", "Leading zeros of {n} (0 = none)"), 0, 10, sl.serialDigits, "") { sl.serialDigits = it }
                 note(p, AppLang.t("در متن و کد می‌توانید {n} بنویسید؛ هر نسخه شمارهٔ بعدی را می‌گیرد (مثلاً ۲۴ قطعه با شمارهٔ ۰۰۰۱ تا ۰۰۲۴).", "In text and codes you can write {n}; each copy gets the next number (for example 24 parts numbered 0001 to 0024)."))
@@ -2221,6 +2281,9 @@ class PrintSystemActivity : AppCompatActivity() {
     private fun laserCompute(st: LaserSettings, file: File?): LaserResult {
         if (st.source == LaserSource.GCODE) {
             val t = laserFileText ?: throw IllegalStateException(AppLang.t("ابتدا یک فایل G-code انتخاب کنید.", "First choose a G-code file."))
+            // متن SVG یا DXF نباید به‌عنوان دستور به دستگاه فرستاده شود
+            if (t.trimStart().startsWith("<") || (t.contains("SECTION") && t.contains("ENTITIES")))
+                throw IllegalStateException(AppLang.t("این فایل G-code نیست (SVG یا DXF است). نوع منبع را درست انتخاب کنید.", "This isn't a G-code file (it's SVG or DXF). Choose the right source type."))
             val text = LGcode.overrides(t, st.gcodeFeedPct, st.gcodePowerPct)
             val ps = LGcode.parse(text)
             file?.writeText(text)
@@ -2310,6 +2373,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 val f = File(dir, "laser_$stamp.${st.dialect.ext}")
                 val r = laserCompute(st, f)
                 handler.post {
+                    if (isFinishing || isDestroyed) return@post
                     laserResult = r
                     then(f, r)
                 }
@@ -2381,6 +2445,9 @@ class PrintSystemActivity : AppCompatActivity() {
         val host = sl.tcpHost
         val port = sl.tcpPort
         val grbl = sl.dialect == GcodeDialect.GRBL
+        // چرخاندن گوشی نباید صفحه را از نو بسازد و دکمهٔ توقف را ببرد
+        val oldOrientation = requestedOrientation
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
         Thread {
             val lines = LaserLink.readLines(f)
             val err = LaserLink.stream(host, port, lines, grbl, { a, b ->
@@ -2393,6 +2460,7 @@ class PrintSystemActivity : AppCompatActivity() {
             handler.post {
                 try { dlg.dismiss() } catch (_: Exception) {}
                 if (isFinishing || isDestroyed) return@post
+                requestedOrientation = oldOrientation
                 if (err == null) {
                     Toast.makeText(this, AppLang.t("✔ همهٔ خط‌ها به دستگاه رسید", "✔ All lines reached the machine"), Toast.LENGTH_LONG).show()
                     PrintStore.addHistory(this, jobTitle(), PrintKind.LASER, AppLang.t("Wi-Fi · ${r.lines} خط", "Wi-Fi · ${r.lines} lines"))
@@ -2411,7 +2479,7 @@ class PrintSystemActivity : AppCompatActivity() {
         val url = sl.octoUrl
         val key = sl.octoKey
         val start = sl.octoStart
-        laserExport { f, r ->
+        val send: () -> Unit = { laserExport { f, r ->
             Thread {
                 val err = OctoPrintClient.upload(url, key, f, start)
                 handler.post {
@@ -2419,7 +2487,15 @@ class PrintSystemActivity : AppCompatActivity() {
                     if (err == null) PrintStore.addHistory(this, jobTitle(), PrintKind.LASER, "OctoPrint · ${r.lines}")
                 }
             }.start()
-        }
+        } }
+        // با «شروع خودکار» دستگاه فوراً روشن می‌شود؛ اول تأیید گرفته می‌شود
+        if (!start) send()
+        else AlertDialog.Builder(this)
+            .setTitle(AppLang.t("کار لیزری همین حالا شروع می‌شود", "The laser job will start now"))
+            .setMessage(AppLang.t("ماده درست جا افتاده، فوکوس تنظیم است، عینک ایمنی دارید و کسی مراقب دستگاه است؟", "Is the material positioned, the focus set, are you wearing eye protection and is someone watching the machine?"))
+            .setPositiveButton(AppLang.t("ارسال و شروع", "Send and start")) { _, _ -> send() }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .show()
     }
 
     private fun laserFrame() {

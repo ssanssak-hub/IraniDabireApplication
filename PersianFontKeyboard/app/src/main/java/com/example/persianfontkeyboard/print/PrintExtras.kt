@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import com.example.persianfontkeyboard.TehranTime
@@ -315,7 +316,8 @@ object OctoPrintApi {
             if (code != 200) return Pair(null, AppLang.t("OctoPrint خطا داد: $code", "OctoPrint returned an error: $code"))
             val j = JSONObject(body)
             val prog = j.optJSONObject("progress")
-            val file = j.optJSONObject("job")?.optJSONObject("file")?.optString("name", "") ?: ""
+            // وقتی فایلی انتخاب نشده مقدار null است و optString کلمهٔ «null» برمی‌گرداند
+            val file = j.optJSONObject("job")?.optJSONObject("file")?.let { if (it.isNull("name")) "" else it.optString("name", "") } ?: ""
             val fil = j.optJSONObject("job")?.optJSONObject("filament")?.optJSONObject("tool0")?.optDouble("length", 0.0) ?: 0.0
             var nz: Double? = null; var nzT: Double? = null; var bd: Double? = null; var bdT: Double? = null
             try {
@@ -436,7 +438,7 @@ object OctoMonitor {
         }
         dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             AlertDialog.Builder(activity).setTitle(AppLang.t("لغو چاپ؟", "Cancel the print?")).setMessage(AppLang.t("چاپ در حال انجام متوقف و رها می‌شود.", "The print in progress is stopped and abandoned."))
-                .setPositiveButton(AppLang.t("بله، لغو", "Yes, cancel")) { _, _ -> exec.execute { OctoPrintApi.command(url, key, "cancel") } }
+                .setPositiveButton(AppLang.t("بله، لغو", "Yes, cancel")) { _, _ -> exec.execute { val e = OctoPrintApi.command(url, key, "cancel"); if (e != null) handler.post { Toast.makeText(activity, e, Toast.LENGTH_LONG).show() } } }
                 .setNegativeButton(AppLang.t("نه", "No"), null).show()
         }
         fun fmt(sec: Long): String = String.format(Locale.US, "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
@@ -453,7 +455,7 @@ object OctoMonitor {
                             val sb = StringBuilder()
                             sb.append(AppLang.t("وضعیت: ${st.state}\n", "Status: ${st.state}\n"))
                             if (st.file.isNotEmpty()) sb.append(AppLang.t("فایل: ${st.file}\n", "File: ${st.file}\n"))
-                            sb.append(AppLang.t("پیشرفت: ${String.format(Locale.US, "%.1f", st.completion)}٪  ·  گذشته ${fmt(st.elapsedSec)}  ·  مانده ${fmt(st.leftSec)}\n", "Progress: ${String.format(Locale.US, "%.1f", st.completion)}%  ·  elapsed ${fmt(st.elapsedSec)}  ·  remaining ${fmt(st.leftSec)}\n"))
+                            sb.append(AppLang.t("پیشرفت: ${String.format(Locale.US, "%.1f", st.completion)}٪  ·  گذشته ${fmt(st.elapsedSec)}  ·  مانده ${if (st.leftSec > 0) fmt(st.leftSec) else "—"}\n", "Progress: ${String.format(Locale.US, "%.1f", st.completion)}%  ·  elapsed ${fmt(st.elapsedSec)}  ·  remaining ${if (st.leftSec > 0) fmt(st.leftSec) else "—"}\n"))
                             if (st.nozzle != null) sb.append(AppLang.t("نازل: ${String.format(Locale.US, "%.0f", st.nozzle)}/${String.format(Locale.US, "%.0f", st.nozzleTarget ?: 0.0)}°C", "Nozzle: ${String.format(Locale.US, "%.0f", st.nozzle)}/${String.format(Locale.US, "%.0f", st.nozzleTarget ?: 0.0)}°C"))
                             if (st.bed != null) sb.append(AppLang.t("  ·  صفحه: ${String.format(Locale.US, "%.0f", st.bed)}/${String.format(Locale.US, "%.0f", st.bedTarget ?: 0.0)}°C", "  ·  Bed: ${String.format(Locale.US, "%.0f", st.bed)}/${String.format(Locale.US, "%.0f", st.bedTarget ?: 0.0)}°C"))
                             if (res != null) sb.append(AppLang.t("\nفیلامنت مصرف‌شده تا اینجا: ${String.format(Locale.US, "%.2f", res.filamentMm * st.completion / 100.0 / 1000.0)} از ${String.format(Locale.US, "%.2f", res.filamentMm / 1000.0)} متر", "\nFilament used so far: ${String.format(Locale.US, "%.2f", res.filamentMm * st.completion / 100.0 / 1000.0)} of ${String.format(Locale.US, "%.2f", res.filamentMm / 1000.0)} m"))

@@ -378,8 +378,12 @@ class CodePageSource(
         c.translate(0f, -top.toFloat())
         c.scale(widthPx / pageWpts, heightPx / pageHpts)
         val side = sizeMm.coerceIn(10f, 400f) * 72f / 25.4f
-        val w = if (kind.is2D && kind != CodeKind.PDF_417) side else side * 1.6f
-        val h = if (kind.is2D && kind != CodeKind.PDF_417) side else side
+        var w = if (kind.is2D && kind != CodeKind.PDF_417) side else side * 1.6f
+        var h = side
+        // کد بزرگ‌تر از کاغذ بریده و غیرقابل‌خواندن می‌شد؛ با حاشیه جا داده می‌شود
+        val fit = min(1f, min((pageWpts - 36f) / w, (pageHpts - 36f) / h))
+        w *= fit
+        h *= fit
         val r = RectF((pageWpts - w) / 2f, (pageHpts - h) / 2f, (pageWpts + w) / 2f, (pageHpts + h) / 2f)
         CodeDrawer.draw(c, kind, matrix, r, 2)
         return bmp
@@ -534,15 +538,21 @@ object PageRanges {
         val norm = text.replace('،', ',').replace('؛', ',').replace(';', ',').replace('–', '-').replace('—', '-')
             .replace('۰', '0').replace('۱', '1').replace('۲', '2').replace('۳', '3').replace('۴', '4')
             .replace('۵', '5').replace('۶', '6').replace('۷', '7').replace('۸', '8').replace('۹', '9')
+            .replace("تا", "-").replace("آخر", n.toString()).replace("اخر", n.toString())
+            .replace("end", n.toString(), ignoreCase = true)
         for (tok in norm.split(',')) {
             val t = tok.trim()
             if (t.isEmpty()) continue
             val dash = t.indexOf('-')
             try {
-                if (dash > 0) {
-                    val a = t.substring(0, dash).trim().toInt()
-                    val b = t.substring(dash + 1).trim().toInt()
-                    for (p in min(a, b)..max(a, b)) if (p in 1..n) set.add(p - 1)
+                if (dash >= 0) {
+                    val left = t.substring(0, dash).trim()
+                    val right = t.substring(dash + 1).trim()
+                    if (left.isEmpty() && right.isEmpty()) continue
+                    val a = if (left.isEmpty()) 1 else left.toInt()
+                    val b = if (right.isEmpty()) n else right.toInt()
+                    // محدود به صفحه‌های موجود؛ عدد خیلی بزرگ نباید حلقه را قفل کند
+                    for (p in max(1, min(a, b))..min(n, max(a, b))) set.add(p - 1)
                 } else {
                     val p = t.toInt()
                     if (p in 1..n) set.add(p - 1)
@@ -706,8 +716,8 @@ class RasterSheetRenderer(
         val multi = cols * rows > 1
         val fixed = s.layout == SheetLayout.FIXED
         val gap = if (multi || fixed) mm(s.cellGapMm.coerceIn(0f, 30f)) else 0f
-        val cw = if (fixed) mm(s.fixedWmm.coerceIn(10f, 400f)) else (content.width() - gap * (cols - 1)) / cols
-        val ch = if (fixed) mm(s.fixedHmm.coerceIn(10f, 400f)) else (content.height() - gap * (rows - 1)) / rows
+        val cw = if (fixed) mm(s.fixedWmm.coerceIn(10f, 400f)) else max(1f, (content.width() - gap * (cols - 1)) / cols)
+        val ch = if (fixed) mm(s.fixedHmm.coerceIn(10f, 400f)) else max(1f, (content.height() - gap * (rows - 1)) / rows)
         val blockLeft = if (fixed) content.left + (content.width() - (cols * cw + (cols - 1) * gap)) / 2f else content.left
         val border = Paint()
         border.style = Paint.Style.STROKE

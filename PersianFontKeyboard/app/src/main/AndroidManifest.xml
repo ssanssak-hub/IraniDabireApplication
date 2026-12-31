@@ -177,6 +177,7 @@
         <!-- سامانه چاپگری (چاپ تک‌بعدی، دوبعدی، سه‌بعدی و برش لیزری) -->
         <activity
             android:name=".print.PrintSystemActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/label_print_system_activity" />
 
@@ -217,6 +218,7 @@
 
         <activity
             android:name=".print.ScanEditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/label_scan_editor_activity" />
 

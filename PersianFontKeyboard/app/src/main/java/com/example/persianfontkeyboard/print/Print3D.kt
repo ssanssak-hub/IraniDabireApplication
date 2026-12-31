@@ -111,9 +111,21 @@ object MeshIO {
             ?: throw IllegalStateException(AppLang.t("فایل مدل خوانده نشد", "The model file couldn't be read"))
         if (bytes.size < 16) throw IllegalStateException(AppLang.t("فایل مدل خالی یا خراب است", "The model file is empty or corrupt"))
         val lower = name.lowercase(Locale.US)
-        val tris: FloatArray = if (lower.endsWith(".obj")) parseObj(bytes) else parseStl(bytes)
+        val tris: FloatArray = finiteOnly(if (lower.endsWith(".obj")) parseObj(bytes) else parseStl(bytes))
         if (tris.isEmpty()) throw IllegalStateException(AppLang.t("هیچ مثلثی در فایل پیدا نشد (فقط STL و OBJ پشتیبانی می‌شود)", "No triangle was found in the file (only STL and OBJ are supported)"))
         return Mesh(tris, name)
+    }
+
+    /** مثلث‌های دارای مختصات NaN یا بی‌نهایت (فایل خراب) کنار گذاشته می‌شوند تا ابعاد مدل خراب نشود. */
+    private fun finiteOnly(t: FloatArray): FloatArray {
+        var n = 0
+        for (i in 0 until t.size / 9) {
+            if ((0 until 9).all { !t[i * 9 + it].isNaN() && !t[i * 9 + it].isInfinite() }) {
+                System.arraycopy(t, i * 9, t, n, 9)
+                n += 9
+            }
+        }
+        return if (n == t.size) t else t.copyOf(n)
     }
 
     private fun parseStl(b: ByteArray): FloatArray {
@@ -177,15 +189,18 @@ object MeshIO {
         }
         val verts = v.toArray()
         val vc = verts.size / 3
+        var seen = 0
         for (raw in text.lineSequence()) {
             val line = raw.trim()
+            // اندیس منفی در OBJ نسبت به رأس‌هایی است که «تا این خط» آمده‌اند
+            if (line.startsWith("v ")) { if (line.split(' ', '\t').count { it.isNotEmpty() } >= 4) seen++; continue }
             if (!line.startsWith("f ")) continue
             val p = line.split(' ', '\t').filter { it.isNotEmpty() }.drop(1)
             val idx = ArrayList<Int>()
             for (tok in p) {
                 try {
                     var i = tok.split('/')[0].toInt()
-                    i = if (i < 0) vc + i else i - 1
+                    i = if (i < 0) seen + i else i - 1
                     if (i in 0 until vc) idx.add(i)
                 } catch (_: Exception) {
                 }

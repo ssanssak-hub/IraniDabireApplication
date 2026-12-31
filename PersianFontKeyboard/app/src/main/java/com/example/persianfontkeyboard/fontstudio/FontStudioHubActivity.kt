@@ -149,6 +149,7 @@ class FontStudioHubActivity : AppCompatActivity() {
                 chip(AppLang.t("🌐 صفحهٔ مخزن (دانلود دستی)", "🌐 Repository page (manual download)")) { openRepoPage() }
             ))
             remoteInfoCard()?.let { content.addView(it) }
+            content.addView(channelRow())
             content.addView(note(AppLang.t(
                 "اگر زیپ استودیو را خودتان (مثلاً با مرورگر) دانلود کرده‌اید، دکمهٔ «انزیپ» آن را بررسی و نصب می‌کند.",
                 "If you downloaded the studio zip yourself (e.g. with a browser), the Unzip button verifies and installs it."
@@ -192,6 +193,8 @@ class FontStudioHubActivity : AppCompatActivity() {
             chip(AppLang.t("🩺 بررسی سلامت فایل‌ها", "🩺 Verify files")) { verify() },
             chip(AppLang.t("🗑 حذف استودیو", "🗑 Remove the studio")) { confirmRemove() }
         ))
+        content.addView(channelRow())
+        content.addView(bigButton(AppLang.t("⟲ دانلود و نصب دوباره (ترمیم)", "⟲ Download and reinstall (repair)")) { downloadFromRepo() })
         if (FontStudioStore.hasPrevious(this)) {
             val pv = FontStudioStore.previousVersionName(this).ifBlank { FontStudioStore.previousVersionCode(this).toString() }
             content.addView(bigButton(AppLang.t("↩ بازگشت به نسخهٔ قبلی ($pv)", "↩ Roll back to the previous version ($pv)")) { confirmRollback() })
@@ -432,11 +435,36 @@ class FontStudioHubActivity : AppCompatActivity() {
         }
     }
 
+    private fun channelRow(): View {
+        val test = FontStudioStore.testChannel(this)
+        return row(
+            chip(if (test) AppLang.t("🧪 کانال: آزمایشی", "🧪 Channel: test") else AppLang.t("✅ کانال: رسمی", "✅ Channel: official")) {
+                if (!busy) { FontStudioStore.setTestChannel(this, !test); render() }
+            },
+            chip(AppLang.t("📜 تاریخچهٔ نسخه‌ها", "📜 Version history")) { showHistory() }
+        )
+    }
+
+    private fun showHistory() {
+        if (busy) return
+        setBusy(true, AppLang.t("در حال دریافت…", "Loading…"))
+        FontStudioRemote.async({ FontStudioRemote.fetchMeta(this) }) { r ->
+            if (isFinishing) return@async
+            setBusy(false)
+            AlertDialog.Builder(this)
+                .setTitle(AppLang.t("تاریخچهٔ نسخه‌ها", "Version history"))
+                .setMessage(r.fold({ it.history.ifBlank { it.notes } }, { it.message ?: "" }))
+                .setPositiveButton(AppLang.t("باشه", "OK"), null)
+                .show()
+            render()
+        }
+    }
+
     private fun openRepoPage() {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FontStudioRemote.REPO_PAGE)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FontStudioRemote.pageUrl(this))))
         } catch (_: Exception) {
-            Toast.makeText(this, FontStudioRemote.REPO_PAGE, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, FontStudioRemote.pageUrl(this), Toast.LENGTH_LONG).show()
         }
     }
 

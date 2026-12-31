@@ -188,7 +188,14 @@ object LSvg {
                 if (vb.size >= 4 && vb[2] > 0.0 && vb[3] > 0.0) {
                     val sx = if (wMm != null) wMm / vb[2] else PX
                     val sy = if (hMm != null) hMm / vb[3] else (if (wMm != null) sx else PX)
-                    base = doubleArrayOf(sx, 0.0, 0.0, sy, -vb[0] * sx, -vb[1] * sy)
+                    val stretch = (attrs["preserveAspectRatio"] ?: "").trim().startsWith("none")
+                    base = if (stretch || wMm == null || hMm == null) {
+                        doubleArrayOf(sx, 0.0, 0.0, sy, -vb[0] * sx, -vb[1] * sy)
+                    } else {
+                        // پیش‌فرض SVG: مقیاس یکسان و وسط‌چین، تا شکل کشیده نشود
+                        val u = min(sx, sy)
+                        doubleArrayOf(u, 0.0, 0.0, u, (wMm - vb[2] * u) / 2 - vb[0] * u, (hMm - vb[3] * u) / 2 - vb[1] * u)
+                    }
                 } else {
                     base = doubleArrayOf(PX, 0.0, 0.0, PX, 0.0, 0.0)
                 }
@@ -387,7 +394,8 @@ object LSvg {
             if (ch.isLetter()) {
                 cmd = ch
                 pos++
-            } else if (cmd == ' ') {
+            } else if (cmd == ' ' || !(ch.isDigit() || ch == '-' || ch == '+' || ch == '.')) {
+                // نویسهٔ ناشناخته: num() جلو نمی‌رود و حلقه بی‌پایان می‌شد
                 break
             }
             val rel = cmd.isLowerCase()
@@ -657,7 +665,7 @@ object LDxf {
         val out = ArrayList<LPath>(paths.size)
         // محور y در DXF رو به بالاست؛ به فضای طراحی (y به پایین) برمی‌گردانیم
         for (p in paths) out.add(LGeo.transform(p, unit, 0f, 0f, -unit, 0f, 0f))
-        return Result(out, warnings)
+        return Result(out, warnings.distinct())
     }
 }
 
@@ -803,17 +811,22 @@ object LGcode {
         if (feedPct == 100 && powerPct == 100) return text
         val re = Regex("(?<![A-Za-z])([FfSs])\\s*([-+]?(?:\\d*\\.\\d+|\\d+\\.?))")
         val sb = StringBuilder(text.length + 16)
+        val otherS = Regex("(?i)(G0*4|M(104|109|140|190|204))(?![0-9])")
         for (raw in text.split('\n')) {
             val line = raw.trimEnd('\r')
             if (line.trimStart().startsWith("$")) { sb.append(line).append('\n'); continue }
             val sc = line.indexOf(';')
             val code = if (sc >= 0) line.substring(0, sc) else line
             val comment = if (sc >= 0) line.substring(sc) else ""
+            // S در مکث (G4)، دما و شتاب، توان لیزر نیست و نباید تغییر کند
+            val keepS = otherS.containsMatchIn(code)
             val repl = re.replace(code) { mr ->
                 val letter = mr.groupValues[1]
                 val numStr = mr.groupValues[2]
                 val v = numStr.toFloatOrNull() ?: return@replace mr.value
-                val pct = if (letter == "F" || letter == "f") feedPct else powerPct
+                val isF = letter == "F" || letter == "f"
+                if (!isF && keepS) return@replace mr.value
+                val pct = if (isF) feedPct else powerPct
                 val nv = v * pct / 100f
                 val txt = if (numStr.contains('.')) String.format(Locale.US, "%.3f", nv).trimEnd('0').trimEnd('.') else Math.round(nv).toString()
                 letter + txt

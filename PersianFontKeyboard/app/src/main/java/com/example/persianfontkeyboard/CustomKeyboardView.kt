@@ -474,6 +474,11 @@ class CustomKeyboardView @JvmOverloads constructor(
                 if (!QuickCharsManager.favoritesEnabled(context)) return@Runnable
                 longPressConsumed = true
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                if (!QuickCharsManager.isRecordable(model.text)) return@Runnable
+                if (QuickCharsManager.favoritesFull(context, model.text)) {
+                    Toast.makeText(context, AppLang.t("محبوب‌ها پر است؛ اول یکی را بردارید", "Favorites are full; remove one first"), Toast.LENGTH_SHORT).show()
+                    return@Runnable
+                }
                 val nowFavorite = QuickCharsManager.toggleFavorite(context, model.text)
                 if (model.origin == KeyModel.Character.Origin.FAVORITE) pressedKey = null
                 Toast.makeText(
@@ -1003,35 +1008,31 @@ class CustomKeyboardView @JvmOverloads constructor(
         return rows
     }
 
+    /** اگر موارد در یک ردیف جا نشوند، در ردیف‌های بعدی ادامه می‌یابند. */
     private fun quickRow(
         marker: String,
         chars: List<String>,
         origin: KeyModel.Character.Origin
-    ): List<KeyModel>? {
-
-        if (chars.isEmpty()) return null
-
-        val row = mutableListOf<KeyModel>(KeyModel.Marker(marker))
-
-        for (text in chars.take(columns - 1)) {
-            row += KeyModel.Character(text = text, displayLabel = text, origin = origin)
+    ): List<List<KeyModel>> =
+        chars.chunked((columns - 1).coerceAtLeast(1)).mapIndexed { index, part ->
+            val row = mutableListOf<KeyModel>(KeyModel.Marker(if (index == 0) marker else ""))
+            for (text in part) {
+                row += KeyModel.Character(text = text, displayLabel = text, origin = origin)
+            }
+            while (row.size < columns) {
+                row += KeyModel.Blank
+            }
+            row
         }
-
-        while (row.size < columns) {
-            row += KeyModel.Blank
-        }
-
-        return row
-    }
 
     private fun quickRows(): List<List<KeyModel>> {
 
         val rows = mutableListOf<List<KeyModel>>()
 
-        quickRow("★", QuickCharsManager.visibleFavorites(context), KeyModel.Character.Origin.FAVORITE)
-            ?.let { rows += it }
-        quickRow(AppLang.t("اخیر", "Recent"), QuickCharsManager.visibleRecents(context), KeyModel.Character.Origin.RECENT)
-            ?.let { rows += it }
+        QuickCharsManager.script = currentScript()?.name
+        rows += quickRow("★", QuickCharsManager.visibleFavorites(context), KeyModel.Character.Origin.FAVORITE)
+        rows += quickRow(AppLang.t("اخیر", "Recent"), QuickCharsManager.visibleRecents(context), KeyModel.Character.Origin.RECENT)
+        rows += quickRow(AppLang.t("پرتکرار", "Top"), QuickCharsManager.visibleFrequent(context), KeyModel.Character.Origin.NORMAL)
 
         return rows
     }

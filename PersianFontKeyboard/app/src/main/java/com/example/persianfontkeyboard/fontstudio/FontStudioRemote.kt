@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.BuildConfig
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -13,35 +14,19 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * دانلود بستهٔ استودیو از مخزن عمومی (فقط خواندن):
- *   https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/tree/main/createfonts
- *
- * در آن پوشه دو فایل هست:
- *  • font-studio.zip         : خود بسته (همان فایلی که کاربر دانلود می‌کند)
- *  • fontstudio.meta.json    : اطلاعات نسخه برای اپلیکیشن:
- *      { "version": 3, "versionName": "1.1.0", "sha256": "...", "size": 123456, "zip": "font-studio.zip",
- *        "minAppVersionCode": 1, "releasedAt": "2026-11-26", "notes": "…فارسی…", "notesEn": "…English…" }
- *
- * «بررسی نسخه» فقط meta را می‌خواند. دانلود با نوار پیشرفت، قابل لغو، با بررسی فضای خالی و SHA-256،
- * و اگر آدرس اصلی در دسترس نبود با آینه‌های جایگزین تلاش می‌کند.
- */
+/** دانلود بستهٔ رمزشدهٔ استودیو از ریلیز `font-studio` (کانال رسمی یا آزمایشی). */
 object FontStudioRemote {
 
-    /** به ترتیب امتحان می‌شوند. آینه‌ها (کش CDN) ممکن است چند دقیقه عقب باشند؛ تطبیق SHA-256 جلوی نسخهٔ ناهماهنگ را می‌گیرد. */
-    val BASES = listOf(
-        "https://raw.githubusercontent.com/ssanssak-hub/Ancient-Iranian-script-download-/main/createfonts/",
-        "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/raw/main/createfonts/",
-        "https://cdn.jsdelivr.net/gh/ssanssak-hub/Ancient-Iranian-script-download-@main/createfonts/"
-    )
-    const val REPO_PAGE = "https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/tree/main/createfonts"
+    private const val PUBLIC_REPO = "ssanssak-hub/Ancient-Iranian-script-download-"
+
+    private fun repo(ctx: Context): String = if (FontStudioStore.testChannel(ctx)) BuildConfig.APP_REPO else PUBLIC_REPO
+    private fun base(ctx: Context): String = "https://github.com/${repo(ctx)}/releases/download/font-studio/"
+    fun pageUrl(ctx: Context): String = "https://github.com/${repo(ctx)}/releases/tag/font-studio"
     const val META_NAME = "fontstudio.meta.json"
-    const val DEFAULT_ZIP = "font-studio.zip"
+    const val DEFAULT_ZIP = "font-studio-secure.zip"
 
-    private const val MAX_META_BYTES = 32 * 1024
+    private const val MAX_META_BYTES = 128 * 1024
     private const val MAX_ZIP_BYTES = 400L * 1024 * 1024
-
-    @Volatile private var activeBase = 0
 
     class FetchException(message: String) : Exception(message)
 
@@ -54,7 +39,8 @@ object FontStudioRemote {
         val minAppVersionCode: Int,
         val releasedAt: String,
         val notesFa: String,
-        val notesEn: String
+        val notesEn: String,
+        val history: String
     ) {
         /** یادداشت نسخه به زبان اپلیکیشن. */
         val notes: String get() = AppLang.t(notesFa.ifBlank { notesEn }, notesEn.ifBlank { notesFa })
@@ -87,12 +73,6 @@ object FontStudioRemote {
         AppLang.t("اتصال به مخزن برقرار نشد. اینترنت خود را بررسی کنید.", "Couldn't connect to the repository. Check your internet.")
     )
 
-    /** آدرس‌ها با شروع از آخرین آدرس موفق. */
-    private fun orderedBases(): List<String> {
-        val i = activeBase.coerceIn(0, BASES.size - 1)
-        return listOf(BASES[i]) + BASES.filterIndexed { k, _ -> k != i }
-    }
-
     private fun parseMeta(bytes: ByteArray): Meta {
         if (bytes.size > MAX_META_BYTES) throw FetchException(AppLang.t("فهرست نسخه بیش از حد بزرگ است.", "The version index is too large."))
         val o = JSONObject(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
@@ -112,14 +92,19 @@ object FontStudioRemote {
             minAppVersionCode = o.optInt("minAppVersionCode", 0),
             releasedAt = o.optString("releasedAt", ""),
             notesFa = o.optString("notes", ""),
-            notesEn = o.optString("notesEn", "")
+            notesEn = o.optString("notesEn", ""),
+            history = o.optJSONArray("history")?.let { a ->
+                (0 until a.length()).mapNotNull { a.optJSONObject(it) }.joinToString("\n\n") {
+                    "• ${it.optString("versionName")} — ${it.optString("date")}\n${it.optString("notes")}"
+                }
+            } ?: ""
         )
     }
 
     /** روی نخ پس‌زمینه. */
     fun fetchMeta(ctx: Context): Meta {
         var notFound = false
-        for (base in orderedBases()) {
+        for (base in listOf(base(ctx))) {
             var conn: HttpURLConnection? = null
             try {
                 conn = open(base, META_NAME)
@@ -127,7 +112,6 @@ object FontStudioRemote {
                 if (code == 404) { notFound = true; continue }
                 if (code !in 200..299) continue
                 val meta = parseMeta(conn.inputStream.use { it.readBytes() })
-                activeBase = BASES.indexOf(base).coerceAtLeast(0)
                 FontStudioStore.rememberRemote(ctx, meta)
                 return meta
             } catch (e: FetchException) {
@@ -178,7 +162,7 @@ object FontStudioRemote {
         }
         val tmp = File(FontStudioStore.ioDir(ctx), "font-studio-download.zip")
         var lastError: Exception = networkError()
-        for (base in orderedBases()) {
+        for (base in listOf(base(ctx))) {
             tmp.delete()
             var conn: HttpURLConnection? = null
             try {
@@ -211,7 +195,6 @@ object FontStudioRemote {
                     ))
                     continue
                 }
-                activeBase = BASES.indexOf(base).coerceAtLeast(0)
                 return FontStudioInstaller.installFromFile(ctx, tmp, onExtract)
             } catch (e: FetchException) {
                 if (cancel.flag.get()) throw e

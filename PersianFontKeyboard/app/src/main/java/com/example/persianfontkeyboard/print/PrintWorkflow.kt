@@ -6,7 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import java.io.File
 import android.os.Build
+import android.widget.Toast
 import android.print.PrintJob
 import androidx.appcompat.app.AlertDialog
 import androidx.core.app.NotificationCompat
@@ -157,6 +160,24 @@ object PrintJobTracker {
         }
     }
 
+    private fun tools(activity: Activity) {
+        val items = arrayOf(
+            AppLang.t("پاک کردن کارهای موفق از صف", "Clear successful jobs"),
+            AppLang.t("لغو همهٔ یادآورهای چاپ", "Cancel all print reminders")
+        )
+        AlertDialog.Builder(activity)
+            .setItems(items) { _, i ->
+                if (i == 0) {
+                    synchronized(jobs) { jobs.removeAll { try { it.job?.isCompleted == true } catch (_: Exception) { false } } }
+                    show(activity)
+                } else {
+                    PrintReminder.cancelAll(activity)
+                    Toast.makeText(activity, AppLang.t("یادآورها لغو شدند", "Reminders canceled"), Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
     fun show(activity: Activity) {
         val list: List<TrackedJob> = synchronized(jobs) { ArrayList(jobs) }
         if (list.isEmpty()) {
@@ -164,6 +185,7 @@ object PrintJobTracker {
                 .setTitle(AppLang.t("صف چاپ", "Print queue"))
                 .setMessage(AppLang.t("در این نشست هنوز کاری چاپ نشده است. (وضعیت زنده فقط برای کارهای همین نشست نشان داده می‌شود؛ سابقهٔ قدیمی‌تر در «تاریخچه» است.)", "Nothing has been printed in this session yet. (Live status is only shown for jobs in this session; older records are in “History”.)"))
                 .setPositiveButton(AppLang.t("بستن", "Close"), null)
+                .setNeutralButton(AppLang.t("ابزارها", "Tools")) { _, _ -> tools(activity) }
                 .show()
             return
         }
@@ -171,6 +193,7 @@ object PrintJobTracker {
         AlertDialog.Builder(activity)
             .setTitle(AppLang.t("صف چاپ", "Print queue"))
             .setItems(lines.toTypedArray()) { _, i -> actions(activity, list[i]) }
+            .setNeutralButton(AppLang.t("ابزارها", "Tools")) { _, _ -> tools(activity) }
             .setPositiveButton(AppLang.t("تازه‌سازی", "Refresh")) { _, _ -> show(activity) }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
             .show()
@@ -213,10 +236,28 @@ object PrintReminder {
     const val CHANNEL_ID = "print_reminder"
     private const val TAG = "print_reminder"
 
-    fun schedule(ctx: Context, delayMs: Long, title: String, uri: String, isPdf: Boolean) {
+    private fun dir(ctx: Context) = File(ctx.filesDir, "print_reminder")
+
+    /**
+     * فایل‌ها در حافظهٔ برنامه کپی می‌شوند، چون دسترسی به content:// برنامه‌های دیگر
+     * ممکن است تا زمان یادآور از بین برود. روی نخ پس‌زمینه صدا زده شود.
+     */
+    fun schedule(ctx: Context, delayMs: Long, title: String, uris: List<String>, isPdf: Boolean): Boolean = try {
+        val old = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
+        dir(ctx).listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+        dir(ctx).mkdirs()
+        val stamp = System.currentTimeMillis()
+        // سقف ۵۰ فایل: دادهٔ WorkManager حداکثر ۱۰ کیلوبایت است
+        val copies = uris.take(50).mapIndexed { i, u ->
+            val f = File(dir(ctx), "${stamp}_$i" + if (isPdf) ".pdf" else ".img")
+            ctx.contentResolver.openInputStream(Uri.parse(u))!!.use { inp ->
+                f.outputStream().use { inp.copyTo(it) }
+            }
+            Uri.fromFile(f).toString()
+        }
         val data = Data.Builder()
             .putString("title", title)
-            .putString("uri", uri)
+            .putString("uri", copies.joinToString("\n"))
             .putBoolean("pdf", isPdf)
             .build()
         val req = OneTimeWorkRequestBuilder<PrintReminderWorker>()
@@ -225,10 +266,14 @@ object PrintReminder {
             .addTag(TAG)
             .build()
         WorkManager.getInstance(ctx.applicationContext).enqueue(req)
+        true
+    } catch (_: Exception) {
+        false
     }
 
     fun cancelAll(ctx: Context) {
         WorkManager.getInstance(ctx.applicationContext).cancelAllWorkByTag(TAG)
+        dir(ctx).listFiles()?.forEach { it.delete() }
     }
 }
 
@@ -249,7 +294,7 @@ class PrintReminderWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, 
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             if (uri.isNotEmpty()) {
                 if (pdf) putExtra(PrintHelper.EXTRA_PDF, uri)
-                else putStringArrayListExtra(PrintHelper.EXTRA_IMAGES, arrayListOf(uri))
+                else putStringArrayListExtra(PrintHelper.EXTRA_IMAGES, ArrayList(uri.split('\n')))
             }
             putExtra(PrintHelper.EXTRA_TITLE, title)
         }

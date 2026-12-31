@@ -284,7 +284,7 @@ object PrintHelper {
         val u = Uri.fromFile(file)
         when {
             n.endsWith(".pdf") -> openLaser(activity, pdf = u)
-            n.endsWith(".svg") || n.endsWith(".dxf") || n.endsWith(".gcode") || n.endsWith(".nc") || n.endsWith(".ngc") -> openLaser(activity, file = u)
+            n.endsWith(".svg") || n.endsWith(".dxf") || n.endsWith(".gcode") || n.endsWith(".gco") || n.endsWith(".nc") || n.endsWith(".ngc") -> openLaser(activity, file = u)
             n.endsWith(".stl") || n.endsWith(".obj") -> openLaser(activity, model = file)
             n.endsWith(".txt") -> openLaser(activity, text = try { file.readText() } catch (_: Exception) { "" })
             else -> openLaser(activity, image = u)
@@ -435,7 +435,7 @@ object PrintHelper {
             fun chooser() {
                 AlertDialog.Builder(activity)
                     .setTitle(AppLang.t("مرحلهٔ ۲ از ۲ — صفحه‌های زوج", "Step 2 of 2 — even pages"))
-                    .setMessage(AppLang.t("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید.", "When printing the odd pages is finished, take this stack of sheets, flip it and put it back in the printer tray. Then choose the binding type."))
+                    .setMessage(AppLang.t("وقتی چاپ صفحه‌های فرد تمام شد، همین دسته برگه را بردارید، برگردانید و دوباره در سینی چاپگر بگذارید. سپس نوع صحافی را انتخاب کنید.\n\nاگر تعداد صفحه‌ها فرد است، اول برگهٔ صفحهٔ آخر را کنار بگذارید.", "When printing the odd pages is finished, take this stack of sheets, flip it and put it back in the printer tray. Then choose the binding type.\n\nIf the page count is odd, set the last page's sheet aside first."))
                     .setItems(DUPLEX_ITEMS) { _, which -> step2(which) }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
                     .show()
@@ -444,7 +444,7 @@ object PrintHelper {
             if (saved in 0..3) {
                 AlertDialog.Builder(activity)
                     .setTitle(AppLang.t("مرحلهٔ ۲ از ۲ — صفحه‌های زوج", "Step 2 of 2 — even pages"))
-                    .setMessage(AppLang.t("برگه‌ها را برگردانید و دوباره در سینی بگذارید.\n\nبر اساس تجربهٔ دفعهٔ قبل با این چاپگر: ${DUPLEX_ITEMS[saved]}", "Flip the sheets and put them back in the tray.\n\nBased on your experience last time with this printer: ${DUPLEX_ITEMS[saved]}"))
+                    .setMessage(AppLang.t("برگه‌ها را برگردانید و دوباره در سینی بگذارید. اگر تعداد صفحه‌ها فرد است، اول برگهٔ صفحهٔ آخر را کنار بگذارید.\n\nبر اساس تجربهٔ دفعهٔ قبل با این چاپگر: ${DUPLEX_ITEMS[saved]}", "Flip the sheets and put them back in the tray. If the page count is odd, set the last page's sheet aside first.\n\nBased on your experience last time with this printer: ${DUPLEX_ITEMS[saved]}"))
                     .setPositiveButton(AppLang.t("ادامه با همین", "Continue with this")) { _, _ -> step2(saved) }
                     .setNeutralButton(AppLang.t("تغییر", "Change")) { _, _ -> chooser() }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
@@ -474,6 +474,13 @@ object PrintHelper {
             Toast.makeText(activity, AppLang.t("در حال بارگذاری صفحه…", "Loading the page…"), Toast.LENGTH_SHORT).show()
             var printed = false
             wv.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onReceivedError(view: android.webkit.WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                    // فقط خطای خود صفحه؛ خطای یک عکس یا اسکریپت مانع چاپ نمی‌شود
+                    if (!request.isForMainFrame || printed) return
+                    printed = true
+                    Toast.makeText(activity, AppLang.t("صفحهٔ وب باز نشد؛ اتصال و نشانی را بررسی کنید", "The web page couldn't be opened; check the connection and address"), Toast.LENGTH_LONG).show()
+                }
+
                 override fun onPageFinished(view: android.webkit.WebView, u: String?) {
                     if (printed) return
                     printed = true

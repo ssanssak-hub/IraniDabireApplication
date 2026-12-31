@@ -546,7 +546,14 @@ object LaserGen {
             }
         }
 
+        /** آیا هد (با احتساب kerf و overscan) از میز بیرون رفته است؟ */
+        var outside = false
+        private fun checkBed(x: Float, y: Float) {
+            if (x < -0.01f || y < -0.01f || x > st.bedX + 0.01f || y > st.bedY + 0.01f) outside = true
+        }
+
         fun rapid(x: Float, y: Float) {
+            checkBed(x, y)
             if (abs(x - curX) < 0.0005f && abs(y - curY) < 0.0005f) return
             if (on && st.dialect.offBetween) off()
             val sb = StringBuilder("G0 X").append(fmt(x)).append(" Y").append(fmt(y))
@@ -562,6 +569,7 @@ object LaserGen {
         }
 
         fun cutTo(x: Float, y: Float, feed: Int, pct: Float, type: Int) {
+            checkBed(x, y)
             val sv = st.sValue(pct)
             if (!on) {
                 val cmd = if (st.dynamicPower) st.dialect.dynCmd else st.dialect.onCmd
@@ -888,6 +896,9 @@ object LaserGen {
         val jh = maxY - minY
         if (g.offX + jw > st.bedX + 0.01f || g.offY + jh > st.bedY + 0.01f || g.offX < -0.01f || g.offY < -0.01f) {
             warnings.add(AppLang.t("کار از اندازهٔ میز دستگاه (${st.bedX}×${st.bedY} mm) بیرون می‌زند.", "The job extends beyond the machine bed (${st.bedX}×${st.bedY} mm)."))
+        }
+        else if (g.outside) {
+            warnings.add(AppLang.t("مسیر هد (به‌خاطر kerf یا overscan) از محدودهٔ میز بیرون می‌رود؛ کار را کمی از لبه فاصله دهید.", "The head path (because of kerf or overscan) leaves the bed area; move the job away from the edge."))
         }
         if (g.rec.truncated) warnings.add(AppLang.t("کار خیلی بزرگ است؛ پیش‌نمایش فقط بخش اول را نشان می‌دهد (فایل G-code کامل است).", "The job is very large; the preview shows only the first part (the G-code file is complete)."))
         return LaserResult(

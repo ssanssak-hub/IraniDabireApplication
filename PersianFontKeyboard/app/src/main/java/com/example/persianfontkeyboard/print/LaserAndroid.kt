@@ -329,15 +329,21 @@ object LaserLink {
             var acked = 0
             var inflight = 0
             var idleMs = 0
-            while (acked < total) {
-                if (cancelled()) {
-                    try {
+            // توقف دستگاه و خاموش‌کردن لیزر؛ خط‌های داخل بافر نباید ادامه پیدا کنند
+            fun stop() {
+                try {
+                    if (grbl) {
                         out.write("!".toByteArray())
                         out.write(byteArrayOf(0x18))
-                        out.write("\nM5\n".toByteArray())
-                        out.flush()
-                    } catch (_: Exception) {
                     }
+                    out.write("\nM5\n".toByteArray())
+                    out.flush()
+                } catch (_: Exception) {
+                }
+            }
+            while (acked < total) {
+                if (cancelled()) {
+                    stop()
                     return AppLang.t("ارسال لغو شد", "Sending was canceled")
                 }
                 while (sent < total) {
@@ -360,11 +366,16 @@ object LaserLink {
                 if (r == null) return AppLang.t("اتصال قطع شد", "The connection was closed")
                 idleMs = 0
                 val t = r.trim()
+                if (t.startsWith("ALARM", true)) {
+                    stop()
+                    return AppLang.t("دستگاه هشدار داد و کار متوقف شد: $t", "The machine raised an alarm and the job was stopped: $t")
+                }
                 if (t.equals("ok", true) || t.startsWith("error", true)) {
                     if (q.isNotEmpty()) inflight -= q.removeFirst()
                     acked++
                     progress(acked, total)
                     if (t.startsWith("error", true)) {
+                        stop()
                         return AppLang.t("دستگاه خطا داد (خط $acked): $t", "The machine returned an error (line $acked): $t")
                     }
                 }
