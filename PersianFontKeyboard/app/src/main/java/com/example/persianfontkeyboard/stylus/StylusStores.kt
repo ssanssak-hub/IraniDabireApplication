@@ -121,6 +121,14 @@ class StylusPages(private val ctx: Context) {
         return true
     }
 
+    /** صفحهٔ تازه‌ای بعد از صفحهٔ فعلی با همان محتوا؛ اگر به سقف رسیده باشد false. */
+    fun duplicateCurrent(ink: Bitmap?, bg: Bitmap?): Boolean {
+        saveCurrent(ink, bg)
+        if (!addAfterCurrent()) return false
+        saveCurrent(ink, bg)
+        return true
+    }
+
     /** صفحهٔ فعلی حذف می‌شود؛ اگر آخرین صفحه بود، یک صفحهٔ خالی جایش می‌آید. */
     fun deleteCurrent() {
         val id = currentId()

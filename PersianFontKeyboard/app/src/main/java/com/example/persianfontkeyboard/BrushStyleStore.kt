@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
@@ -91,7 +92,7 @@ object BrushStyleStore {
                 onSaved(s)
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     /** فهرست سبک‌ها؛ لمس = اعمال، لمس طولانی = حذف. */
@@ -113,10 +114,10 @@ object BrushStyleStore {
                     .setMessage(AppLang.t("«${items[pos].name}» حذف شود؟", "Delete “${items[pos].name}”?"))
                     .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> delete(activity, items[pos].id); dlg.dismiss() }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .show()
+                    .showPersian()
                 true
             }
         }
-        dlg.show()
+        dlg.showPersian()
     }
 }

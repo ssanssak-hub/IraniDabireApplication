@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -41,7 +42,7 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
                 7 -> r.liveClock = !r.liveClock
             }
             Unit
-        }.show()
+        }.showPersian()
     }
 
     fun thenAndNow() {
@@ -64,7 +65,7 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
         val d = AlertDialog.Builder(act).setTitle("تخت جمشید: آن روز و امروز (بازسازی نمادین)").setView(box)
             .setPositiveButton("بستن", null).create()
         d.window?.apply { clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); setGravity(android.view.Gravity.BOTTOM) }
-        d.show()
+        d.showPersian()
     }
 
     /** فقط جا و کاراکتر روی شبکهٔ محلی پخش می‌شود. */
@@ -119,7 +120,7 @@ internal class VrPlus(private val act: Activity, private val r: VrHallRenderer, 
         AlertDialog.Builder(act).setTitle(riddles[i].first).setView(input).setPositiveButton("پاسخ") { _, _ ->
             val answer = input.text.toString().replace('ي', 'ی')
             if (answer.contains(riddles[i].second)) puzzle(i + 1) else more.toast("درست نیست؛ کتیبه‌ها و تندیس‌ها را ببینید.")
-        }.show()
+        }.showPersian()
     }
 
     private fun pick(type: String, code: Int) {

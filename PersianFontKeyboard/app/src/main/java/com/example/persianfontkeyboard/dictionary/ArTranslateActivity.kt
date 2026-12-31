@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -751,7 +752,7 @@ class ArTranslateActivity : ScanBaseActivity() {
             .setView(ScrollView(this).apply { addView(note) })
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .create()
-        dlg.show()
+        dlg.showPersian()
         lifecycleScope.launch {
             val rs = com.example.persianfontkeyboard.glyphrender.RenderScript.PERSIAN_ARABIC
             val rd = com.example.persianfontkeyboard.glyphrender.ScanTextReader.readOffline(this@ArTranslateActivity, frame, rs)
@@ -781,7 +782,7 @@ class ArTranslateActivity : ScanBaseActivity() {
         android.app.AlertDialog.Builder(this).setItems(orders.map { it.first }.toTypedArray()) { _, i ->
             com.example.persianfontkeyboard.assistant.AssistantChatActivity.pendingPrompt = "${orders[i].second}:\n$text"
             startActivity(android.content.Intent(this, com.example.persianfontkeyboard.assistant.AssistantChatActivity::class.java))
-        }.show()
+        }.showPersian()
     }
 
     private fun sendToVr() {

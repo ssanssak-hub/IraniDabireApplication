@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -92,7 +93,7 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
         AlertDialog.Builder(act).setTitle("بیشتر").setItems(items) { _, i ->
             when (i) {
                 0 -> AlertDialog.Builder(act).setTitle("کدام دوره؟ (یا از دروازهٔ کنار ورودی بگذرید)")
-                    .setItems(eras.map { it.first }.toTypedArray()) { _, k -> travel(k) }.show()
+                    .setItems(eras.map { it.first }.toTypedArray()) { _, k -> travel(k) }.showPersian()
                 1 -> if (r.guideOn) r.guideOn = false else {
                     stop = 0; waitTicks = 0; r.guideX = r.playerX; r.guideZ = r.playerZ - 1.5f; r.guideOn = true
                 }
@@ -105,7 +106,7 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
             }
             if (i == 8) plus?.menu()
             Unit
-        }.show()
+        }.showPersian()
     }
 
     var openAlbum: () -> Unit = {}
@@ -118,7 +119,7 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
     private fun typeQuestion() {
         val input = EditText(act).apply { hint = "پرسش شما" }
         AlertDialog.Builder(act).setTitle("از ${VrHero.values()[r.hero].title} بپرسید").setView(input)
-            .setPositiveButton("بپرس") { _, _ -> ask(input.text.toString()) }.show()
+            .setPositiveButton("بپرس") { _, _ -> ask(input.text.toString()) }.showPersian()
     }
 
     private fun voiceQuestion() {
@@ -154,7 +155,7 @@ internal class VrMore(private val act: Activity, private val r: VrHallRenderer, 
         val box = FrameLayout(act).apply { addView(pad, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL)) }
         AlertDialog.Builder(act).setTitle("نشانهٔ «$name» را روی گِل بکشید").setView(box)
             .setPositiveButton("امتیاز") { _, _ -> x.info("امتیاز شما", "${pad.score()} از ۱۰۰") }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showPersian()
     }
 
     /** عکس با اندازهٔ کامل در آلبوم می‌ماند (۳۰ عکس آخر). */

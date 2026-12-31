@@ -229,7 +229,7 @@
 
         <activity
             android:name=".ImageTextEditorActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:configChanges="keyboard|navigation|orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="false"
             android:label="@string/menu_write_on_image" />
 
@@ -243,7 +243,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:label="@string/free_design_free_design_title"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+            android:configChanges="keyboard|navigation|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
         <activity
             android:name=".FreeDesignGalleryActivity"
@@ -944,7 +944,7 @@
         <activity
             android:name=".stylus.StylusSystemActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="keyboard|navigation|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:label="@string/label_stylus_activity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

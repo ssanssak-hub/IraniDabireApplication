@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.Manifest
 import android.app.Dialog
 import android.content.ContentUris
@@ -597,7 +598,7 @@ internal class OfflineTalarAttachSheet(
                 applyAlbum()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun queryMedia(): List<Media> {

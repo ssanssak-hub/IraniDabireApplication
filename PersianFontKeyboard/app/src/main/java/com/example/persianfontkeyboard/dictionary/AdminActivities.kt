@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -274,7 +275,7 @@ class AdminPanelActivity : BaseDictActivity() {
                         .onFailure { toast(friendlyError(it)) }
                 }
             }
-            .show()
+            .showPersian()
     }
 
     private fun showServer(path: String, format: (org.json.JSONObject) -> String) {
@@ -282,7 +283,7 @@ class AdminPanelActivity : BaseDictActivity() {
             runSafely { format(ServerApi.call(path)) }
                 .onSuccess {
                     androidx.appcompat.app.AlertDialog.Builder(this@AdminPanelActivity)
-                        .setMessage(it).setPositiveButton("OK", null).show()
+                        .setMessage(it).setPositiveButton("OK", null).showPersian()
                 }
                 .onFailure { toast(friendlyError(it)) }
         }

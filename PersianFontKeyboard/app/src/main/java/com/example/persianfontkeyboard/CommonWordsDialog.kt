@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -114,7 +115,7 @@ class CommonWordsDialog(
             .setTitle(AppLang.t("واژگان کاربردی و معروف — ${script.title}", "Common and famous words — ${script.title}"))
             .setView(view)
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun refresh() {
@@ -159,7 +160,7 @@ class CommonWordsDialog(
                 .setMessage(AppLang.t("$score پاسخ درست از $total", "$score correct answers out of $total"))
                 .setPositiveButton(AppLang.t("دوباره", "Again")) { _, _ -> quizRound(0, 0, total) }
                 .setNegativeButton(AppLang.t("بستن", "Close"), null)
-                .show()
+                .showPersian()
             return
         }
 
@@ -218,7 +219,7 @@ class CommonWordsDialog(
                 ).apply { topMargin = dp(6) }
             )
         }
-        dialog.show()
+        dialog.showPersian()
     }
 
     // ---------------------------------------------------------------------------------

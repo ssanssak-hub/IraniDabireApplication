@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.text.InputType
 import android.widget.*
@@ -26,7 +27,7 @@ object RoutineUi {
                 2 -> RoutineTransferActivity.menu(act)
                 else -> actions(act, all[i - top.size], commands, labels)
             }
-        }.setNegativeButton("بستن", null).show()
+        }.setNegativeButton("بستن", null).showPersian()
     }
 
     private fun actions(act: Activity, r: Routine, commands: List<String>, labels: List<String>) {
@@ -39,9 +40,9 @@ object RoutineUi {
                     3 -> RoutineTransferActivity.menu(act, r.name)
                     else -> AlertDialog.Builder(act).setMessage("«${r.name}» حذف شود؟")
                         .setPositiveButton("بله") { _, _ -> RoutineStore.remove(act, r.name); show(act, commands, labels) }
-                        .setNegativeButton("نه", null).show()
+                        .setNegativeButton("نه", null).showPersian()
                 }
-            }.show()
+            }.showPersian()
     }
 
     fun edit(act: Activity, old: Routine?, commands: List<String>, labels: List<String>, draft: Routine? = old) {
@@ -65,12 +66,12 @@ object RoutineUi {
             steps.setText(if (before.isEmpty()) step else "$before\n$step")
         }
         fun pick(title: String, items: List<String>, use: (String) -> Unit) =
-            AlertDialog.Builder(act).setTitle(title).setItems(items.toTypedArray()) { _, i -> use(items[i]) }.show()
+            AlertDialog.Builder(act).setTitle(title).setItems(items.toTypedArray()) { _, i -> use(items[i]) }.showPersian()
         fun ask(title: String, use: (String) -> Unit) {
             val input = EditText(act)
             AlertDialog.Builder(act).setTitle(title).setView(input).setPositiveButton("افزودن") { _, _ ->
                 input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(use)
-            }.show()
+            }.showPersian()
         }
         box.addView(Button(act).apply {
             text = "➕ افزودن قدم"
@@ -92,7 +93,7 @@ object RoutineUi {
         val time = field("اجرای روزانه، مثلاً 21:30 (اختیاری)", draft?.time?.takeIf { it >= 0 }?.let(Routines::formatTime).orEmpty())
         val d = AlertDialog.Builder(act).setTitle(if (old == null) "دستورالعمل جدید" else "ویرایش")
             .setView(ScrollView(act).apply { addView(box) })
-            .setPositiveButton("ذخیره", null).setNegativeButton("لغو", null).show()
+            .setPositiveButton("ذخیره", null).setNegativeButton("لغو", null).showPersian()
         d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val n = name.text.toString().trim()
             val list = steps.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import androidx.activity.ComponentActivity
 import com.example.persianfontkeyboard.assistant.AssistantCore
 import com.example.persianfontkeyboard.assistant.DictationTarget
@@ -268,10 +269,10 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                 else -> {
                     val counts = arrayOf("5", "8", "11", "14")
                     if (getSharedPreferences("composer_ui", Context.MODE_PRIVATE).getBoolean("lock", false)) { toast("اول قفل ابعاد را باز کنید"); return@setItems }
-                    android.app.AlertDialog.Builder(this).setItems(counts) { _, c -> pad.whiteCount = counts[c].toInt() }.show()
+                    android.app.AlertDialog.Builder(this).setItems(counts) { _, c -> pad.whiteCount = counts[c].toInt() }.showPersian()
                 }
             }
-        }.show()
+        }.showPersian()
     }
 
     /** آهنگ پخش می‌شود، از ساز و نور عکس گرفته می‌شود و با صدا ویدیو می‌شود. */
@@ -365,12 +366,12 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
     private var backdrop: String? = "faravahar_top.webp"
 
     private fun dialog(title: String, items: List<String>, pick: (Int) -> Unit) {
-        android.app.AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> pick(i) }.show()
+        android.app.AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> pick(i) }.showPersian()
     }
     private fun ask(title: String, old: String, done: (String) -> Unit) {
         val input = EditText(this).apply { setText(old) }
         android.app.AlertDialog.Builder(this).setTitle(title).setView(input)
-            .setPositiveButton("ثبت") { _, _ -> done(input.text.toString()) }.show()
+            .setPositiveButton("ثبت") { _, _ -> done(input.text.toString()) }.showPersian()
     }
 
     private fun showMore() = dialog("بیشتر", listOf("📚 درس قدم‌به‌قدم دستگاه", "🥁 همراه‌نواز: " + if (bandOn) "خاموش کن" else "روشن کن",
@@ -445,7 +446,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                     (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                         .setPrimaryClip(android.content.ClipData.newPlainText("crash", report))
                 }
-                .setNegativeButton("بستن", null).show()
+                .setNegativeButton("بستن", null).showPersian()
         }
         if (crashWatched) return
         crashWatched = true
@@ -466,7 +467,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             "• ✨ امکانات: آکورد، بازی ریتم، لوپ، ویدیو، تعداد کلید\n" +
             "• 🌟 بیشتر: درس، همراه‌نواز، شعر، قالب، زنگ، دو نفره، چیدمان\n" +
             "• دکمهٔ توقف، همراه‌نواز را هم متوقف می‌کند")
-            .setPositiveButton("باشه", null).show()
+            .setPositiveButton("باشه", null).showPersian()
     }
 
     private fun makeRingtone(from: Int) {
@@ -616,8 +617,8 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                     .setPositiveButton("ساخت") { _, _ ->
                         val n = input.text.toString().replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(40)
                         if (n.isNotEmpty()) openProject(n)
-                    }.show()
-            }.show()
+                    }.showPersian()
+            }.showPersian()
     }
 
     private fun mixerPrefs() = getSharedPreferences("composer_mixer", Context.MODE_PRIVATE)
@@ -684,7 +685,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             .setNeutralButton("▶ پخش") { _, _ -> engine.play() }
             .setPositiveButton("بستن", null)
             .setOnDismissListener { saveMixer() }
-            .show()
+            .showPersian()
     }
 
     private fun releaseAll() { if (::pad.isInitialized) pad.releaseAll(); second?.releaseAll() }
@@ -703,7 +704,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             .setItems(patterns.map { it.first }.toTypedArray()) { _, i ->
                 engine.addPattern(patterns[i].second, patterns[i].third, 4)
                 engine.play(); startBacking()
-            }.show()
+            }.showPersian()
     }
 
     private var recorder: android.media.MediaRecorder? = null
@@ -786,7 +787,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                 for (n in 0..11) edit.putFloat("${who.name}_$n", values[n])
                 edit.apply()
             }
-            .show()
+            .showPersian()
         dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener { bars.forEach { it.progress = 50 } }
     }
 
@@ -865,13 +866,13 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                 2 -> {
                     val input = EditText(this).apply { hint = "https://….sf2 / .sf3" }
                     android.app.AlertDialog.Builder(this).setTitle("لینک مستقیم").setView(input)
-                        .setPositiveButton("دانلود") { _, _ -> download(input.text.toString().trim()) }.show()
+                        .setPositiveButton("دانلود") { _, _ -> download(input.text.toString().trim()) }.showPersian()
                 }
                 3 -> startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"), 9)
                 else -> selectFont(items[i])
             }
-        }.show()
+        }.showPersian()
     }
 
     private fun fetch(url: String): java.io.InputStream =
@@ -923,11 +924,11 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                         val url = input.text.toString().trim()
                         if (url.startsWith("https://")) installSfz(who) { fetch(url) }
                         else toast("لینک باید با https شروع شود")
-                    }.show()
+                    }.showPersian()
             }
             .setNeutralButton("حذف SFZ این ساز") { _, _ ->
                 fontPrefs().edit().remove("sfz_${who.name}").apply(); loadSfz(who, null)
-            }.show()
+            }.showPersian()
     }
 
     private fun importSfz(uri: android.net.Uri) = installSfz(inst) { contentResolver.openInputStream(uri)!! }
@@ -970,7 +971,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                     }
                     runOnUiThread { toast(if (bank != null) "آماده شد" else "این فایل SFZ پشتیبانی نشد") }
                 }.start()
-            }.show()
+            }.showPersian()
     }
 
     private class Pack(val title: String, val url: String, val sfzFor: Inst? = null)
@@ -991,7 +992,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                 val who = pack.sfzFor
                 if (who == null) download(pack.url)
                 else installSfz(who) { fetch(pack.url) }
-            }.show()
+            }.showPersian()
     }
 
     private fun effectPrefs() = getSharedPreferences("composer_effects", Context.MODE_PRIVATE)
@@ -1029,7 +1030,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             .setOnDismissListener {
                 effectPrefs().edit().putFloat("reverb", m.reverb).putFloat("bass", m.bass).putFloat("treble", m.treble)
                     .putBoolean("compress", m.compress).putFloat("pan_${who.name}", m.pan[who.ordinal]).apply()
-            }.show()
+            }.showPersian()
     }
 
     private fun chooseExport() {
@@ -1037,7 +1038,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
             .setItems(arrayOf("قالب خروجی استودیو (استریو)", "WAV تک‌کاناله", "WAV استریو", "MP3 استریو")) { _, i ->
                 if (i == 1) export(false) else exportStereo(i == 3, studio = i == 0)
             }
-            .show()
+            .showPersian()
     }
 
     private fun exportStereo(mp3: Boolean, studio: Boolean) {
@@ -1099,7 +1100,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
                 lessonHandler.removeCallbacksAndMessages(null)
                 notes.forEachIndexed { n, p -> lessonHandler.postDelayed({ engine.hit(who, p) }, n * 350L) }
                 lessonHandler.postDelayed({ startLesson(notes) }, notes.size * 350L)
-            }.show()
+            }.showPersian()
     }
 
     /** هشت ثانیه صدا گرفته و به نت تبدیل می‌شود. */
@@ -1174,7 +1175,7 @@ class ComposerStudioActivity : ComponentActivity(), VoiceScreen {
         val names = listOf("بدون آهنگ زمینه") + files.map { it.name.substringAfter("__") }
         android.app.AlertDialog.Builder(this).setItems(names.toTypedArray()) { _, i ->
             stopBacking(); backingFile = if (i == 0) null else files[i - 1]
-        }.show()
+        }.showPersian()
     }
 
     private fun startBacking() {

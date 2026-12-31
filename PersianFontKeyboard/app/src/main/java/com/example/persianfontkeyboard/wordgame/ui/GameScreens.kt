@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.wordgame.ui
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -377,7 +378,7 @@ class LevelsScreen(private val st: GameStyle, private val vm: WordGameViewModel)
                 .setMessage(AppLang.t("امتیاز و پیشرفت همین زبان و خط پاک شود؟", "Clear the score and progress of this language and script?"))
                 .setPositiveButton(AppLang.t("پاک کن", "Clear")) { _, _ -> vm.resetProgress() }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }, st.lp(14))
     }
 

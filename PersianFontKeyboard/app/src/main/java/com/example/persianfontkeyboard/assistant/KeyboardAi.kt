@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -88,7 +89,7 @@ object KeyboardAi {
                 if (quiet(act)) { notice(act) { edit.text.replace(0, edit.text.length, old) }; return }
                 AlertDialog.Builder(act).setMessage("متن ویرایشگر جایگزین شد.")
                     .setPositiveButton("خوب", null)
-                    .setNegativeButton("↩ بازگرداندن متن قبلی") { _, _ -> edit.text.replace(0, edit.text.length, old) }.show()
+                    .setNegativeButton("↩ بازگرداندن متن قبلی") { _, _ -> edit.text.replace(0, edit.text.length, old) }.showPersian()
                 return
             }
             AT_END -> edit.text.append(if (length == 0) text else "\n$text")
@@ -161,18 +162,18 @@ object KeyboardAi {
                 .setItems(LANGUAGES.map { it.first }.toTypedArray()) { _, i ->
                     ChatSettings.set(act, "starLang", i)
                     run(act, edit, TRANSLATE, openChat)
-                }.show()
+                }.showPersian()
         }
         item("🧰 ابزارهای بیشتر…") {
             AlertDialog.Builder(act).setTitle("ابزارهای بیشتر")
-                .setItems(TOOLS.map { it.first }.toTypedArray()) { _, i -> run(act, edit, TOOLS[i].second, openChat) }.show()
+                .setItems(TOOLS.map { it.first }.toTypedArray()) { _, i -> run(act, edit, TOOLS[i].second, openChat) }.showPersian()
         }
         item("🏺 به خط باستانی") { ancient(act, edit) }
         item("✏️ دستور دلخواه…") {
             val box = EditText(act).apply { hint = "مثلاً: این متن را شعرگونه کن" }
             AlertDialog.Builder(act).setTitle("با متن چه کنم؟").setView(box)
                 .setPositiveButton("ارسال") { _, _ -> box.text.toString().trim().takeIf { it.isNotEmpty() }?.let { run(act, edit, it, openChat) } }
-                .setNegativeButton("لغو", null).show()
+                .setNegativeButton("لغو", null).showPersian()
         }
         item("💬 پرسش از متن") { run(act, edit, "", openChat) }
         item("➕ دستورهای من") { commands(act) }
@@ -196,7 +197,7 @@ object KeyboardAi {
         }
         if (ChatSettings.flag(act, "starSwipeDown", true)) lines.add("• کشیدن به پایین ⬇: برگرداندن آخرین تغییر")
         AlertDialog.Builder(act).setTitle("✨ چطور کار می‌کند؟").setMessage(lines.joinToString("\n\n"))
-            .setPositiveButton("فهمیدم", null).setOnDismissListener { closed() }.show()
+            .setPositiveButton("فهمیدم", null).setOnDismissListener { closed() }.showPersian()
     }
 
     fun tap(act: Activity, edit: EditText, anchor: View, openChat: (Int, Int, String, String) -> Unit) {
@@ -246,7 +247,7 @@ object KeyboardAi {
         AlertDialog.Builder(act).setTitle("دستورهای من (برای ویرایش یا حذف لمس کنید)")
             .setItems(list.map { it.first }.toTypedArray()) { _, i -> editCommand(act, i) }
             .setPositiveButton("➕ دستور تازه") { _, _ -> editCommand(act, -1) }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showPersian()
     }
 
     private fun editCommand(act: Activity, index: Int) {
@@ -267,7 +268,7 @@ object KeyboardAi {
             list.removeAt(index)
             StarStore.saveCommands(act, list)
         }
-        dialog.show()
+        dialog.showPersian()
     }
 
     private fun chains(act: Activity) {
@@ -276,10 +277,10 @@ object KeyboardAi {
             .setItems(list.map { it.first }.toTypedArray()) { _, i ->
                 AlertDialog.Builder(act).setMessage("«${list[i].first}» حذف شود؟")
                     .setPositiveButton("حذف") { _, _ -> StarStore.saveChains(act, list.filterIndexed { n, _ -> n != i }) }
-                    .setNegativeButton("لغو", null).show()
+                    .setNegativeButton("لغو", null).showPersian()
             }
             .setPositiveButton("➕ زنجیرهٔ تازه") { _, _ -> newChain(act) }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showPersian()
     }
 
     private fun newChain(act: Activity) {
@@ -300,7 +301,7 @@ object KeyboardAi {
                 else StarStore.saveChains(act, StarStore.chains(act) +
                     (chosen.joinToString(" ← ") { it.first } to chosen.joinToString(STEP) { it.second }))
             }
-            .setNegativeButton("لغو", null).show()
+            .setNegativeButton("لغو", null).showPersian()
     }
 
     private fun protectedWords(c: Context) =
@@ -314,7 +315,7 @@ object KeyboardAi {
         }
         AlertDialog.Builder(act).setTitle("🛡 این کلمه‌ها تغییر نکنند").setView(box)
             .setPositiveButton("ذخیره") { _, _ -> ChatSettings.set(act, "starProtected", box.text.toString().trim()) }
-            .setNegativeButton("لغو", null).show()
+            .setNegativeButton("لغو", null).showPersian()
     }
 
     private var lastUndo: Pair<java.lang.ref.WeakReference<EditText>, () -> Unit>? = null
@@ -346,10 +347,10 @@ object KeyboardAi {
                         else edit.text.insert(edit.selectionEnd.coerceIn(0, edit.text.length), change.before)
                     }
                     .setNeutralButton("کپی متن قبلی") { _, _ -> copy(act, change.before) }
-                    .setNegativeButton("بستن", null).show()
+                    .setNegativeButton("بستن", null).showPersian()
             }
             .setNeutralButton("پاک کردن همه") { _, _ -> StarStore.clear(act) }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showPersian()
     }
 
     private fun copy(act: Activity, text: String) {
@@ -381,7 +382,7 @@ object KeyboardAi {
     fun applied(act: Activity, undo: () -> Unit, message: String = "در متن نوشته شد.") {
         if (quiet(act)) notice(act, undo)
         else AlertDialog.Builder(act).setMessage(message).setPositiveButton("خوب", null)
-            .setNegativeButton("↩ بازگرداندن") { _, _ -> undo() }.show()
+            .setNegativeButton("↩ بازگرداندن") { _, _ -> undo() }.showPersian()
     }
 
     /** یک درخواستِ بدون پنجره در هر لحظه؛ بقیه در صف می‌مانند. */
@@ -515,7 +516,7 @@ object KeyboardAi {
             val status = TextView(act).also { box.addView(it) }
             val dialog = AlertDialog.Builder(act).setTitle("🎭 سه نسخه").setView(ScrollView(act).apply { addView(box) })
                 .setNegativeButton("بستن", null).setOnDismissListener { cancel.set(true) }.create()
-            dialog.show()
+            dialog.showPersian()
             val styles = listOf("کوتاه" to "کوتاه‌تر", "رسمی" to "رسمی", "صمیمی" to "صمیمی و دوستانه")
             AiRuntime.executor.execute {
                 for ((label, style) in styles) {
@@ -584,7 +585,7 @@ object KeyboardAi {
             .setView(ScrollView(act).apply { addView(box) })
             .setPositiveButton("توقف", null).setNegativeButton("توقف", null).setNeutralButton("در گفت‌وگو", null)
             .setCancelable(false).create()
-        dialog.show()
+        dialog.showPersian()
         val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         val negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
         val neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)

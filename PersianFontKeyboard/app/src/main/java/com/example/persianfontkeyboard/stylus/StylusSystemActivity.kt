@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.stylus
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -20,6 +21,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -47,6 +49,9 @@ import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.StickerUtils
 import com.example.persianfontkeyboard.TextColorManager
 import com.example.persianfontkeyboard.ThemeManager
+import com.example.persianfontkeyboard.physical.EditorAction
+import com.example.persianfontkeyboard.physical.EditorShortcuts
+import com.example.persianfontkeyboard.physical.ShortcutHelp
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -90,6 +95,10 @@ class StylusSystemActivity : AppCompatActivity() {
     /** آخرین ضربه‌هایی که برای تشخیص فرستاده شد (برای ذخیرهٔ دست‌خط سریع و تطبیق با دست‌خط‌های موجود). */
     private var lastStrokes: List<List<InkPoint>> = emptyList()
     private var pendingImport: Uri? = null
+
+    /** تا صفحه از دیسک نیامده، ذخیره نمی‌شود (وگرنه بومِ خالی روی فایل صفحه نوشته می‌شد). */
+    private var pageReady = false
+    private var loadGeneration = 0
 
     /** حرکات هوایی سامسونگ (Air Actions)؛ فقط وقتی کتابخانهٔ S Pen Remote در برنامه باشد کار می‌کند. */
     private lateinit var air: StylusAirActions
@@ -162,7 +171,7 @@ class StylusSystemActivity : AppCompatActivity() {
         buildTray()
 
         // عکس/اسکرین‌شاتی که از برنامهٔ دیگر اشتراک شده
-        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             pendingImport = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         }
         loadCurrentPage()
@@ -314,6 +323,18 @@ class StylusSystemActivity : AppCompatActivity() {
         buildTray()
     }
 
+    private fun symmetryTitle(m: SymmetryMode): String = when (m) {
+        SymmetryMode.NONE -> AppLang.t("قرینه", "Mirror")
+        SymmetryMode.VERTICAL -> AppLang.t("قرینهٔ چپ‌وراست", "Mirror left/right")
+        SymmetryMode.HORIZONTAL -> AppLang.t("قرینهٔ بالاوپایین", "Mirror top/bottom")
+        SymmetryMode.QUAD -> AppLang.t("قرینهٔ چهارتایی", "Mirror ×4")
+    }
+
+    private fun cycleSymmetry() {
+        canvasView.symmetry = canvasView.symmetry.next()
+        buildTray()
+    }
+
     private fun buildTray() {
         trayHost.removeAllViews()
         val erasing = canvasView.forceEraser != null
@@ -340,6 +361,10 @@ class StylusSystemActivity : AppCompatActivity() {
             accentButton("⌫ " + AppLang.t("پاک‌کن خط", "Stroke eraser"), canvasView.forceEraser == EraserKind.STROKE) {
                 toggleEraser(EraserKind.STROKE)
             },
+            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
+        )
+        pens.addView(
+            accentButton("🪞 " + symmetryTitle(canvasView.symmetry), canvasView.symmetry != SymmetryMode.NONE) { cycleSymmetry() },
             LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }
         )
         pens.addView(
@@ -411,6 +436,7 @@ class StylusSystemActivity : AppCompatActivity() {
                 }
             )
         }
+        colors.addView(accentButton("🎨", s.cfg.color !in PALETTE) { pickCustomColor() })
         trayHost.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(colors)
@@ -471,6 +497,8 @@ class StylusSystemActivity : AppCompatActivity() {
 
     private fun savePage() {
         if (!::canvasView.isInitialized || !::pages.isInitialized) return
+        // صفحهٔ در حال بارگذاری ذخیره نمی‌شود
+        if (!pageReady) return
         pages.saveCurrent(
             if (canvasView.isEmpty) null else canvasView.snapshotInk(),
             canvasView.backgroundImage
@@ -478,10 +506,14 @@ class StylusSystemActivity : AppCompatActivity() {
     }
 
     private fun loadCurrentPage() {
+        pageReady = false
+        val generation = ++loadGeneration
         pages.loadCurrent { ink, bg ->
-            if (isFinishing || isDestroyed) return@loadCurrent
+            // اگر در این فاصله صفحه عوض شده، نتیجهٔ قدیمی دور ریخته می‌شود
+            if (isFinishing || isDestroyed || generation != loadGeneration) return@loadCurrent
+            pageReady = true
             if (ink != null) canvasView.loadBase(ink)
-            canvasView.setBackgroundImage(bg)
+            if (bg != null) canvasView.setBackgroundImage(bg)
             val uri = pendingImport
             if (uri != null) {
                 pendingImport = null
@@ -506,6 +538,22 @@ class StylusSystemActivity : AppCompatActivity() {
             return
         }
         canvasView.resetDocument()
+        // صفحهٔ تازه خالی است؛ بارگذاریِ در راهِ صفحهٔ قبل را باطل کن
+        loadGeneration++
+        pageReady = true
+        buildTray()
+    }
+
+    private fun duplicatePage() {
+        if (!pageReady) return
+        val ink = if (canvasView.isEmpty) null else canvasView.snapshotInk()
+        val bg = canvasView.backgroundImage
+        if (!pages.duplicateCurrent(ink, bg)) {
+            toast("به بیشترین تعداد صفحه رسیده‌اید", "Page limit reached")
+            return
+        }
+        canvasView.resetDocument()
+        loadCurrentPage()
         buildTray()
     }
 
@@ -533,7 +581,7 @@ class StylusSystemActivity : AppCompatActivity() {
                 buildTray()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     // ------------------------------------------------------------------ لایه‌ها
@@ -569,8 +617,19 @@ class StylusSystemActivity : AppCompatActivity() {
                 buildTray()
             }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(accentButton(AppLang.t("پاک‌کردن", "Clear"), false) {
-                canvasView.clearLayer(i)
-                toast("لایه پاک شد (با «برگرداندن» برمی‌گردد)", "Layer cleared (Undo restores it)")
+                if (i == 0 && canvasView.hasSavedInk) {
+                    AlertDialog.Builder(this)
+                        .setMessage(AppLang.t("نوشته‌های ذخیره‌شدهٔ قبلی هم در این لایه‌اند و پاک کردنشان قابل برگشت نیست. پاک شوند؟", "This layer also holds previously saved ink, which can't be restored once cleared. Clear it?"))
+                        .setPositiveButton(AppLang.t("پاک شود", "Clear")) { _, _ ->
+                            canvasView.clearLayer(0)
+                            canvasView.clearSavedInk()
+                        }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                        .showPersian()
+                } else {
+                    canvasView.clearLayer(i)
+                    toast("لایه پاک شد (با «برگرداندن» برمی‌گردد)", "Layer cleared (Undo restores it)")
+                }
             })
             box.addView(row)
         }
@@ -607,7 +666,7 @@ class StylusSystemActivity : AppCompatActivity() {
                         showPresets()
                     }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .show()
+                    .showPersian()
             }
             true
         }
@@ -640,7 +699,7 @@ class StylusSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     // ------------------------------------------------------------------ پنجرهٔ تنظیمات
@@ -935,7 +994,7 @@ class StylusSystemActivity : AppCompatActivity() {
                     dialog.dismiss()
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }
     }
 
@@ -1086,7 +1145,11 @@ class StylusSystemActivity : AppCompatActivity() {
             AppLang.t("PDF همهٔ صفحه‌ها: اشتراک", "PDF of all pages: share"),
             AppLang.t("بزرگ‌نمایی +", "Zoom in +"),
             AppLang.t("کوچک‌نمایی −", "Zoom out −"),
-            AppLang.t("پاک کردن کل این صفحه", "Clear this whole page")
+            AppLang.t("پاک کردن کل این صفحه", "Clear this whole page"),
+            AppLang.t("تکثیر این صفحه", "Duplicate this page"),
+            AppLang.t("کپی تصویر صفحه", "Copy page image"),
+            AppLang.t("چسباندن تصویر در پس‌زمینه", "Paste image as background"),
+            AppLang.t("⌨ میان‌برهای کیبورد و ماوس", "⌨ Keyboard and mouse shortcuts")
         )
         val dialog = AlertDialog.Builder(this)
             .setTitle(AppLang.t("سامانه قلم نوری", "Stylus system"))
@@ -1105,6 +1168,10 @@ class StylusSystemActivity : AppCompatActivity() {
                     10 -> canvasView.zoomBy(1.3f)
                     11 -> canvasView.zoomBy(1f / 1.3f)
                     12 -> confirmClear()
+                    13 -> duplicatePage()
+                    14 -> copyImage()
+                    15 -> pasteImage()
+                    16 -> ShortcutHelp.show(this, ShortcutHelp.stylus())
                 }
             }
             .create()
@@ -1126,7 +1193,101 @@ class StylusSystemActivity : AppCompatActivity() {
                 savePage()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
+    }
+
+    // ------------------------------------------------------------------ رنگ دلخواه، کلیپ‌بورد، کیبورد و ماوس
+
+    private fun pickCustomColor() {
+        val input = EditText(this).apply {
+            hint = "#1565C0"
+            setSingleLine(true)
+            setText("#%06X".format(Locale.US, s.cfg.color and 0xFFFFFF))
+            setSelectAllOnFocus(true)
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("رنگ دلخواه (کد HEX)", "Custom color (HEX code)"))
+            .setView(input)
+            .setPositiveButton(AppLang.t("اعمال", "Apply")) { _, _ ->
+                val raw = input.text.toString().trim()
+                val parsed = try {
+                    Color.parseColor(if (raw.startsWith("#")) raw else "#$raw") or 0xFF000000.toInt()
+                } catch (_: Exception) {
+                    null
+                }
+                if (parsed == null) toast("کد رنگ معتبر نیست", "The color code isn't valid")
+                else {
+                    canvasView.forceEraser = null
+                    updateCfg(rebuildTray = true) { it.copy(color = parsed) }
+                }
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showPersian()
+    }
+
+    private fun copyImage() {
+        if (nothingToExport()) return
+        val bmp = canvasView.exportBitmap(false)
+        Thread {
+            try {
+                val file = cacheFile("Stylus_copy_${stamp()}.png")
+                file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                runOnUiThread {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newUri(contentResolver, "stylus", uri))
+                    toast("تصویر کپی شد", "Image copied")
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast("کپی ممکن نشد", "Couldn't copy") }
+            }
+        }.start()
+    }
+
+    private fun pasteImage() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip
+        val uri = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).uri else null
+        val isImage = uri != null && try {
+            contentResolver.getType(uri)?.startsWith("image/") == true
+        } catch (_: Exception) {
+            false
+        }
+        if (uri == null || !isImage) toast("تصویری در کلیپ‌بورد نیست", "There is no image on the clipboard")
+        else importImage(uri, true)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // کلیک راست ماوس نباید صفحه را ببندد (برای جابه‌جایی بوم است)
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true
+        if (event.action == KeyEvent.ACTION_DOWN && handleShortcut(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleShortcut(e: KeyEvent): Boolean {
+        // PageUp/PageDown اینجا ورق زدن است
+        val action = EditorShortcuts.actionFor(e.keyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return false
+        val once = e.repeatCount == 0
+        when (action) {
+            EditorAction.UNDO -> canvasView.undo()
+            EditorAction.REDO -> canvasView.redo()
+            EditorAction.SAVE -> if (once) saveToGallery(false)
+            EditorAction.COPY -> if (once) copyImage()
+            EditorAction.PASTE -> if (once) pasteImage()
+            EditorAction.OPEN -> if (once) pickImage.launch("image/*")
+            EditorAction.NEW_PAGE -> if (once) addPage()
+            EditorAction.LAYER_UP -> if (once) switchPage(pages.index - 1)
+            EditorAction.LAYER_DOWN -> if (once) switchPage(pages.index + 1)
+            EditorAction.BIGGER -> updateCfg(rebuildTray = true) { it.copy(baseSize = (it.baseSize + 1f).coerceAtMost(60f)) }
+            EditorAction.SMALLER -> updateCfg(rebuildTray = true) { it.copy(baseSize = (it.baseSize - 1f).coerceAtLeast(1f)) }
+            EditorAction.ERASER -> if (once) toggleEraser(s.eraserKind)
+            EditorAction.FIT -> canvasView.fitToView()
+            EditorAction.MIRROR -> if (once) cycleSymmetry()
+            EditorAction.HELP -> if (once) ShortcutHelp.show(this, ShortcutHelp.stylus())
+            else -> return false
+        }
+        return true
     }
 
     // ------------------------------------------------------------------ ذخیره، PDF و اشتراک

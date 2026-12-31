@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
@@ -137,7 +138,7 @@ class DabirehSession(
                     AlertDialog.Builder(act)
                         .setMessage("پیشنهاد مدل (شاید اشتباه باشد): $said\n" + DabirehCore.persianToKeys(said))
                         .setPositiveButton("درست است، ذخیره کن") { _, _ -> DabirehWrite.saveSay(app, word, said) }
-                        .setNegativeButton("نه", null).show()
+                        .setNegativeButton("نه", null).showPersian()
                 }
             }
         }

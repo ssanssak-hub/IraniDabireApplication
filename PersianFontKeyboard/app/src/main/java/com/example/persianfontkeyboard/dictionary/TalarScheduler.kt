@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.AlarmManager
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -150,7 +151,7 @@ object TalarScheduler {
             }
             .setNeutralButton(AppLang.t("در صف", "Queued")) { _, _ -> showQueue(act, hall) }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     /** ساعت [hour] امروز، یا اگر گذشته باشد فردا. */
@@ -179,7 +180,7 @@ object TalarScheduler {
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun chooseRepeat(act: Context, hall: TalarHall, text: String, at: Long, prepare: (String) -> String?, done: () -> Unit) {
@@ -200,7 +201,7 @@ object TalarScheduler {
                 Toast.makeText(act, AppLang.t("زمان‌بندی شد: ", "Scheduled: ") + stamp(at), Toast.LENGTH_LONG).show()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun pickTime(act: Context, onPicked: (Long) -> Unit) {
@@ -243,10 +244,10 @@ object TalarScheduler {
                     }
                     .setNegativeButton(AppLang.t("حذف از صف", "Remove")) { _, _ -> take(act, item.id) }
                     .setNeutralButton(AppLang.t("بستن", "Close"), null)
-                    .show()
+                    .showPersian()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     fun receive(c: Context, pending: BroadcastReceiver.PendingResult) {

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.view.Gravity
 import android.view.View
@@ -192,7 +193,7 @@ object AppearanceProfile {
                             } else {
                                 Toast.makeText(activity, AppLang.t("نام خالی است یا ظرفیت پر است (حداکثر $MAX)", "The name is empty or the capacity is full (at most $MAX)"), Toast.LENGTH_SHORT).show()
                             }
-                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
                 } else {
                     val p = profiles[which]
                     AlertDialog.Builder(activity).setTitle(p.name)
@@ -208,10 +209,10 @@ object AppearanceProfile {
                                     Toast.makeText(activity, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+                        }.setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 }

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.wordgame.learn
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Typeface
@@ -20,7 +21,7 @@ object DabirehExtras {
     private fun label(a: Activity, t: String, sp: Float = 13f) = TextView(a).apply { text = t; textSize = sp }
     private fun button(a: Activity, t: String, run: () -> Unit) = Button(a).apply { text = t; isAllCaps = false; setOnClickListener { run() } }
     private fun dialog(a: Activity, title: String, content: View) = AlertDialog.Builder(a).setTitle(title)
-        .setView(ScrollView(a).also { it.addView(content) }).setPositiveButton("بستن", null).show()
+        .setView(ScrollView(a).also { it.addView(content) }).setPositiveButton("بستن", null).showPersian()
 
     private fun field(a: Activity, hintText: String, rtl: Boolean, face: Typeface? = null) = EditText(a).apply {
         hint = hintText
@@ -53,7 +54,7 @@ object DabirehExtras {
                     .setItems(arrayOf("ویرایش", "حذف")) { _, i ->
                         if (i == 0) { fa.setText(w); keys.setText(k) }
                         else { LearnSettings.removeException(a, w); refresh(); changed() }
-                    }.show()
+                    }.showPersian()
             })
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
@@ -98,7 +99,7 @@ object DabirehExtras {
                         Toast.makeText(a, "ثبت شد و از این پس درست نوشته می‌شود", Toast.LENGTH_SHORT).show()
                         changed()
                     } else Toast.makeText(a, "شکل تازه‌ای با حرف‌های جدول ننوشتید", Toast.LENGTH_SHORT).show()
-                }.setNegativeButton("لغو", null).show()
+                }.setNegativeButton("لغو", null).showPersian()
         })
         val log = LearnSettings.errorLog(a)
         if (log.isNotEmpty()) {

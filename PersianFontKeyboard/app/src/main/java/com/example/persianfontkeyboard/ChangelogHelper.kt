@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
@@ -972,7 +973,7 @@ object ChangelogHelper {
                         actions = buildActionBar(activity, listOf(Action(AppLang.t("بستن", "Close"), false, close)))
                     )
                 }
-            }.show()
+            }.showPersian()
     }
 
     /** نسخه‌های مخزن را می‌گیرد و با نسخه‌های همراه برنامه یکی می‌کند. */

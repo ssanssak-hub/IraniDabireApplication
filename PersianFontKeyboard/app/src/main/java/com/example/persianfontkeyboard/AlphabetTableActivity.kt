@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -226,7 +227,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                     glyphMatchLauncher.launch("image/*")
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }
         action(AppLang.t("رندر حروف", "Render letters"), AppLang.t("شکل رندرشدهٔ خودکار همهٔ حروف این دبیره", "Automatically rendered shape of all letters of this script"), false) {
             val letters = ScriptConverter.alphabet(currentScript).filter { it.show == null }.map { it.text }.distinct().take(200)
@@ -618,7 +619,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 e.apply()
                 refreshContent()
             }
-            .show()
+            .showPersian()
     }
 
     private val iraniWeights = listOf(0.8f, 0.8f, 1.2f, 1.2f, 1.7f, 1.0f)
@@ -978,7 +979,7 @@ class AlphabetTableActivity : AppCompatActivity() {
                 Toast.makeText(this, AppLang.t("کپی شد: ${m.entry.display}", "Copied: ${m.entry.display}"), Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
 }

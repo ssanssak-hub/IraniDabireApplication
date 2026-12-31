@@ -21,7 +21,12 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.AttributeSet
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PointerIcon
+import android.view.ViewConfiguration
+import android.os.Build
 import android.view.View
 import java.util.Random
 import kotlin.math.atan2
@@ -213,15 +218,35 @@ class ImageOverlayView @JvmOverloads constructor(
     /** قبل از هر تغییر لایه‌ها صدا زده می‌شود تا بتوان آن را برگرداند. */
     fun pushUndo() {
         undoStack.add(snapshot())
+        changeCount++
+        groupKey = ""
         if (undoStack.size > 40) undoStack.removeAt(0)
         redoStack.clear()
     }
+
+    /** چرخ ماوس و جهت‌ها پیاپی می‌آیند؛ تغییرهای پشت‌سرهم یک قدم «واگرد» می‌شوند. */
+    private var groupKey = ""
+    private var groupAt = 0L
+
+    fun pushUndoGrouped(key: String) {
+        val now = SystemClock.uptimeMillis()
+        val k = "$key:$selectedIndex"
+        if (k != groupKey || now - groupAt > 700L) pushUndo()
+        groupKey = k
+        groupAt = now
+    }
+
+    /** شمارندهٔ تغییرها؛ صفحه با آن می‌فهمد کار ذخیره‌نشده هست یا نه. */
+    var changeCount = 0
+        private set
 
     fun canUndo() = undoStack.isNotEmpty()
     fun canRedo() = redoStack.isNotEmpty()
 
     fun undo() {
         if (undoStack.isEmpty()) return
+        changeCount++
+        groupKey = ""
         redoStack.add(snapshot())
         val prev = undoStack.removeAt(undoStack.size - 1)
         layers.clear(); layers.addAll(prev)
@@ -231,10 +256,21 @@ class ImageOverlayView @JvmOverloads constructor(
 
     fun redo() {
         if (redoStack.isEmpty()) return
+        changeCount++
+        groupKey = ""
         undoStack.add(snapshot())
         val next = redoStack.removeAt(redoStack.size - 1)
         layers.clear(); layers.addAll(next)
         if (selectedIndex >= layers.size) selectedIndex = layers.size - 1
+        invalidate(); onSelectionChanged?.invoke(); onLayersChanged?.invoke()
+    }
+
+    /** لایه‌های یک پروژهٔ بازشده؛ تاریخچهٔ «واگرد» از نو شروع می‌شود. */
+    fun replaceLayers(list: List<Layer>) {
+        layers.clear(); layers.addAll(list)
+        undoStack.clear(); redoStack.clear()
+        selectedIndex = -1
+        changeCount++
         invalidate(); onSelectionChanged?.invoke(); onLayersChanged?.invoke()
     }
 
@@ -541,6 +577,11 @@ class ImageOverlayView @JvmOverloads constructor(
             canvas.drawRect(-lw / 2f - 6f / fitScale, -lh / 2f - 6f / fitScale, lw / 2f + 6f / fitScale, lh / 2f + 6f / fitScale, framePaint)
             canvas.restore()
         }
+        if (guideX || guideY) {
+            val gp = Paint().apply { color = Color.rgb(255, 64, 129); strokeWidth = 2f / fitScale }
+            if (guideX) canvas.drawLine(w / 2f, 0f, w / 2f, h.toFloat(), gp)
+            if (guideY) canvas.drawLine(0f, h / 2f, w.toFloat(), h / 2f, gp)
+        }
         canvas.restore()
         // افکت متحرک: بازکشیِ پیاپی (حدود ۳۰ فریم بر ثانیه)
         if (animate) postInvalidateDelayed(33L)
@@ -562,6 +603,8 @@ class ImageOverlayView @JvmOverloads constructor(
     private var lastX = 0f
     private var lastY = 0f
     private var gestureStarted = false
+    private var rawX = 0.5f
+    private var rawY = 0.5f
     private var pinchStartDist = 0f
     private var pinchStartAngle = 0f
     private var pinchStartSize = 0f
@@ -599,8 +642,126 @@ class ImageOverlayView @JvmOverloads constructor(
         }
     }
 
+    // ---------------------------------------------------------------------------------
+    // ماوس و کیبورد
+    // ---------------------------------------------------------------------------------
+
+    /** کلیک راست روی لایه (انتخاب‌شده) یا جای خالی. */
+    var onContextRequest: (() -> Unit)? = null
+    /** دوبار زدن روی متن. */
+    var onTextDoubleTap: (() -> Unit)? = null
+
+    private var pointerX = -1f
+    private var pointerY = -1f
+    private var lastContextAt = 0L
+    private var lastTapAt = 0L
+    private var lastTapIndex = -1
+    private var downX = 0f
+    private var downY = 0f
+    private var secondaryGesture = false
+    private var guideX = false
+    private var guideY = false
+
+    /** لایهٔ زیر آخرین جای نشانگر را انتخاب و منو را باز می‌کند (کلیک راست؛ دو بار پشت هم اجرا نمی‌شود). */
+    fun requestContextAtPointer() {
+        val now = SystemClock.uptimeMillis()
+        if (source == null || now - lastContextAt < 400L) return
+        lastContextAt = now
+        if (pointerX >= 0f) select(hit(toImageX(pointerX), toImageY(pointerY)))
+        onContextRequest?.invoke()
+    }
+
+    fun nudgeSelected(dx: Float, dy: Float) {
+        val l = selectedLayer() ?: return
+        pushUndoGrouped("move")
+        l.x = (l.x + dx).coerceIn(0f, 1f)
+        l.y = (l.y + dy).coerceIn(0f, 1f)
+        invalidate()
+    }
+
+    fun resizeSelected(factor: Float) {
+        val l = selectedLayer() ?: return
+        pushUndoGrouped("size")
+        applyPinchSize(l, pinchSize(l) * factor)
+        invalidate(); onSelectionChanged?.invoke()
+    }
+
+    fun rotateSelected(deg: Float) {
+        val l = selectedLayer() ?: return
+        pushUndoGrouped("rotate")
+        l.rotation = normalizeAngle(l.rotation + deg)
+        invalidate()
+    }
+
+    fun fadeSelected(delta: Int) {
+        val l = selectedLayer() ?: return
+        pushUndoGrouped("opacity")
+        l.opacity = (l.opacity + delta).coerceIn(25, 255)
+        invalidate()
+    }
+
+    fun centerSelected(horizontal: Boolean, vertical: Boolean) {
+        val l = selectedLayer() ?: return
+        pushUndo()
+        if (horizontal) l.x = 0.5f
+        if (vertical) l.y = 0.5f
+        invalidate(); onLayersChanged?.invoke()
+    }
+
+    private fun normalizeAngle(a: Float): Float {
+        var r = a % 360f
+        if (r > 180f) r -= 360f
+        if (r < -180f) r += 360f
+        return r
+    }
+
+    override fun onHoverEvent(e: MotionEvent): Boolean {
+        pointerX = e.x; pointerY = e.y
+        return super.onHoverEvent(e)
+    }
+
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (source != null && e.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            pointerX = e.x; pointerY = e.y
+            when (e.actionMasked) {
+                MotionEvent.ACTION_SCROLL -> {
+                    val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                    if (v == 0f) return false
+                    val under = hit(toImageX(e.x), toImageY(e.y))
+                    if (under >= 0 && under != selectedIndex) select(under)
+                    if (selectedLayer() == null) return false
+                    val dir = if (v > 0f) 1 else -1
+                    when {
+                        e.metaState and KeyEvent.META_CTRL_ON != 0 -> fadeSelected(dir * 15)
+                        e.metaState and KeyEvent.META_SHIFT_ON != 0 -> rotateSelected(dir * 5f)
+                        else -> resizeSelected(if (dir > 0) 1.08f else 1f / 1.08f)
+                    }
+                    return true
+                }
+                // مصرف دکمهٔ راست تا اندروید آن را به «بازگشت» تبدیل نکند
+                MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE ->
+                    if (e.actionButton == MotionEvent.BUTTON_SECONDARY) return true
+            }
+        }
+        return super.onGenericMotionEvent(e)
+    }
+
+    override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
+        if (Build.VERSION.SDK_INT >= 24 && source != null &&
+            hit(toImageX(event.getX(pointerIndex)), toImageY(event.getY(pointerIndex))) >= 0
+        ) return PointerIcon.getSystemIcon(context, PointerIcon.TYPE_HAND)
+        return if (Build.VERSION.SDK_INT >= 24) super.onResolvePointerIcon(event, pointerIndex) else null
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val src = source ?: return false
+        pointerX = e.x; pointerY = e.y
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            secondaryGesture = e.buttonState and MotionEvent.BUTTON_SECONDARY != 0
+            if (secondaryGesture) { requestContextAtPointer(); return true }
+        } else if (secondaryGesture) {
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -608,6 +769,7 @@ class ImageOverlayView @JvmOverloads constructor(
                 select(idx)
                 dragIndex = idx
                 lastX = e.x; lastY = e.y
+                downX = e.x; downY = e.y
                 gestureStarted = false
                 return true
             }
@@ -632,18 +794,27 @@ class ImageOverlayView @JvmOverloads constructor(
                     val dist = hypot(dx, dy).coerceAtLeast(1f)
                     val ang = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
                     applyPinchSize(l, pinchStartSize * dist / pinchStartDist)
-                    l.rotation = pinchStartRotation + (ang - pinchStartAngle)
+                    l.rotation = normalizeAngle(pinchStartRotation + (ang - pinchStartAngle))
                     invalidate()
                     onLayersChanged?.invoke()
                 } else if (dragIndex == layers.indexOf(l)) {
                     val mdx = (e.x - lastX) / fitScale
                     val mdy = (e.y - lastY) / fitScale
-                    if (!gestureStarted && (kotlin.math.abs(e.x - lastX) > 2f || kotlin.math.abs(e.y - lastY) > 2f)) {
+                    // آستانهٔ استاندارد، تا لرزش انگشت هنگام «زدن» لایه را جابه‌جا نکند
+                    val slop = ViewConfiguration.get(context).scaledTouchSlop / 2f
+                    if (!gestureStarted && (kotlin.math.abs(e.x - lastX) > slop || kotlin.math.abs(e.y - lastY) > slop)) {
                         pushUndo(); gestureStarted = true
+                        rawX = l.x; rawY = l.y
                     }
                     if (gestureStarted) {
-                        l.x = (l.x + mdx / src.width).coerceIn(0f, 1f)
-                        l.y = (l.y + mdy / src.height).coerceIn(0f, 1f)
+                        // مختصات خام نگه داشته می‌شود تا لایه از خط وسط «رها» شود
+                        rawX = (rawX + mdx / src.width).coerceIn(0f, 1f)
+                        rawY = (rawY + mdy / src.height).coerceIn(0f, 1f)
+                        val snap = 8f * resources.displayMetrics.density / fitScale
+                        guideX = kotlin.math.abs(rawX - 0.5f) * src.width < snap
+                        guideY = kotlin.math.abs(rawY - 0.5f) * src.height < snap
+                        l.x = if (guideX) 0.5f else rawX
+                        l.y = if (guideY) 0.5f else rawY
                         lastX = e.x; lastY = e.y
                         invalidate()
                     }
@@ -654,11 +825,25 @@ class ImageOverlayView @JvmOverloads constructor(
                 // انگشت باقی‌مانده به‌عنوان نقطهٔ جدید حرکت ثبت می‌شود تا لایه نپرد
                 val remaining = if (e.actionIndex == 0) 1 else 0
                 if (remaining < e.pointerCount) { lastX = e.getX(remaining); lastY = e.getY(remaining) }
+                selectedLayer()?.let { rawX = it.x; rawY = it.y }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
+                val tapped = e.actionMasked == MotionEvent.ACTION_UP && !gestureStarted &&
+                    kotlin.math.hypot(e.x - downX, e.y - downY) < ViewConfiguration.get(context).scaledTouchSlop
+                if (tapped && dragIndex >= 0 && selectedText() != null) {
+                    val now = e.eventTime
+                    if (dragIndex == lastTapIndex && now - lastTapAt < ViewConfiguration.getDoubleTapTimeout()) {
+                        lastTapAt = 0L
+                        post { onTextDoubleTap?.invoke() }
+                    } else {
+                        lastTapAt = now; lastTapIndex = dragIndex
+                    }
+                }
                 dragIndex = -1
+                guideX = false; guideY = false
+                invalidate()
                 if (gestureStarted) onLayersChanged?.invoke()
                 gestureStarted = false
                 return true

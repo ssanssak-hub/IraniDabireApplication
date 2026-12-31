@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -385,6 +386,6 @@ object FreeDesignColorDialog {
             .setTitle(titleText)
             .setView(root)
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 }

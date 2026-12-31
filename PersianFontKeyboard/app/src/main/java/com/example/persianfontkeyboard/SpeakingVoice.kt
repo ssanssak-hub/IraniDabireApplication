@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Context
 import android.os.Handler
@@ -246,7 +247,7 @@ object SpeakingVoice {
                     report(act, AppLang.t("متن پاک شد", "Text cleared"))
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
             Command.NEW_LINE -> {
                 insert("\n")
                 report(act, AppLang.t("خط جدید", "New line"))

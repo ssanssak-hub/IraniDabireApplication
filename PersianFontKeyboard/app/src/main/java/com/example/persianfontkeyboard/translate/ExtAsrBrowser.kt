@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.translate
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.EditText
@@ -41,7 +42,7 @@ object ExtAsrBrowser {
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun toast(act: AppCompatActivity, s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()
@@ -58,7 +59,7 @@ object ExtAsrBrowser {
         AlertDialog.Builder(act).setTitle(title).setView(et)
             .setPositiveButton(AppLang.t("برو", "Go")) { _, _ -> onOk(et.text.toString().trim()) }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     /** فهرست را روی نخ پس‌زمینه می‌خواند، با فیلتر متنی، و انتخاب یکی را به نصب می‌برد. */
@@ -105,7 +106,7 @@ object ExtAsrBrowser {
         AlertDialog.Builder(act).setTitle(title)
             .setItems(list.map { label(it) }.toTypedArray()) { _, w -> confirmInstall(act, list[w], onChanged) }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun hfSearch(act: AppCompatActivity, onChanged: () -> Unit) {
@@ -132,7 +133,7 @@ object ExtAsrBrowser {
             )
             .setPositiveButton(AppLang.t("نصب", "Install")) { _, _ -> runInstall(act, e, onChanged) }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun runInstall(act: AppCompatActivity, e: SherpaModels.Entry, onChanged: () -> Unit) {
@@ -145,7 +146,7 @@ object ExtAsrBrowser {
         val dlg = AlertDialog.Builder(act).setTitle(e.title).setView(tv).setCancelable(false)
             .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ -> stop.set(true) }
             .create()
-        dlg.show()
+        dlg.showPersian()
         Thread {
             val err = SherpaModels.install(act, e, { d, t ->
                 act.runOnUiThread {
@@ -176,10 +177,10 @@ object ExtAsrBrowser {
                         onChanged()
                     }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .show()
+                    .showPersian()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun cloudDialog(act: AppCompatActivity, onChanged: () -> Unit) {
@@ -221,6 +222,6 @@ object ExtAsrBrowser {
                 onChanged()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 }

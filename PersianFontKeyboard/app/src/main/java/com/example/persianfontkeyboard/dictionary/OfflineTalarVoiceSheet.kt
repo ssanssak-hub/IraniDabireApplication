@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Dialog
 import android.content.Intent
 import android.graphics.Color
@@ -321,7 +322,7 @@ class OfflineTalarVoiceSheet(
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun setMode(m: Mode) {

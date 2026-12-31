@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -56,7 +57,7 @@ object ChatSettings {
                 else { set(act, "userName", value); saved = true; asking = false; dialog.dismiss(); then() }
             }
         }
-        dialog.show()
+        dialog.showPersian()
     }
 
     /** دستورهایی که تنظیمات کاربر به دستور سیستمی مدل می‌افزاید. */
@@ -140,8 +141,8 @@ object ChatSettings {
             .setNeutralButton("↺ بازنشانی") { _, _ ->
                 AlertDialog.Builder(act).setMessage("تنظیمات ✨ به حالت اول برگردد؟ دستورها و کلمه‌های شما پاک نمی‌شوند.")
                     .setPositiveButton("بازنشانی") { _, _ -> resetStar(act); star(act) }
-                    .setNegativeButton("لغو", null).show()
-            }.show()
+                    .setNegativeButton("لغو", null).showPersian()
+            }.showPersian()
     }
 
     fun show(act: Activity, removeFile: () -> Unit, changed: () -> Unit) {
@@ -179,6 +180,6 @@ object ChatSettings {
                 set(act, "custom", custom.text.toString().trim())
                 ChatStore.setMemory(act, memory.text.toString().trim())
             }
-            .setOnDismissListener { changed() }.show()
+            .setOnDismissListener { changed() }.showPersian()
     }
 }

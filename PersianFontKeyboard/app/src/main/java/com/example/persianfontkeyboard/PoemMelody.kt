@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -56,7 +57,7 @@ object PoemMelody {
                             PoemVideoActivity.job = PoemVideoActivity.Job(text, notes, scripts[pick.selectedItemPosition])
                             act.startActivity(android.content.Intent(act, PoemVideoActivity::class.java))
                         }
-                    }.setNegativeButton("بستن", null).show()
-            }.setNegativeButton("لغو", null).show()
+                    }.setNegativeButton("بستن", null).showPersian()
+            }.setNegativeButton("لغو", null).showPersian()
     }
 }

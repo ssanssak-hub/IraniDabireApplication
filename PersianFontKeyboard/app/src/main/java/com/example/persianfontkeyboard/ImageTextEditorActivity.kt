@@ -1,5 +1,7 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -18,6 +20,8 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -41,6 +45,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
+import com.example.persianfontkeyboard.physical.EditorAction
+import com.example.persianfontkeyboard.physical.EditorShortcuts
+import com.example.persianfontkeyboard.physical.PhysicalInputHook
+import com.example.persianfontkeyboard.physical.PhysicalInputManager
+import com.example.persianfontkeyboard.physical.PhysicalInputPrefs
+import com.example.persianfontkeyboard.physical.ShortcutHelp
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -92,6 +102,13 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private var fxVignette = 0
     private var fxGrain = 0
     private var syncing = false
+    /** تغییرهای عکس و فیلتر (بیرون از لایه‌ها) و آخرین وضعیت ذخیره‌شده؛ برای هشدار هنگام خروج. */
+    private var photoChanges = 0
+    private var savedMark = 0
+    private var exitDialog: AlertDialog? = null
+    /** نام پروژهٔ باز؛ null = هنوز ذخیره نشده. */
+    private var projectName: String? = null
+    private var draftWritten = false
     /** آخرین افکت انتخاب‌شده؛ متن‌های تازه هم با همین افکت ساخته می‌شوند. */
     private var lastTextFx = SubtitleEffect.NONE
 
@@ -136,9 +153,214 @@ class ImageTextEditorActivity : AppCompatActivity() {
         TextEffectCatalog.sync(this) // فهرست افکت‌ها خودکار با فهرست مرکزی هماهنگ می‌شود
         buildUi()
         syncQuickBar()
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { confirmExit() }
+        })
         if (savedInstanceState == null) {
             val incoming = intent.getStringExtra(EXTRA_IMAGE_URI)
-            if (incoming != null) loadPhoto(Uri.parse(incoming)) else pickImageLauncher.launch("image/*")
+            if (incoming != null) loadPhoto(Uri.parse(incoming)) else chooseStart()
+        } else {
+            restoreState(savedInstanceState)
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // پروژه‌ها (ذخیره برای ویرایش دوباره) و پیش‌نویس خودکار
+    // ---------------------------------------------------------------------------------
+
+    private fun unsaved(): Boolean = overlay.hasImage() && workMark() != savedMark
+
+    private fun captureProject(): ImageProject? {
+        val base = baseOriginal ?: return null
+        return ImageProject(
+            base, baseKind, rot90, flipH, flipV, cropIndex, filterId,
+            intArrayOf(brightness, contrast, saturation, warmth),
+            intArrayOf(fxBlur, fxPixel, fxGlow, fxVignette, fxGrain),
+            overlay.layers.map { it.copy() }
+        )
+    }
+
+    private fun applyProject(p: ImageProject, name: String?) {
+        baseKind = p.baseKind
+        overlay.setShowChecker(baseKind == STICKER_MODE)
+        baseOriginal = p.base
+        rot90 = p.rot90; flipH = p.flipH; flipV = p.flipV; cropIndex = p.cropIndex
+        filterId = p.filterId
+        brightness = p.adjust[0]; contrast = p.adjust[1]; saturation = p.adjust[2]; warmth = p.adjust[3]
+        fxBlur = p.effects[0]; fxPixel = p.effects[1]; fxGlow = p.effects[2]; fxVignette = p.effects[3]; fxGrain = p.effects[4]
+        rebuildSource()
+        applyFilter()
+        applyAdjust()
+        overlay.setEffects(fxBlur, fxPixel, fxGlow, fxVignette, fxGrain)
+        overlay.replaceLayers(p.layers)
+        projectName = name
+        // پیش‌نویس هنوز «ذخیره‌نشده» است
+        savedMark = if (name == null) -1 else workMark()
+        refreshUndo()
+        syncQuickBar()
+    }
+
+    private fun saveProjectDialog() {
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
+        val fallback = AppLang.t("پروژه ", "Project ") + SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date())
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText(projectName ?: fallback)
+            setSelectAllOnFocus(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("ذخیرهٔ پروژه", "Save project"))
+            .setView(input)
+            .setPositiveButton(AppLang.t("ذخیره", "Save")) { _, _ ->
+                val name = ImageProjectNames.sanitize(input.text.toString(), fallback)
+                if (name != projectName && ImageProjectStore.file(this, name).exists()) {
+                    AlertDialog.Builder(this)
+                        .setMessage(AppLang.t("پروژه‌ای با این نام هست. جایگزین شود؟", "A project with this name exists. Replace it?"))
+                        .setPositiveButton(AppLang.t("جایگزین شود", "Replace")) { _, _ -> writeProject(name) }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                        .show()
+                } else writeProject(name)
+            }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .showPersian()
+    }
+
+    private fun writeProject(name: String) {
+        val project = captureProject() ?: return
+        val mark = workMark()
+        val app = applicationContext
+        ImageProjectStore.io.execute {
+            val ok = try {
+                ImageProjectStore.save(app, name, project); true
+            } catch (_: Exception) {
+                false
+            } catch (_: OutOfMemoryError) {
+                false
+            }
+            runOnUiThread {
+                if (ok) {
+                    projectName = name
+                    savedMark = mark
+                    toast(AppLang.t("پروژه ذخیره شد: $name", "Project saved: $name"))
+                } else toast(AppLang.t("ذخیرهٔ پروژه ناموفق بود", "Saving the project failed"))
+            }
+        }
+    }
+
+    private fun showProjects() {
+        val files = ImageProjectStore.list(this)
+        if (files.isEmpty()) {
+            toast(AppLang.t("هنوز پروژه‌ای ذخیره نشده است", "No project has been saved yet"))
+            if (!overlay.hasImage()) finish()
+            return
+        }
+        val names = files.map { it.name.removeSuffix(ImageProjectNames.EXT) }
+        val titles = names.map { if (it == ImageProjectNames.DRAFT) AppLang.t("پیش‌نویس خودکار", "Automatic draft") else it }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(AppLang.t("پروژه‌ها (برای حذف، نگه دارید)", "Projects (long-press to delete)"))
+            .setItems(titles.toTypedArray()) { _, i -> confirmOpen(files[i]) }
+            .setNegativeButton(AppLang.t("بستن", "Close"), null)
+            .setOnCancelListener { if (!overlay.hasImage()) finish() }
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
+            dialog.dismiss()
+            if (!overlay.hasImage()) finish()
+        }
+        dialog.listView?.setOnItemLongClickListener { _, _, i, _ ->
+            AlertDialog.Builder(this)
+                .setMessage(AppLang.t("«${titles[i]}» حذف شود؟", "Delete “${titles[i]}”?"))
+                .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ ->
+                    files[i].delete()
+                    if (names[i] == projectName) projectName = null
+                    dialog.dismiss()
+                    showProjects()
+                }
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                .show()
+            true
+        }
+    }
+
+    private fun confirmOpen(f: File) {
+        if (!unsaved()) { openProject(f); return }
+        AlertDialog.Builder(this)
+            .setMessage(AppLang.t("تغییرهای فعلی ذخیره نشده‌اند. پروژه باز شود؟", "Current changes aren't saved. Open the project anyway?"))
+            .setPositiveButton(AppLang.t("باز شود", "Open")) { _, _ -> openProject(f) }
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+            .show()
+    }
+
+    private fun openProject(f: File) {
+        val name = f.name.removeSuffix(ImageProjectNames.EXT).takeIf { it != ImageProjectNames.DRAFT }
+        // از همان صف نوشتن می‌خوانیم تا نوشتنِ در جریان تمام شده باشد
+        val p = ImageProjectStore.io.submit<ImageProject?> { ImageProjectStore.load(applicationContext, f) }.get()
+        if (p == null) {
+            toast(AppLang.t("پروژه باز نشد", "Couldn't open the project"))
+            if (!overlay.hasImage()) finish()
+            return
+        }
+        applyProject(p, name)
+    }
+
+    private fun chooseStart() {
+        if (ImageProjectStore.list(this).isEmpty()) { pickImageLauncher.launch("image/*"); return }
+        AlertDialog.Builder(this)
+            .setTitle(AppLang.t("استودیوی ویرایش عکس", "Image studio"))
+            .setItems(arrayOf(AppLang.t("عکس تازه", "New photo"), AppLang.t("پروژه‌های ذخیره‌شده", "Saved projects"))) { _, i ->
+                if (i == 0) pickImageLauncher.launch("image/*") else showProjects()
+            }
+            .setOnCancelListener { if (!overlay.hasImage()) finish() }
+            .show()
+    }
+
+    private fun restoreState(state: Bundle) {
+        draftWritten = state.getBoolean("draftWritten")
+        val name = state.getString("project")
+        val f = when {
+            state.getBoolean("dirty") -> ImageProjectStore.file(this, ImageProjectNames.DRAFT)
+            name != null -> ImageProjectStore.file(this, name)
+            else -> null
+        }
+        // همگام، تا نتیجهٔ «انتخاب تصویر» که پس از این می‌رسد عکس پایه را ببیند
+        val p = f?.let { file ->
+            ImageProjectStore.io.submit<ImageProject?> { if (file.exists()) ImageProjectStore.load(applicationContext, file) else null }.get()
+        }
+        if (p != null) {
+            applyProject(p, name)
+            if (state.getBoolean("dirty")) savedMark = -1
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val dirty = unsaved()
+        outState.putBoolean("dirty", dirty)
+        outState.putBoolean("draftWritten", draftWritten || dirty)
+        outState.putString("project", projectName)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing || !unsaved()) return
+        val project = captureProject() ?: return
+        draftWritten = true
+        val app = applicationContext
+        ImageProjectStore.io.execute {
+            try {
+                ImageProjectStore.save(app, ImageProjectNames.DRAFT, project)
+            } catch (_: Exception) {
+            } catch (_: OutOfMemoryError) {
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // خروجِ خودِ کاربر: پیش‌نویسِ همین نشست دیگر لازم نیست
+        if (isFinishing && draftWritten) {
+            val f = ImageProjectStore.file(this, ImageProjectNames.DRAFT)
+            ImageProjectStore.io.execute { f.delete() }
         }
     }
 
@@ -168,6 +390,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
         fun iconButton(res: Int, desc: String, action: () -> Unit): ImageButton {
             val b = ImageButton(this).apply {
                 setImageResource(res)
+                setColorFilter(barText)
+                if (Build.VERSION.SDK_INT >= 26) tooltipText = desc
                 setBackgroundColor(Color.TRANSPARENT)
                 contentDescription = desc
                 setOnClickListener { action() }
@@ -175,7 +399,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             bar.addView(b, LinearLayout.LayoutParams(dp(40), dp(40)))
             return b
         }
-        iconButton(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("بازگشت", "Back")) { finish() }
+        iconButton(android.R.drawable.ic_menu_close_clear_cancel, AppLang.t("بازگشت", "Back")) { confirmExit() }
         bar.addView(TextView(this).apply {
             text = AppLang.t("استودیوی ویرایش عکس", "Advanced image studio")
             textSize = 15f
@@ -183,8 +407,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
             setTextColor(barText)
             setPadding(dp(6), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        undoBtn = iconButton(android.R.drawable.ic_menu_revert, AppLang.t("واگرد", "Undo")) { overlay.undo(); refreshUndo() }
-        redoBtn = iconButton(android.R.drawable.ic_media_ff, AppLang.t("جلو", "Redo")) { overlay.redo(); refreshUndo() }
+        undoBtn = iconButton(R.drawable.ic_sc_undo, AppLang.t("واگرد", "Undo")) { overlay.undo(); refreshUndo() }
+        redoBtn = iconButton(R.drawable.ic_sc_redo, AppLang.t("جلو", "Redo")) { overlay.redo(); refreshUndo() }
         iconButton(android.R.drawable.ic_menu_gallery, AppLang.t("عکس‌های ساخته‌شده", "Created images")) { startActivity(Intent(this, ImageStudioLibraryActivity::class.java)) }
         bar.addView(Button(this).apply {
             text = AppLang.t("ذخیره", "Save")
@@ -195,6 +419,8 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
         overlay = ImageOverlayView(this)
         overlay.onSelectionChanged = { syncQuickBar() }
+        overlay.onContextRequest = { showContextMenu() }
+        overlay.onTextDoubleTap = { editSelectedText() }
         overlay.onLayersChanged = { refreshUndo(); syncQuickBar() }
         outer.addView(overlay, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -270,6 +496,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
         tool(AppLang.t("برش و چرخش", "Crop and rotate")) { showCropDialog() }
         tool(AppLang.t("قالب آماده", "Ready-made template")) { showTemplatePicker() }
         tool(AppLang.t("استیکر شفاف", "Transparent sticker")) { startTransparentSticker() }
+        tool(AppLang.t("چسباندن", "Paste")) { pasteFromClipboard() }
+        tool(AppLang.t("ذخیرهٔ پروژه", "Save project")) { saveProjectDialog() }
+        tool(AppLang.t("پروژه‌ها", "Projects")) { showProjects() }
+        tool(AppLang.t("⌨ میان‌برها", "⌨ Shortcuts")) { ShortcutHelp.show(this, ShortcutHelp.studio()) }
         val toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
         outer.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // در حالت افقی عکس کنار نوار ابزار سریع می‌نشیند تا عکس به یک نوار باریک تبدیل نشود
@@ -277,6 +507,121 @@ class ImageTextEditorActivity : AppCompatActivity() {
         setContentView(outer)
         MainMenuApply.attach(this, MenuTarget.WRITE_ON_IMAGE)
         refreshUndo()
+    }
+
+    // ---------------------------------------------------------------------------------
+    // خروج، کیبورد و ماوس فیزیکی، کلیپ‌بورد
+    // ---------------------------------------------------------------------------------
+
+    private fun workMark(): Int = overlay.changeCount + photoChanges
+
+    private fun confirmExit() {
+        if (!overlay.hasImage() || workMark() == savedMark) { finish(); return }
+        if (exitDialog?.isShowing == true) return
+        exitDialog = AlertDialog.Builder(this)
+            .setMessage(AppLang.t("تغییرها ذخیره نشده‌اند. خارج می‌شوید؟", "Your changes aren't saved. Leave anyway?"))
+            .setPositiveButton(AppLang.t("خروج بدون ذخیره", "Leave without saving")) { _, _ -> finish() }
+            .setNeutralButton(AppLang.t("ذخیرهٔ پروژه", "Save project")) { _, _ -> saveProjectDialog() }
+            .setNegativeButton(AppLang.t("ماندن", "Stay"), null)
+            .showPersian()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // کلیک راست ماوس را اندروید به «بازگشت» تبدیل می‌کند؛ اینجا منوی لایه باز می‌شود
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            if (event.action == KeyEvent.ACTION_UP) overlay.requestContextAtPointer()
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && handleShortcut(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleShortcut(e: KeyEvent): Boolean {
+        val action = EditorShortcuts.actionFor(e.keyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return false
+        val selected = overlay.selectedLayer() != null
+        val step = if (e.isShiftPressed) 0.02f else 0.003f
+        val once = e.repeatCount == 0
+        when (action) {
+            EditorAction.UNDO -> { overlay.undo(); refreshUndo() }
+            EditorAction.REDO -> { overlay.redo(); refreshUndo() }
+            EditorAction.SAVE -> if (once) saveImage()
+            EditorAction.SAVE_PROJECT -> if (once) saveProjectDialog()
+            EditorAction.OPEN -> if (once) pickImageLauncher.launch("image/*")
+            EditorAction.ADD_TEXT -> if (once) addTextLayer()
+            EditorAction.PASTE -> if (once) pasteFromClipboard()
+            EditorAction.HELP -> if (once) ShortcutHelp.show(this, ShortcutHelp.studio())
+            EditorAction.NEXT -> {
+                if (overlay.layers.isEmpty()) return false
+                overlay.select((overlay.selectedIndex + 1) % overlay.layers.size)
+            }
+            // بقیه فقط وقتی لایه‌ای انتخاب است؛ وگرنه کلید کار عادی خودش (جابه‌جایی فوکوس) را می‌کند
+            else -> {
+                if (!selected) return false
+                when (action) {
+                    EditorAction.DUPLICATE -> if (once) overlay.duplicateSelected()
+                    EditorAction.DELETE -> if (once) overlay.removeSelected()
+                    EditorAction.EDIT -> if (once) editSelectedText()
+                    EditorAction.DESELECT -> overlay.select(-1)
+                    EditorAction.MOVE_LEFT -> overlay.nudgeSelected(-step, 0f)
+                    EditorAction.MOVE_RIGHT -> overlay.nudgeSelected(step, 0f)
+                    EditorAction.MOVE_UP -> overlay.nudgeSelected(0f, -step)
+                    EditorAction.MOVE_DOWN -> overlay.nudgeSelected(0f, step)
+                    EditorAction.BIGGER -> overlay.resizeSelected(1.08f)
+                    EditorAction.SMALLER -> overlay.resizeSelected(1f / 1.08f)
+                    EditorAction.ROTATE_LEFT -> overlay.rotateSelected(-5f)
+                    EditorAction.ROTATE_RIGHT -> overlay.rotateSelected(5f)
+                    EditorAction.LAYER_UP -> overlay.moveSelected(1)
+                    EditorAction.LAYER_DOWN -> overlay.moveSelected(-1)
+                    else -> return false
+                }
+            }
+        }
+        refreshUndo()
+        return true
+    }
+
+    private fun showContextMenu() {
+        val l = overlay.selectedLayer()
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (l is ImageOverlayView.TextLayer) {
+            items += AppLang.t("ویرایش متن", "Edit text") to { editSelectedText() }
+            items += AppLang.t("استایل متن", "Text style") to { showTextStyleDialog() }
+        }
+        if (l != null) {
+            items += AppLang.t("کپی", "Duplicate") to { overlay.duplicateSelected() }
+            items += AppLang.t("وسط‌چین افقی", "Center horizontally") to { overlay.centerSelected(true, false) }
+            items += AppLang.t("وسط‌چین عمودی", "Center vertically") to { overlay.centerSelected(false, true) }
+            items += AppLang.t("یک لایه به رو", "Move layer up") to { overlay.moveSelected(1) }
+            items += AppLang.t("یک لایه به پایین", "Move layer down") to { overlay.moveSelected(-1) }
+            items += AppLang.t("حذف", "Delete") to { overlay.removeSelected() }
+        } else {
+            items += AppLang.t("متن تازه", "New text") to { addTextLayer() }
+            items += AppLang.t("چسباندن", "Paste") to { pasteFromClipboard() }
+        }
+        AlertDialog.Builder(this)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second(); refreshUndo() }
+            .showPersian()
+    }
+
+    /** تصویر کلیپ‌بورد به‌صورت لایهٔ تصویر (یا عکس پایه) و متن آن به‌صورت لایهٔ متن. */
+    private fun pasteFromClipboard() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = cm.primaryClip
+        val item = if (clip != null && clip.itemCount > 0) clip.getItemAt(0) else null
+        val uri = item?.uri
+        val isImage = uri != null && try {
+            contentResolver.getType(uri)?.startsWith("image/") == true
+        } catch (_: Exception) {
+            false
+        }
+        if (uri != null && isImage) {
+            if (overlay.hasImage()) addImageLayerFrom(uri) else loadPhoto(uri)
+            return
+        }
+        val text = item?.text?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) { toast(AppLang.t("در کلیپ‌بورد متن یا تصویری نیست", "There is no text or image on the clipboard")); return }
+        if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
+        overlay.addLayer(newTextLayer(text.take(500)))
     }
 
     private fun refreshUndo() {
@@ -312,8 +657,11 @@ class ImageTextEditorActivity : AppCompatActivity() {
         baseKind = NO_BASE
         overlay.setShowChecker(false)
         baseOriginal = bmp
+        projectName = null
         rot90 = 0; flipH = false; flipV = false; cropIndex = 0
         rebuildSource()
+        // عکس تازه‌بازشده بدون لایه هنوز «تغییر ذخیره‌نشده» نیست
+        if (overlay.layers.isEmpty()) savedMark = workMark()
     }
 
     /** برای جلوگیری از کمبود حافظه، عکس در اندازهٔ معقول (حداکثر ۲۵۶۰ پیکسل) خوانده می‌شود. */
@@ -442,6 +790,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             var s = 1
             while (bounds.outWidth / s > 1024 || bounds.outHeight / s > 1024) s *= 2
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s }) }
+                ?.let { normalizeExifOrientation(uri, it) }
         } catch (_: Throwable) {
             null
         }
@@ -497,7 +846,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         }
         dialog = AlertDialog.Builder(this).setTitle(AppLang.t("ایموجی و نماد", "Emoji and symbols"))
             .setView(ScrollView(this).apply { addView(grid) })
-            .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 
     private fun showLayersDialog() {
@@ -522,10 +871,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
                         3 -> overlay.duplicateSelected()
                         4 -> overlay.removeSelected()
                     }
-                }.show()
+                }.showPersian()
             }
             .setNeutralButton(AppLang.t("پاک‌کردن همه", "Clear all")) { _, _ -> overlay.clearLayers() }
-            .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 
     // ---------------------------------------------------------------------------------
@@ -613,7 +962,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
             .setPositiveButton(AppLang.t("اعمال کد رنگ", "Apply color code")) { _, _ ->
                 try { onColor(Color.parseColor(input.text.toString().trim())) } catch (_: Exception) { toast(AppLang.t("کد رنگ معتبر نیست", "The color code isn't valid")) }
             }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun showTextStyleDialog() {
@@ -790,7 +1139,20 @@ class ImageTextEditorActivity : AppCompatActivity() {
             .setPositiveButton(AppLang.t("تایید", "OK")) { _, _ -> onOk(input.text.toString()) }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
-        dialog.show()
+        dialog.showPersian()
+        PhysicalInputHook.attachDialog(dialog)
+        if (PhysicalInputPrefs.enabled(this) && PhysicalInputPrefs.hideSoftKeyboards(this) && PhysicalInputManager.hasKeyboard(this)) {
+            keyboardContainer.visibility = View.GONE
+            toggleKeyboard.text = AppLang.t("کیبورد اپلیکیشن: خاموش", "App keyboard: off")
+            input.requestFocus()
+        }
+        // Ctrl+Enter = تایید
+        input.setOnKeyListener { _, code, ev ->
+            if (code == KeyEvent.KEYCODE_ENTER && ev.isCtrlPressed) {
+                if (ev.action == KeyEvent.ACTION_UP) dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.performClick()
+                true
+            } else false
+        }
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), (resources.displayMetrics.heightPixels * 0.84f).toInt())
     }
@@ -802,6 +1164,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private fun applyFilter() { overlay.setFilter(PhotoFilters.byId(filterId).toMatrix().takeIf { filterId != "none" }) }
 
     private fun applyAdjust() {
+        photoChanges++
         val neutral = brightness == 0 && contrast == 100 && saturation == 100 && warmth == 0
         overlay.setAdjustments(if (neutral) null else PhotoFilters.adjustments(brightness, contrast, saturation, warmth))
     }
@@ -814,10 +1177,11 @@ class ImageTextEditorActivity : AppCompatActivity() {
             .setSingleChoiceItems(all.map { it.title }.toTypedArray(), current) { _, which ->
                 filterId = all[which].id
                 applyFilter()
+                photoChanges++
             }
             .setPositiveButton(AppLang.t("تمام", "Done"), null)
             .create()
-        d.show()
+        d.showPersian()
         trackLiveDialog(d)
     }
 
@@ -836,7 +1200,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
     private fun showEffectsDialog() {
         if (!overlay.hasImage()) { toast(AppLang.t("ابتدا یک عکس انتخاب کنید", "First choose a photo")); return }
         val box = dialogBox()
-        fun push() = overlay.setEffects(fxBlur, fxPixel, fxGlow, fxVignette, fxGrain)
+        fun push() { photoChanges++; overlay.setEffects(fxBlur, fxPixel, fxGlow, fxVignette, fxGrain) }
         seekRow(box, AppLang.t("محو (Blur)", "Blur"), 0, 100, fxBlur) { fxBlur = it; push() }
         seekRow(box, AppLang.t("پیکسلی (Mosaic)", "Pixelate (Mosaic)"), 0, 100, fxPixel) { fxPixel = it; push() }
         seekRow(box, AppLang.t("درخشش (Glow)", "Glow"), 0, 100, fxGlow) { fxGlow = it; push() }
@@ -862,9 +1226,10 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     else -> { rot90 = 0; flipH = false; flipV = false }
                 }
                 rebuildSource()
+                photoChanges++
                 d.dismiss()
             }
-            .setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+            .setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 
     // ---------------------------------------------------------------------------------
@@ -875,12 +1240,13 @@ class ImageTextEditorActivity : AppCompatActivity() {
         val templates = ImageTemplates.all
         AlertDialog.Builder(this).setTitle(AppLang.t("قالب آماده", "Ready-made template"))
             .setItems(templates.map { it.title }.toTypedArray()) { _, which -> applyTemplate(which) }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun applyTemplate(index: Int) {
         val template = ImageTemplates.all.getOrNull(index) ?: return
         baseKind = index
+        projectName = null
         overlay.setShowChecker(false)
         baseOriginal = ImageTemplates.render(template)
         rot90 = 0; flipH = false; flipV = false; cropIndex = 0
@@ -896,6 +1262,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
 
     private fun startTransparentSticker() {
         baseKind = STICKER_MODE
+        projectName = null
         overlay.setShowChecker(true)
         baseOriginal = Bitmap.createBitmap(STICKER_SIZE, STICKER_SIZE, Bitmap.Config.ARGB_8888)
         rot90 = 0; flipH = false; flipV = false; cropIndex = 0
@@ -922,7 +1289,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 .setItems(arrayOf(AppLang.t("استیکر ثابت (WebP)", "Static sticker (WebP)"), AppLang.t("استیکر متحرک (WebP)", "Animated sticker (WebP)"))) { _, which ->
                     if (which == 0) doSave(0) else saveAnimated(FreeDesignExporter.AnimFormat.STICKER)
                 }
-                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
             return
         }
         val items = if (motion)
@@ -939,7 +1306,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     else -> saveAnimated(FreeDesignExporter.AnimFormat.WEBP)
                 }
             }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     /** خروجی متحرک: فریم‌ها روی نخ اصلی ساخته می‌شوند (یکی‌یکی)، کدگذاری در پس‌زمینه. */
@@ -949,7 +1316,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
         val count = (duration / 1000f * fps).toInt().coerceIn(8, 60)
         val sticker = kind == FreeDesignExporter.AnimFormat.STICKER
         val maxSide = if (sticker) STICKER_SIZE else 640
-        val dialog = AlertDialog.Builder(this).setMessage(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…")).setCancelable(false).show()
+        val dialog = AlertDialog.Builder(this).setMessage(AppLang.t("در حال ساخت فایل متحرک…", "Creating the animated file…")).setCancelable(false).showPersian()
         val handler = Handler(Looper.getMainLooper())
         val frames = ArrayList<Bitmap>(count)
         val wasLive = overlay.liveTextFx
@@ -1004,6 +1371,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                         overlay.invalidate()
                         frames.forEach { if (!it.isRecycled) it.recycle() }
                         dialog.dismiss()
+                        savedMark = workMark()
                         showSavedDialog(file, mime, sticker)
                     }
                 } catch (e: OutOfMemoryError) {
@@ -1058,6 +1426,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                 }
                 file = f
             }
+            savedMark = workMark()
             showSavedDialog(file, mime, isSticker)
         } catch (e: Exception) {
             toast(AppLang.t("خطا در ذخیرهٔ فایل: ${e.message}", "Error saving the file: ${e.message}"))
@@ -1087,7 +1456,7 @@ class ImageTextEditorActivity : AppCompatActivity() {
                     AppLang.t("چاپ", "Print") -> com.example.persianfontkeyboard.print.PrintHelper.onPrintFileClicked(this, file)
                     AppLang.t("ذخیره در گالری گوشی", "Save to phone gallery") -> saveToGallery(file, mime)
                 }
-            }.show()
+            }.showPersian()
     }
 
     private fun sendToReceived(file: File) {
@@ -1134,7 +1503,13 @@ class ImageTextEditorActivity : AppCompatActivity() {
             val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             val uri = contentResolver.insert(collection, values)
             if (uri == null) { toast(AppLang.t("ذخیره ممکن نشد", "Saving wasn't possible")); return }
-            contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+            try {
+                val out = contentResolver.openOutputStream(uri) ?: error("no stream")
+                out.use { o -> file.inputStream().use { it.copyTo(o) } }
+            } catch (e: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw e
+            }
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             toast(AppLang.t("در گالری (Pictures/PersianKeyboard) ذخیره شد", "Saved to the gallery (Pictures/PersianKeyboard)"))
         } catch (_: Exception) {

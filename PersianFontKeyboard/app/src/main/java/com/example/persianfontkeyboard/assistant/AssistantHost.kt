@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import com.example.persianfontkeyboard.tvradio.TvRadioModule
 
 import android.app.Activity
@@ -91,7 +92,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
                 .setPositiveButton("ادامه") { _, _ ->
                     input.text.toString().trim().takeIf { it.isNotEmpty() }?.let { runRoutine(act, r, values + (missing to it), stepByStep) }
                 }
-                .setNegativeButton("لغو", null).show()
+                .setNegativeButton("لغو", null).showPersian()
             return
         }
         val steps = Routines.fill(r.steps, values)
@@ -174,7 +175,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
                 .setPositiveButton("اجرا") { _, _ -> step(token, steps, i, 0, title, true, true) }
                 .setNeutralButton("رد") { _, _ -> next(0) }
                 .setNegativeButton("توقف") { _, _ -> stopRun() }
-                .setOnCancelListener { stopRun() }.show()
+                .setOnCancelListener { stopRun() }.showPersian()
             return
         }
         core.autoNearest = AssistantPrefs.flag(act, "autoDo", true)
@@ -200,7 +201,7 @@ object AssistantHost : Application.ActivityLifecycleCallbacks {
                             }
                             .setNegativeButton("نه") { _, _ -> stopRun() }
                             .setOnCancelListener { stopRun() }
-                            .show()
+                            .showPersian()
                     } else { cmd.run(); next() }
                 }
             }

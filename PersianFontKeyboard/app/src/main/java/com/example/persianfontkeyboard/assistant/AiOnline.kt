@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -169,6 +170,6 @@ object AiOnline {
                 android.widget.Toast.makeText(act, message, android.widget.Toast.LENGTH_LONG).show()
             }
             .setNeutralButton("پاک کردن کلید") { _, _ -> prefs(act).edit().remove("key").putBoolean("on", false).apply() }
-            .setNegativeButton("لغو", null).show()
+            .setNegativeButton("لغو", null).showPersian()
     }
 }

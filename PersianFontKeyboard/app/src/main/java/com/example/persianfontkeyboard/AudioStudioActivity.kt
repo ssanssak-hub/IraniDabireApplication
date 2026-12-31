@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -755,7 +756,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 startGeneratingMissingDefaults()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun durationOf(f: File): Long {
@@ -838,7 +839,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 4 -> shareFile(t.file, "audio/*")
                 5 -> deleteTrack(index)
             }
-        }.show()
+        }.showPersian()
     }
 
     private fun moveTrack(from: Int, to: Int) {
@@ -863,7 +864,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     if (currentIndex in tracks.indices && tracks[currentIndex] === t) nowTitle.text = n
                     refreshLibrary()
                 }
-            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun deleteTrack(index: Int) {
@@ -876,7 +877,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 tracks.removeAt(index)
                 if (currentIndex > index) currentIndex -= 1
                 refreshLibrary()
-            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun importUris(uris: List<Uri>) {
@@ -1033,7 +1034,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 toast(StudioPlayback.policyHelp())
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun maybeAskNotification() {
@@ -1180,12 +1181,12 @@ class AudioStudioActivity : AppCompatActivity() {
                         .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ ->
                             val m = parseNumber(input.text.toString())
                             if (m == null || m < 1 || m > 600) toast(AppLang.t("عددی بین ۱ تا ۶۰۰ بنویس", "Enter a number between 1 and 600")) else StudioPlayback.startSleep(m.toInt())
-                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                        }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
                 }
                 else -> StudioPlayback.startSleep(mins[which])
             }
             if (::sleepLabel.isInitialized) sleepLabel.text = StudioPlayback.sleepText
-        }.show()
+        }.showPersian()
     }
 
     // ---------------------------------------------------------------------------------
@@ -1200,7 +1201,7 @@ class AudioStudioActivity : AppCompatActivity() {
         if (ticked.size == 1) { onPick(ticked[0]); return }
         AlertDialog.Builder(this).setTitle(title)
             .setItems(tracks.map { it.title }.toTypedArray()) { _, i -> onPick(tracks[i]) }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun pickMany(title: String, minCount: Int, onPick: (List<Track>) -> Unit) {
@@ -1214,7 +1215,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 val sel = tracks.filterIndexed { i, _ -> flags[i] }
                 if (sel.size < minCount) toast(AppLang.t("حداقل ${TehranTime.faDigits(minCount.toString())} آهنگ انتخاب کن", "Choose at least ${TehranTime.faDigits(minCount.toString())} songs")) else onPick(sel)
             }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun dialogBox(): LinearLayout = LinearLayout(this).apply {
@@ -1317,7 +1318,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     val cmd = "-y -ss ${String.format(Locale.US, "%.3f", a)} -t ${String.format(Locale.US, "%.3f", d)} -i ${q(t.file.absolutePath)} -vn" +
                         filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath)
                     runFfmpeg(cmd, out, AppLang.t("برش آهنگ", "Trim a song"), d)
-                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
         }
     }
 
@@ -1349,7 +1350,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     val inputs = sel.joinToString(" ") { "-i ${q(it.file.absolutePath)}" }
                     val total = sel.maxOf { max(it.durationMs, 1L) } / 1000.0
                     runFfmpeg("-y $inputs -filter_complex ${q(sb.toString())} -map ${q("[out]")} ${codecArgs()} ${q(out.absolutePath)}", out, AppLang.t("میکس", "Mix"), total)
-                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
         }
     }
 
@@ -1387,7 +1388,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     val inputs = sel.joinToString(" ") { "-i ${q(it.file.absolutePath)}" }
                     val total = sel.sumOf { max(it.durationMs, 1L) } / 1000.0
                     runFfmpeg("-y $inputs -filter_complex ${q(sb.toString())} -map ${q("[out]")} ${codecArgs()} ${q(out.absolutePath)}", out, AppLang.t("چسباندن", "Join"), total)
-                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
         }
     }
 
@@ -1405,7 +1406,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     if (hasEffect()) chain.add(effectChain())
                     val cmd = "-y -stream_loop ${times - 1} -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath)
                     runFfmpeg(cmd, out, AppLang.t("تکرار آهنگ", "Repeat a song"), max(t.durationMs, 1L) / 1000.0 * times)
-                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
         }
     }
 
@@ -1446,7 +1447,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     if (hasEffect()) chain.add(effectChain())
                     val out = newOutput("tuned")
                     runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, AppLang.t("سرعت و گام", "Speed and pitch"), max(t.durationMs, 1L) / 1000.0 / tp)
-                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
         }
     }
 
@@ -1475,7 +1476,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     if (chain.isEmpty()) { toast(AppLang.t("تغییری انتخاب نشده است", "No change selected")); return@setPositiveButton }
                     val out = newOutput("volume")
                     runFfmpeg("-y -i ${q(t.file.absolutePath)} -vn" + filterArg(chain) + " " + codecArgs() + " " + q(out.absolutePath), out, AppLang.t("تنظیم بلندی", "Adjust volume"), max(t.durationMs, 1L) / 1000.0)
-                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
         }
     }
 
@@ -1542,7 +1543,7 @@ class AudioStudioActivity : AppCompatActivity() {
                 if (id != null && id > 0L) FFmpegKit.cancel(id) else cancelPending = true
             }
             .create()
-        dlg.show()
+        dlg.showPersian()
         runningSession = -1L
         cancelPending = false
         try {
@@ -1564,7 +1565,7 @@ class AudioStudioActivity : AppCompatActivity() {
                         else AlertDialog.Builder(this)
                             .setTitle(AppLang.t("پردازش ناموفق بود", "Processing failed"))
                             .setMessage(AppLang.t("قالب فایل یا ترکیب انتخاب‌شده قابل پردازش نبود.\n\nجزئیات فنی:\n$logTail", "The file format or the chosen combination couldn't be processed.\n\nTechnical details:\n$logTail"))
-                            .setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+                            .setPositiveButton(AppLang.t("باشه", "OK"), null).showPersian()
                     }
                 }
             }, { }, { st: Statistics ->
@@ -1591,7 +1592,7 @@ class AudioStudioActivity : AppCompatActivity() {
                     1 -> shareFile(file, "audio/*")
                     2 -> saveToMusicFolder(file)
                 }
-            }.show()
+            }.showPersian()
     }
 
     /** خروجی‌های «ساخت آهنگ» به «آهنگ‌های من» و کتابخانه می‌روند. */
@@ -1681,14 +1682,14 @@ class AudioStudioActivity : AppCompatActivity() {
                                     val dst = File(savedDir, n + "." + f.extension)
                                     if (dst.exists()) toast(AppLang.t("فایلی با این نام هست", "A file with this name exists")) else if (!f.renameTo(dst)) toast(AppLang.t("تغییر نام ممکن نشد", "Renaming wasn't possible"))
                                 }
-                            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                            }.setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
                     }
                     4 -> AlertDialog.Builder(this).setMessage(AppLang.t("این آهنگ حذف شود؟", "Delete this song?"))
                         .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> if (f.delete()) toast(AppLang.t("حذف شد", "Deleted")) }
-                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
                 }
-            }.show()
-        }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+            }.showPersian()
+        }.setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 
     private fun shareFile(file: File, mime: String) {

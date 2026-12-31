@@ -53,7 +53,7 @@ class PhysicalInputActivity : BaseDictActivity(), PhysicalInputManager.Listener 
             ), lp(4)
         )
         intro.addView(check(AppLang.t("فعال بودن پشتیبانی از کیبورد و ماوس فیزیکی", "Physical keyboard & mouse support enabled"),
-            PhysicalInputPrefs.enabled(this)) { PhysicalInputPrefs.setEnabled(this, it) }, lp(8))
+            PhysicalInputPrefs.enabled(this)) { PhysicalInputPrefs.setEnabled(this, it); PhysicalInputHook.onDevicesChanged() }, lp(8))
         content.addView(intro, lp(6))
 
         // وضعیت دستگاه‌ها
@@ -89,13 +89,13 @@ class PhysicalInputActivity : BaseDictActivity(), PhysicalInputManager.Listener 
         kb.addView(check(AppLang.t("ارقام فارسی (۱۲۳) به‌جای لاتین (123)", "Persian digits (۱۲۳) instead of Latin (123)"),
             PhysicalInputPrefs.persianDigits(this)) { PhysicalInputPrefs.setPersianDigits(this, it) }, lp(6))
         kb.addView(check(AppLang.t("با تایپ یا وصل شدن کیبورد فیزیکی، کیبورد اپلیکیشن و کیبورد گوشی خودکار بسته شوند", "Hide the app keyboard and the phone keyboard automatically when a physical keyboard is used"),
-            PhysicalInputPrefs.hideSoftKeyboards(this)) { PhysicalInputPrefs.setHideSoftKeyboards(this, it) }, lp(6))
+            PhysicalInputPrefs.hideSoftKeyboards(this)) { PhysicalInputPrefs.setHideSoftKeyboards(this, it); PhysicalInputHook.onDevicesChanged() }, lp(6))
         kb.addView(check(AppLang.t("با عوض شدن زبان پیام کوتاه نشان بده", "Show a short message when the language changes"),
             PhysicalInputPrefs.toastOnSwitch(this)) { PhysicalInputPrefs.setToastOnSwitch(this, it) }, lp(6))
         kb.addView(label(
             AppLang.t(
-                "نکته: چیدمان فارسی روی صفحه‌های برنامه کار می‌کند؛ پنجره‌های کوچک (دیالوگ‌ها) همان چیدمان سیستم را دارند. اندروید Ctrl+Space را خودش برای عوض کردن کیبورد می‌گیرد؛ اگر کار نکرد Alt+Shift را بگذارید.",
-                "Note: the Persian layout applies on the app's screens; small dialogs keep the system layout. Android itself takes Ctrl+Space to switch keyboards; if it doesn't work, use Alt+Shift."
+                "نکته: چیدمان فارسی روی صفحه‌های برنامه و کادر «متن روی عکس» کار می‌کند؛ بیشتر پنجره‌های کوچک دیگر همان چیدمان سیستم را دارند. کادرهای رمز، ایمیل و نشانی وب لاتین می‌مانند. اندروید Ctrl+Space را خودش برای عوض کردن کیبورد می‌گیرد؛ اگر کار نکرد Alt+Shift را بگذارید.",
+                "Note: the Persian layout applies on the app's screens and in the “Text on photo” box; most other small dialogs keep the system layout. Password, e-mail and URL fields stay Latin. Android itself takes Ctrl+Space to switch keyboards; if it doesn't work, use Alt+Shift."
             ), 12f, secondary = true
         ), lp(6))
         content.addView(kb, lp(8))
@@ -105,13 +105,21 @@ class PhysicalInputActivity : BaseDictActivity(), PhysicalInputManager.Listener 
         ms.addView(label(AppLang.t("ماوس", "Mouse"), 14f, bold = true))
         ms.addView(label(
             AppLang.t(
-                "ماوس در همهٔ صفحه‌ها جای لمس انگشت است: کلیک چپ = لمس، کشیدن = اسکرول، چرخ = اسکرول، کلیک راست = بازگشت. نشانگر همیشه دیده می‌شود.",
-                "The mouse replaces finger touch on every screen: left click = tap, drag/wheel = scroll, right click = back. The pointer is always shown."
+                "ماوس در همهٔ صفحه‌ها جای لمس انگشت است: کلیک چپ = لمس، کشیدن = اسکرول، چرخ = اسکرول، کلیک راست = بازگشت (در استودیو ویرایش نگاره منوی لایه و در قلم نوری جابه‌جایی بوم). نشانگر همیشه دیده می‌شود.",
+                "The mouse replaces finger touch on every screen: left click = tap, drag/wheel = scroll, right click = back (layer menu in the image studio, canvas pan in the stylus system). The pointer is always shown."
             ), 12f, secondary = true
         ), lp(4))
         pointerBtn = button("", filled = false) { choosePointer() }
         ms.addView(pointerBtn, lp(6))
         content.addView(ms, lp(8))
+
+        // میان‌برهای ویرایشگرها
+        val sc = card()
+        sc.addView(label(AppLang.t("استودیو ویرایش نگاره و سامانه قلم نوری", "Image studio and stylus system"), 14f, bold = true))
+        sc.addView(button(AppLang.t("⌨ راهنمای میان‌برهای کیبورد و ماوس", "⌨ Keyboard and mouse shortcuts"), filled = false) {
+            ShortcutHelp.show(this)
+        }, lp(6))
+        content.addView(sc, lp(8))
 
         // تالار VR
         val vr = card()

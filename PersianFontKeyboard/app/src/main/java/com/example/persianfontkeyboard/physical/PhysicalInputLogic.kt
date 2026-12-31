@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.physical
 
+import android.text.InputType
 import android.view.KeyEvent
 import kotlin.math.abs
 import kotlin.math.cos
@@ -127,6 +128,72 @@ object PersianKeyLayout {
     /** آیا این کلید در چیدمان فارسی چیزی می‌نویسد؟ */
     fun handles(keyCode: Int): Boolean =
         keyCode == KeyEvent.KEYCODE_SPACE || table.containsKey(keyCode) || persianDigitKeys.contains(keyCode)
+}
+
+/** کدام کادرهای متنی چیدمان فارسی می‌گیرند. رمز، ایمیل و نشانی وب باید لاتین بمانند. */
+object PersianTargetRule {
+    private val latinOnly = intArrayOf(
+        InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        InputType.TYPE_TEXT_VARIATION_URI
+    )
+
+    fun accepts(inputType: Int): Boolean {
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        if (cls == 0) return true
+        if (cls != InputType.TYPE_CLASS_TEXT) return false
+        return (inputType and InputType.TYPE_MASK_VARIATION) !in latinOnly
+    }
+}
+
+/** کارهایی که میان‌برهای کیبورد در «استودیو ویرایش نگاره» و «سامانه قلم نوری» انجام می‌دهند. */
+enum class EditorAction {
+    UNDO, REDO, SAVE, DUPLICATE, DELETE, PASTE, COPY, ADD_TEXT, OPEN, EDIT, DESELECT, NEXT, HELP,
+    MOVE_LEFT, MOVE_RIGHT, MOVE_UP, MOVE_DOWN, BIGGER, SMALLER, ROTATE_LEFT, ROTATE_RIGHT,
+    LAYER_UP, LAYER_DOWN, ERASER, FIT, NEW_PAGE, MIRROR, SAVE_PROJECT
+}
+
+object EditorShortcuts {
+    /** null = این کلید میان‌بر نیست و رفتار عادی خودش را دارد. بر پایهٔ کلید فیزیکی است، پس با چیدمان فارسی هم کار می‌کند. */
+    fun actionFor(keyCode: Int, ctrl: Boolean, shift: Boolean, alt: Boolean): EditorAction? {
+        if (alt) return null
+        if (ctrl) return when (keyCode) {
+            KeyEvent.KEYCODE_Z -> if (shift) EditorAction.REDO else EditorAction.UNDO
+            KeyEvent.KEYCODE_Y -> EditorAction.REDO
+            KeyEvent.KEYCODE_S -> if (shift) EditorAction.SAVE_PROJECT else EditorAction.SAVE
+            KeyEvent.KEYCODE_D -> EditorAction.DUPLICATE
+            KeyEvent.KEYCODE_V -> EditorAction.PASTE
+            KeyEvent.KEYCODE_C -> EditorAction.COPY
+            KeyEvent.KEYCODE_T -> EditorAction.ADD_TEXT
+            KeyEvent.KEYCODE_O -> EditorAction.OPEN
+            KeyEvent.KEYCODE_N -> EditorAction.NEW_PAGE
+            else -> null
+        }
+        return when (keyCode) {
+            KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL -> EditorAction.DELETE
+            KeyEvent.KEYCODE_F2 -> EditorAction.EDIT
+            KeyEvent.KEYCODE_ESCAPE -> EditorAction.DESELECT
+            KeyEvent.KEYCODE_TAB -> EditorAction.NEXT
+            KeyEvent.KEYCODE_F1 -> EditorAction.HELP
+            KeyEvent.KEYCODE_DPAD_LEFT -> EditorAction.MOVE_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> EditorAction.MOVE_RIGHT
+            KeyEvent.KEYCODE_DPAD_UP -> EditorAction.MOVE_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> EditorAction.MOVE_DOWN
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> EditorAction.BIGGER
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> EditorAction.SMALLER
+            KeyEvent.KEYCODE_LEFT_BRACKET -> EditorAction.ROTATE_LEFT
+            KeyEvent.KEYCODE_RIGHT_BRACKET -> EditorAction.ROTATE_RIGHT
+            KeyEvent.KEYCODE_PAGE_UP -> EditorAction.LAYER_UP
+            KeyEvent.KEYCODE_PAGE_DOWN -> EditorAction.LAYER_DOWN
+            KeyEvent.KEYCODE_E -> EditorAction.ERASER
+            KeyEvent.KEYCODE_M -> EditorAction.MIRROR
+            KeyEvent.KEYCODE_0 -> EditorAction.FIT
+            else -> null
+        }
+    }
 }
 
 /** نتیجهٔ بررسی یک رویداد برای میان‌بر تعویض زبان. */

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.wordgame.learn
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -32,7 +33,7 @@ object DabirehTools {
                 }
                 else -> listen(act)
             }
-        }.show()
+        }.showPersian()
     }
 
     private fun toast(act: Activity, s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()
@@ -40,7 +41,7 @@ object DabirehTools {
     private fun input(act: Activity, title: String, value: String, done: (String) -> Unit) {
         val box = EditText(act).apply { setText(value) }
         AlertDialog.Builder(act).setTitle(title).setView(box)
-            .setPositiveButton("ذخیره") { _, _ -> done(box.text.toString()) }.setNegativeButton("لغو", null).show()
+            .setPositiveButton("ذخیره") { _, _ -> done(box.text.toString()) }.setNegativeButton("لغو", null).showPersian()
     }
 
     private fun words(act: Activity, refresh: () -> Unit) =
@@ -81,7 +82,7 @@ object DabirehTools {
             movementMethod = LinkMovementMethod.getInstance()
         }
         dialog = AlertDialog.Builder(act).setTitle(if (count == 0) "واژهٔ حدسی نیست" else "برای اصلاح لمس کنید")
-            .setView(android.widget.ScrollView(act).apply { addView(view) }).setPositiveButton("بستن", null).show()
+            .setView(android.widget.ScrollView(act).apply { addView(view) }).setPositiveButton("بستن", null).showPersian()
     }
 
     private fun listen(act: Activity, right: Int = 0, total: Int = 0) {
@@ -94,7 +95,7 @@ object DabirehTools {
                 toast(act, if (ok) "درست" else "پاسخ: $keys ($word)")
                 listen(act, right + if (ok) 1 else 0, total + 1)
             }
-            .setNeutralButton("🔊 دوباره", null).setNegativeButton("پایان", null).show()
+            .setNeutralButton("🔊 دوباره", null).setNegativeButton("پایان", null).showPersian()
         // دکمهٔ «دوباره» پنجره را نبندد
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { SpeechQuick.speak(act, word) }
         SpeechQuick.speak(act, word)

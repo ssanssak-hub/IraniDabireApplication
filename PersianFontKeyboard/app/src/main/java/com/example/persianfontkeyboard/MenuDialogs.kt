@@ -15,6 +15,7 @@ fun AlertDialog.Builder.showStyled(target: MenuTarget? = null): AlertDialog {
     val dialog = create()
     val resolved = target ?: MainMenuApply.screenTarget(context)
     if (resolved != null) MainMenuApply.show(dialog, resolved) else dialog.show()
+    com.example.persianfontkeyboard.physical.PhysicalInputHook.attachDialog(dialog)
     return dialog
 }
 
@@ -25,5 +26,6 @@ fun AlertDialog.Builder.showStyled(target: MenuTarget? = null): AlertDialog {
 fun AlertDialog.showStyled(target: MenuTarget? = null): AlertDialog {
     val resolved = target ?: MainMenuApply.screenTarget(context)
     if (resolved != null) MainMenuApply.show(this, resolved) else show()
+    com.example.persianfontkeyboard.physical.PhysicalInputHook.attachDialog(this)
     return this
 }

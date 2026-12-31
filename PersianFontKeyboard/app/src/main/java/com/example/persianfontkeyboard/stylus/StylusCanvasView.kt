@@ -12,6 +12,7 @@ import android.graphics.PorterDuffXfermode
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import com.example.persianfontkeyboard.AppLang
@@ -48,8 +49,12 @@ class InkStroke(
     val cfg: StylusConfig,
     val eraser: Boolean,
     val eraserSize: Float,
-    val layer: Int = 0
+    val layer: Int = 0,
+    /** خطِ قرینه (آینه‌شدهٔ خط اصلی). */
+    val flipX: Boolean = false,
+    val flipY: Boolean = false
 ) {
+    val mirrored: Boolean get() = flipX || flipY
     val pts = ArrayList<InkPoint>()
 }
 
@@ -119,6 +124,20 @@ class StylusCanvasView(context: Context) : View(context) {
     private var drawPointerId = -1
     private var activeStroke: InkStroke? = null
     private var renderer: StrokeRenderer? = null
+    private val mirrors = ArrayList<Pair<InkStroke, StrokeRenderer?>>()
+
+    /** حالت رسم قرینه؛ روی خط‌های بعدی اثر دارد. */
+    var symmetry = SymmetryMode.NONE
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x883F8CFF.toInt()
+        strokeWidth = 3f
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 14f), 0f)
+        style = Paint.Style.STROKE
+    }
     private var lastSmoothed: InkPoint? = null
     private var lastRaw: InkPoint? = null
     private var strokeIsFinger = false
@@ -228,6 +247,11 @@ class StylusCanvasView(context: Context) : View(context) {
         backgroundImage?.let { StylusPaper.drawFit(canvas, it, PAGE_W, PAGE_H) }
         canvas.drawBitmap(page, 0f, 0f, bitmapPaint)
         renderer?.drawLive(canvas)
+        if (renderer != null) mirrors.forEach { it.second?.drawLive(canvas) }
+        if (symmetry == SymmetryMode.VERTICAL || symmetry == SymmetryMode.QUAD)
+            canvas.drawLine(PAGE_W / 2f, 0f, PAGE_W / 2f, PAGE_H.toFloat(), guidePaint)
+        if (symmetry == SymmetryMode.HORIZONTAL || symmetry == SymmetryMode.QUAD)
+            canvas.drawLine(0f, PAGE_H / 2f, PAGE_W.toFloat(), PAGE_H / 2f, guidePaint)
         canvas.restore()
 
         if (settings.hoverCursor && hoverVisible && !stylusDown) {
@@ -329,8 +353,30 @@ class StylusCanvasView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** نسخهٔ بدون پس‌زمینهٔ نقاشی (برای ذخیرهٔ خودکار). */
-    fun snapshotInk(): Bitmap = page.copy(Bitmap.Config.ARGB_8888, false)
+    /**
+     * نسخهٔ بدون پس‌زمینهٔ نقاشی (برای ذخیرهٔ خودکار). لایه‌های مخفی هم ذخیره می‌شوند،
+     * وگرنه با رفتن به صفحهٔ دیگر یا بستن برنامه برای همیشه از بین می‌رفتند.
+     */
+    fun snapshotInk(): Bitmap {
+        val hidden = layers.filter { !it.visible }
+        if (hidden.isEmpty()) return page.copy(Bitmap.Config.ARGB_8888, false)
+        hidden.forEach { it.visible = true }
+        rebuild()
+        val copy = page.copy(Bitmap.Config.ARGB_8888, false)
+        hidden.forEach { it.visible = false }
+        rebuild()
+        return copy
+    }
+
+    /** نوشته‌های ذخیره‌شدهٔ قبلی (که بعد از بازکردن دوباره در «لایه ۱» می‌نشینند). */
+    val hasSavedInk: Boolean get() = base != null
+
+    /** نوشته‌های ذخیره‌شدهٔ قبلی پاک می‌شوند (قابل برگشت نیست). */
+    fun clearSavedInk() {
+        base = null
+        rebuild()
+        onHistoryChanged?.invoke()
+    }
 
     /** خروجی نهایی: با کاغذ و تصویر پس‌زمینه، یا فقط نوشته‌ها با زمینهٔ شفاف. */
     fun exportBitmap(transparent: Boolean): Bitmap {
@@ -376,7 +422,7 @@ class StylusCanvasView(context: Context) : View(context) {
 
     /** نقطه‌های خط‌های قابل‌تشخیص: لایهٔ فعالِ نمایان، بدون پاک‌کن، به ترتیب کشیدن. */
     fun inkForRecognition(): List<List<InkPoint>> =
-        store.items.filter { it.layer == activeLayer && !it.eraser && layers[it.layer].visible }
+        store.items.filter { it.layer == activeLayer && !it.eraser && !it.mirrored && layers[it.layer].visible }
             .map { it.pts.toList() }
 
     fun observed(): StylusObserved =
@@ -591,6 +637,9 @@ class StylusCanvasView(context: Context) : View(context) {
         val forced = forceEraser
         var m = when {
             forced != null -> eraseMode(forced)
+            // ماوس: کشیدن با دکمهٔ راست یا وسط = جابه‌جایی بوم
+            tool == MotionEvent.TOOL_TYPE_MOUSE &&
+                (e.buttonState and (MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY)) != 0 -> Mode.PAN
             tool == MotionEvent.TOOL_TYPE_ERASER && s.eraserEndEnabled -> eraseMode(s.eraserKind)
             btn && s.buttonAction == ButtonAction.ERASER -> eraseMode(s.eraserKind)
             btn && s.buttonAction == ButtonAction.PICK_COLOR -> Mode.PICK
@@ -623,6 +672,11 @@ class StylusCanvasView(context: Context) : View(context) {
                 // پاک‌کن وقتی لایه‌ها/تصویر دیگری هست فقط به‌صورت پیش‌نمایش رسم می‌شود تا لایه‌های دیگر پاک نشوند
                 val overlay = st.eraser && (activeLayer > 0 || store.items.any { it.layer != activeLayer })
                 renderer = StrokeRenderer(pageCanvas, st, overlay)
+                mirrors.clear()
+                for ((fx, fy) in symmetry.mirrors()) {
+                    val m = InkStroke(st.cfg, st.eraser, st.eraserSize, st.layer, fx, fy)
+                    mirrors.add(m to StrokeRenderer(pageCanvas, m, overlay))
+                }
                 lastSmoothed = null
                 lastRaw = null
                 if (mode == Mode.ERASE) haptic()
@@ -723,7 +777,21 @@ class StylusCanvasView(context: Context) : View(context) {
         if (prev != null && !StylusMath.movedEnough(prev, sm, 0.3f)) return
         st.pts.add(sm)
         r.add(sm)
+        addMirrored(sm)
         lastSmoothed = sm
+    }
+
+    private fun mirrorPoint(p: InkPoint, s: InkStroke): InkPoint = p.copy(
+        x = mirrorCoord(p.x, PAGE_W.toFloat(), s.flipX),
+        y = mirrorCoord(p.y, PAGE_H.toFloat(), s.flipY)
+    )
+
+    private fun addMirrored(p: InkPoint) {
+        for ((s, r) in mirrors) {
+            val m = mirrorPoint(p, s)
+            s.pts.add(m)
+            r?.add(m)
+        }
     }
 
     // ----- پاک‌کن خطی
@@ -768,11 +836,20 @@ class StylusCanvasView(context: Context) : View(context) {
         st.pts.addAll(pts)
         snapped = true
         renderer = null
+        for ((s, _) in mirrors) {
+            s.pts.clear()
+            pts.forEach { s.pts.add(mirrorPoint(it, s)) }
+        }
         // خط نیمه‌کارهٔ دست‌ساز را از صفحه برمی‌داریم و شکل کامل را به‌جایش می‌کشیم
         rebuild()
         val r = StrokeRenderer(pageCanvas, st, false)
         for (p in pts) r.add(p)
         r.finish()
+        for ((s, _) in mirrors) {
+            val mr = StrokeRenderer(pageCanvas, s, false)
+            for (p in s.pts) mr.add(p)
+            mr.finish()
+        }
         haptic()
         invalidate()
     }
@@ -804,11 +881,13 @@ class StylusCanvasView(context: Context) : View(context) {
                     val fp = raw.copy(pressure = prev.pressure)
                     st.pts.add(fp)
                     r.add(fp)
+                    addMirrored(fp)
                 }
                 r.finish()
+                mirrors.forEach { it.second?.finish() }
             }
             if (st.pts.isNotEmpty()) {
-                store.add(st)
+                store.addAll(listOf(st) + mirrors.map { it.first })
                 // لایهٔ بالاتری هست یا پاک‌کنِ پیش‌نمایشی بود ← ترتیب لایه‌ها باید دوباره ساخته شود
                 val needRebuild = store.items.any { it !== st && it.layer > st.layer } ||
                     (st.eraser && (st.layer > 0 || store.items.any { it.layer != st.layer }))
@@ -832,6 +911,7 @@ class StylusCanvasView(context: Context) : View(context) {
         holdHandler.removeCallbacks(holdRunnable)
         activeStroke = null
         renderer = null
+        mirrors.clear()
         drawPointerId = -1
         lastSmoothed = null
         lastRaw = null
@@ -882,6 +962,29 @@ class StylusCanvasView(context: Context) : View(context) {
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+            when (e.actionMasked) {
+                // چرخ: جابه‌جایی؛ Shift = افقی؛ Ctrl = بزرگ‌نمایی زیر نشانگر
+                MotionEvent.ACTION_SCROLL -> {
+                    if (activeStroke != null) return true
+                    var dx = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                    var dy = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                    val step = 48f * resources.displayMetrics.density
+                    if (e.metaState and KeyEvent.META_CTRL_ON != 0) {
+                        if (dy != 0f) applyScale(if (dy > 0f) 1.15f else 1f / 1.15f, e.x, e.y)
+                    } else {
+                        if (e.metaState and KeyEvent.META_SHIFT_ON != 0 && dx == 0f) { dx = -dy; dy = 0f }
+                        viewMatrix.postTranslate(-dx * step, dy * step)
+                        updateInverse()
+                    }
+                    invalidate()
+                    return true
+                }
+                // مصرف دکمهٔ راست تا اندروید آن را به «بازگشت» تبدیل نکند
+                MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE ->
+                    if (e.actionButton == MotionEvent.BUTTON_SECONDARY) return true
+            }
+        }
         if (e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && isStylusTool(e.getToolType(0))) {
             seenStylus = true
             seenButton = true
@@ -970,7 +1073,14 @@ private class StrokeRenderer(
         }
         val speed = StylusMath.speed(prev, cur)
         var w = if (cfg.pen == StylusPenType.CALLIGRAPHY) {
-            StylusMath.calligraphyWidth(cfg.baseSize, atan2(cur.y - prev.y, cur.x - prev.x))
+            // خطِ قرینه با زاویهٔ خط اصلی حساب می‌شود تا ضخامت‌ها واقعاً آینه باشند
+            StylusMath.calligraphyWidth(
+                cfg.baseSize,
+                atan2(
+                    (cur.y - prev.y) * (if (stroke.flipY) -1f else 1f),
+                    (cur.x - prev.x) * (if (stroke.flipX) -1f else 1f)
+                )
+            )
         } else {
             StylusMath.widthFor(cfg, prev, speed)
         }

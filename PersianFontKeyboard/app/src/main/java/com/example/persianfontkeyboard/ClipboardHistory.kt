@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
@@ -205,7 +206,7 @@ object ClipboardHistory {
                 clearUnpinned(context)
                 Toast.makeText(context, AppLang.t("پاک شد (سنجاق‌شده‌ها می‌مانند)", "Cleared (pinned items stay)"), Toast.LENGTH_SHORT).show()
             }
-            .show()
+            .showPersian()
     }
 
     /** برای وقتی که فقط می‌خواهیم متنی را در یک EditText بگذاریم. */

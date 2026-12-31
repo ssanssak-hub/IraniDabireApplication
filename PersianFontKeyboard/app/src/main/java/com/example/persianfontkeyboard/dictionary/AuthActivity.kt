@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
@@ -576,7 +577,7 @@ class AuthActivity : BaseDictActivity() {
             .create()
         dialog.setOnDismissListener { if (cont.isActive) cont.resumeWith(Result.success(code)) }
         cont.invokeOnCancellation { dialog.dismiss() }
-        dialog.show()
+        dialog.showPersian()
     }
 
     /** فعال یا غیرفعال‌کردن TOTP؛ هر دو اول تأیید هویت می‌خواهند. */

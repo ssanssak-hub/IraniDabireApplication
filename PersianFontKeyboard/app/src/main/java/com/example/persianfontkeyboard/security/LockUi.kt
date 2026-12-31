@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.security
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
@@ -247,7 +248,7 @@ internal object PinDialogs {
                 }
             }
         }
-        d.show()
+        d.showPersian()
     }
 
     fun setNewPin(a: AppCompatActivity, duress: Boolean = false, onDone: () -> Unit) {
@@ -280,6 +281,6 @@ internal object PinDialogs {
                 }
             }
         }
-        d.show()
+        d.showPersian()
     }
 }

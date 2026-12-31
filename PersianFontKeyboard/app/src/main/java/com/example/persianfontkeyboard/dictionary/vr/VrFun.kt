@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -36,7 +37,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
                 4 -> seal()
             }
             Unit
-        }.show()
+        }.showPersian()
     }
 
     private fun toast(s: String) = Toast.makeText(act, s, Toast.LENGTH_LONG).show()
@@ -57,7 +58,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
             return
         }
         val names = VrHero.values().map { it.title + if (voice(it.ordinal).exists()) " ✓" else "" }.toTypedArray()
-        AlertDialog.Builder(act).setTitle("صدای کدام شخصیت؟").setItems(names) { _, i -> record(i) }.show()
+        AlertDialog.Builder(act).setTitle("صدای کدام شخصیت؟").setItems(names) { _, i -> record(i) }.showPersian()
     }
 
     private fun record(i: Int) {
@@ -79,7 +80,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
             }
             .setNegativeButton("لغو") { _, _ -> stop() }
             .setNeutralButton("حذف صدای قبلی") { _, _ -> stop(); voice(i).delete() }
-            .show()
+            .showPersian()
     }
 
     private fun picture(title: String, b: Bitmap, share: Boolean) {
@@ -87,7 +88,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
             .setView(ImageView(act).apply { setImageBitmap(b); adjustViewBounds = true })
             .setPositiveButton("باشه", null)
         if (share) d.setNegativeButton("ارسال") { _, _ -> x.share(b) }
-        d.show()
+        d.showPersian()
     }
 
     private fun road() {
@@ -149,7 +150,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
             .setPositiveButton("ساخت گواهی") { _, _ ->
                 val name = input.text.toString().take(20).trim()
                 if (name.isNotEmpty()) picture("گواهی بازدید", certificateBitmap(name, total, traced), true)
-            }.show()
+            }.showPersian()
     }
 
     private fun certificateBitmap(name: String, total: Int, traced: Int): Bitmap {
@@ -183,7 +184,7 @@ internal class VrFun(private val act: Activity, private val r: VrHallRenderer, p
             .setPositiveButton("ساخت مُهر") { _, _ ->
                 val name = input.text.toString().take(20).trim()
                 if (name.isNotEmpty()) picture("مُهر شما", sealBitmap(x.cuneiform(name).toString(), name), true)
-            }.show()
+            }.showPersian()
     }
 
     /** اثر غلتیدهٔ مُهر روی گِل: نقش ماه و نخل و نام به خط میخی. */

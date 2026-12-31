@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.wordgame.puzzle
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Dialog
 import android.content.Intent
 import android.graphics.Bitmap
@@ -435,7 +436,7 @@ class PicturePuzzleDialog private constructor(
                 onPicked(models[i])
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun imageRow(img: PuzzleImage): View {
@@ -566,7 +567,7 @@ class PicturePuzzleDialog private constructor(
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     // ───────────────────────── عکس خودِ کاربر ─────────────────────────
@@ -623,7 +624,7 @@ class PicturePuzzleDialog private constructor(
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun importDone(bmp: Bitmap, title: String?) {
@@ -657,17 +658,17 @@ class PicturePuzzleDialog private constructor(
                             if (t.isNotEmpty()) { PuzzleStore.renameCustom(act, img.id, t); renderMenu() }
                         }
                         .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                        .show()
+                        .showPersian()
                 } else {
                     AlertDialog.Builder(act)
                         .setMessage(AppLang.t("این عکس از جورچین‌ها حذف شود؟", "Remove this picture from the puzzles?"))
                         .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> PuzzleStore.removeCustom(act, img.id); renderMenu() }
                         .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                        .show()
+                        .showPersian()
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     // ───────────────────────── شروع و بازی ─────────────────────────
@@ -831,7 +832,7 @@ class PicturePuzzleDialog private constructor(
                 renderPlay(img, bmp, chosen, null)
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun savePlay() {

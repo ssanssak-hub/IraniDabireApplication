@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.graphics.Color
 import android.graphics.Typeface
 import android.content.ClipData
@@ -154,7 +155,7 @@ object ShortcutSettingsDialog {
                     }
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }
 
         fun showAddPicker() {
@@ -306,7 +307,7 @@ object ShortcutSettingsDialog {
                     if (added.isNotEmpty()) commit(cfg.copy(keys = cfg.keys + added))
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }
 
         render = {
@@ -499,7 +500,7 @@ object ShortcutSettingsDialog {
                         .setMessage(AppLang.t("میانبر سفارشی «${s.label}» برای همیشه پاک شود؟", "Permanently delete the custom shortcut “${s.label}”?"))
                         .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> remove() }
                         .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                        .show()
+                        .showPersian()
                 })
                 content.addView(row)
             }
@@ -529,7 +530,7 @@ object ShortcutSettingsDialog {
                             commit(cfg.copy(keys = ShortcutsManager.DEFAULT_KEYS))
                         }
                         .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                        .show()
+                        .showPersian()
                 }.also {
                     it.layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,

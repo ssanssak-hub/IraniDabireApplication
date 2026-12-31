@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -41,14 +42,14 @@ object AssistantPrefs {
 object AssistantUi {
     fun help(act: Activity, examples: List<String>) {
         AlertDialog.Builder(act).setTitle(AppLang.t("اینجا چی بگم؟", "What can I say?"))
-            .setItems(examples.toTypedArray(), null).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+            .setItems(examples.toTypedArray(), null).setPositiveButton(AppLang.t("باشه", "OK"), null).showPersian()
             // بدون لمس هم بسته شود تا گوش‌دادن ادامه پیدا کند
             .also { d -> d.window?.decorView?.postDelayed({ if (d.isShowing && !act.isFinishing) d.dismiss() }, 12_000) }
     }
 
     fun answer(act: Activity, text: String) {
         val d = AlertDialog.Builder(act).setTitle(AppLang.t("راهنما", "Guide")).setMessage(text)
-            .setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+            .setPositiveButton(AppLang.t("باشه", "OK"), null).showPersian()
         d.window?.decorView?.postDelayed({ if (d.isShowing && !act.isFinishing) d.dismiss() }, 12_000)
     }
 
@@ -60,7 +61,7 @@ object AssistantUi {
             .setPositiveButton(AppLang.t("نصب مدل", "Install model")) { _, _ ->
                 act.startActivity(Intent().setClassName(act, "com.example.persianfontkeyboard.dictionary.SttEngineActivity"))
             }
-            .setNegativeButton(AppLang.t("بعداً", "Later"), null).show()
+            .setNegativeButton(AppLang.t("بعداً", "Later"), null).showPersian()
     }
 
     fun settings(act: Activity, examples: List<String>, tutorial: () -> Unit, testMic: () -> Unit,
@@ -119,7 +120,7 @@ object AssistantUi {
             val on = AssistantPrefs.flag(act, "enabled", false)
             if (on && (practise || !AssistantPrefs.flag(act, "tutorialDone", false))) tutorial()
         }
-        d.show()
+        d.showPersian()
     }
 
     private fun learned(act: Activity) {
@@ -128,7 +129,7 @@ object AssistantUi {
         val d = AlertDialog.Builder(act).setTitle("برای حذف، روی جمله بزنید").setNegativeButton("بستن", null)
         if (items.isEmpty()) d.setMessage("هنوز جمله‌ای یاد نگرفته‌ام")
         else d.setItems(items.map { "${it.key} ← ${it.value}" }.toTypedArray()) { _, i -> store.remove(items[i].key); learned(act) }
-        d.show()
+        d.showPersian()
     }
 
     private fun unknown(act: Activity) {
@@ -140,6 +141,6 @@ object AssistantUi {
             .setNeutralButton(AppLang.t("فرستادن", "Send")) { _, _ ->
                 act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log), null))
             }
-        d.show()
+        d.showPersian()
     }
 }

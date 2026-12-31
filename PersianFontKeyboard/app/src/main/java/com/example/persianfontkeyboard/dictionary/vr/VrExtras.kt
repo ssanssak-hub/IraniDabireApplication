@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary.vr
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -152,7 +153,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         val i = VrCharacters.STATUES.indexOfFirst { kotlin.math.hypot(x - it[0], z - it[1]) < 2f }
         if (i < 0) return info("گفت‌وگو", "اول کنار یکی از تندیس‌ها بایستید.")
         AlertDialog.Builder(act).setTitle(VrHero.values()[i].title)
-            .setItems(arrayOf("کیستی؟", answers[i].first)) { _, k -> say(i, if (k == 0) intros[i] else answers[i].second) }.show()
+            .setItems(arrayOf("کیستی؟", answers[i].first)) { _, k -> say(i, if (k == 0) intros[i] else answers[i].second) }.showPersian()
     }
 
     private fun journal() {
@@ -200,7 +201,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     }
 
     private fun choose(title: String, items: List<Pair<String, () -> Unit>>) {
-        AlertDialog.Builder(act).setTitle(title).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        AlertDialog.Builder(act).setTitle(title).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.showPersian()
     }
 
     fun showGuide() = info("راهنمای تالار",
@@ -239,13 +240,13 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
     }
 
     fun info(title: String, text: String) {
-        AlertDialog.Builder(act).setTitle(title).setMessage(text).setPositiveButton("باشه", null).show()
+        AlertDialog.Builder(act).setTitle(title).setMessage(text).setPositiveButton("باشه", null).showPersian()
     }
 
     private fun askName() {
         val input = EditText(act).apply { hint = "نام شما"; maxLines = 1 }
         AlertDialog.Builder(act).setTitle("نام من به خط میخی").setView(input)
-            .setPositiveButton("ساخت لوح") { _, _ -> tablet(input.text.toString().take(20).trim()) }.show()
+            .setPositiveButton("ساخت لوح") { _, _ -> tablet(input.text.toString().take(20).trim()) }.showPersian()
     }
 
     private fun tablet(name: String) {
@@ -261,7 +262,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         p.textSize = 52f; c.drawText(name, 512f, 500f, p)
         val view = android.widget.ImageView(act).apply { setImageBitmap(b); adjustViewBounds = true }
         AlertDialog.Builder(act).setView(view).setPositiveButton("ذخیره / ارسال") { _, _ -> share(b) }
-            .setNegativeButton("بستن", null).show()
+            .setNegativeButton("بستن", null).showPersian()
     }
 
     /** آوانگاری تقریبی؛ خط پارسی باستان همهٔ صداهای امروز را ندارد. */
@@ -356,7 +357,7 @@ internal class VrExtras(private val act: Activity, private val r: VrHallRenderer
         val options = q[i].second.shuffled()
         AlertDialog.Builder(act).setTitle(q[i].first).setItems(options.toTypedArray()) { _, k ->
             quiz(i + 1, score + if (options[k] == q[i].second[0]) 1 else 0)
-        }.show()
+        }.showPersian()
     }
 
     private fun tone(data: ShortArray, loop: Boolean): AudioTrack? = runCatching {

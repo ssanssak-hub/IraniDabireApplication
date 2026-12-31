@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Context
 import android.widget.Button
@@ -228,6 +229,6 @@ object DabirehWrite {
         AlertDialog.Builder(act).setTitle("نوشتن با دبیره ایرانی").setView(box)
             .setPositiveButton("ذخیره") { _, _ ->
                 prefs(act).edit().putString("phrases", phrases.text.toString()).putString("say", say.text.toString()).apply()
-            }.setNegativeButton("لغو", null).show()
+            }.setNegativeButton("لغو", null).showPersian()
     }
 }

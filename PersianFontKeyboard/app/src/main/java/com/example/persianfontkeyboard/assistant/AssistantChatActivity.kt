@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import com.example.persianfontkeyboard.tvradio.TvRadioModule
 
 import com.example.persianfontkeyboard.FreeDesignActivity
@@ -119,7 +120,7 @@ class AssistantChatActivity : ComponentActivity() {
                 tutor = langs[i].first
                 voice.stop(); voice.lang = langs[i].second; voice.toggle()
                 status.text = "حالت معلم ${langs[i].first}؛ برای خروج، از منوی + دوباره بزنید"
-            }.show()
+            }.showPersian()
     }
 
     /** گفت‌وگویی که اکنون روی صفحه است (برای پیش‌نویس). */
@@ -339,12 +340,12 @@ class AssistantChatActivity : ComponentActivity() {
             val box = EditText(this)
             android.app.AlertDialog.Builder(this).setTitle("دستور تازه").setView(box)
                 .setPositiveButton("ذخیره") { _, _ -> box.text.toString().trim().let { if (it.isNotEmpty()) savePrompts(list + it) } }
-                .setNegativeButton("لغو", null).show()
+                .setNegativeButton("لغو", null).showPersian()
             true
         }
         menu.menu.add("حذف دستور…").setOnMenuItemClickListener {
             android.app.AlertDialog.Builder(this).setTitle("کدام حذف شود؟")
-                .setItems(list.toTypedArray()) { _, i -> savePrompts(list - list[i]) }.show()
+                .setItems(list.toTypedArray()) { _, i -> savePrompts(list - list[i]) }.showPersian()
             true
         }
         menu.show()
@@ -977,7 +978,7 @@ class AssistantChatActivity : ComponentActivity() {
             } else local(question, runCatching(command.run).getOrElse { "انجام نشد: ${it.message}" })
         }
         if (command.sensitive) AlertDialog.Builder(this).setMessage("«${command.example}» انجام شود؟")
-            .setPositiveButton("بله") { _, _ -> run() }.setNegativeButton("نه", null).show()
+            .setPositiveButton("بله") { _, _ -> run() }.setNegativeButton("نه", null).showPersian()
         else run()
         return true
     }

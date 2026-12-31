@@ -91,7 +91,8 @@ object PhysicalInputHook : Application.ActivityLifecycleCallbacks, PhysicalInput
         for (ref in hiders) {
             val h = ref.get() ?: continue
             try {
-                if (hasKb && auto) h.hideForPhysicalKeyboard() else if (!hasKb) h.restoreAfterPhysicalKeyboard()
+                // اگر کیبورد قطع شده یا کاربر «پنهان کردن خودکار» را خاموش کرده، کیبورد روی صفحه برگردد
+                if (hasKb && auto) h.hideForPhysicalKeyboard() else h.restoreAfterPhysicalKeyboard()
             } catch (_: Throwable) {
             }
         }
@@ -155,12 +156,16 @@ object PhysicalInputHook : Application.ActivityLifecycleCallbacks, PhysicalInput
     // ───────────── کیبورد فیزیکی ─────────────
 
     /** رویداد کلید قبل از رسیدن به صفحه؛ true = مصرف شد. */
-    internal fun onKey(act: Activity, ev: KeyEvent): Boolean {
+    internal fun onKey(act: Activity, ev: KeyEvent, focused: View? = act.currentFocus): Boolean {
         if (!PhysicalInputPrefs.enabled(act)) return false
         if ((ev.flags and KeyEvent.FLAG_SOFT_KEYBOARD) != 0) return false
         if (!PhysicalInputManager.isPhysicalKeyboard(ev.device)) return false
 
         val down = ev.action == KeyEvent.ACTION_DOWN
+        // تکرارِ میان‌بری که مصرف شده (Ctrl+Space یا Caps Lock نگه‌داشته) نباید به کادر متن برسد
+        if (down && ev.repeatCount > 0 && ev.keyCode in consumedDown &&
+            (ev.isCtrlPressed || ev.keyCode == KeyEvent.KEYCODE_CAPS_LOCK)
+        ) return true
         val up = ev.action == KeyEvent.ACTION_UP
 
         // رها کردن کلیدی که فشارش را خودمان مصرف کرده بودیم
@@ -191,7 +196,9 @@ object PhysicalInputHook : Application.ActivityLifecycleCallbacks, PhysicalInput
         if (!down) return false
         if (!PhysicalInputPrefs.persianActive(act)) return false
         if (ev.isCtrlPressed || ev.isAltPressed || ev.isMetaPressed) return false
-        val f = act.currentFocus as? EditText ?: return false
+        val f = focused as? EditText ?: return false
+        // با NumLock خاموش، صفحه‌شمار کلید جهت‌نماست نه عدد
+        if (ev.keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 && !ev.isNumLockOn) return false
         if (!isTextTarget(f)) return false
         val s = PersianKeyLayout.map(
             ev.keyCode, ev.isShiftPressed,
@@ -205,8 +212,25 @@ object PhysicalInputHook : Application.ActivityLifecycleCallbacks, PhysicalInput
     /** فقط کادرهای متنی؛ نه عددی، نه تلفن، نه تاریخ. */
     private fun isTextTarget(f: EditText): Boolean {
         if (!f.isEnabled || f.keyListener == null) return false
-        val cls = f.inputType and InputType.TYPE_MASK_CLASS
-        return cls == InputType.TYPE_CLASS_TEXT || cls == 0
+        return PersianTargetRule.accepts(f.inputType)
+    }
+
+    /**
+     * پنجره‌های کوچک (دیالوگ) پنجرهٔ جدا دارند و پوشش Activity به آن‌ها نمی‌رسد؛
+     * بعد از show() این را صدا بزنید تا چیدمان فارسی و میان‌بر زبان در دیالوگ هم کار کند.
+     */
+    fun attachDialog(dialog: android.app.Dialog) {
+        try {
+            var c: Context? = dialog.context
+            while (c != null && c !is Activity) c = (c as? android.content.ContextWrapper)?.baseContext
+            val act = c as? Activity ?: return
+            val w = dialog.window ?: return
+            val base = w.callback ?: return
+            // دوبار پوشاندن یعنی هر کلید دوبار پردازش شود
+            if (base is HookCallback) return
+            w.callback = HookCallback(base, act) { dialog.currentFocus }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun insert(tv: EditText, s: String) {
@@ -262,10 +286,14 @@ object PhysicalInputHook : Application.ActivityLifecycleCallbacks, PhysicalInput
      * همهٔ متدها به Callback اصلی می‌روند؛ فقط dispatchKeyEvent پیش از آن بررسی می‌شود.
      * متدهای پیش‌فرض (default) هم صریح نوشته شده‌اند تا مطمئن باشیم همه به اصلی می‌رسند.
      */
-    internal class HookCallback(private val base: Window.Callback, private val act: Activity) : Window.Callback {
+    internal class HookCallback(
+        private val base: Window.Callback,
+        private val act: Activity,
+        private val focus: () -> View? = { act.currentFocus }
+    ) : Window.Callback {
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-            val handled = try { PhysicalInputHook.onKey(act, event) } catch (_: Throwable) { false }
+            val handled = try { PhysicalInputHook.onKey(act, event, focus()) } catch (_: Throwable) { false }
             return handled || base.dispatchKeyEvent(event)
         }
 

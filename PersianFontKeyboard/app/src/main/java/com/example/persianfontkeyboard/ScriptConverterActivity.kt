@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -1499,7 +1500,7 @@ class ScriptConverterActivity : AppCompatActivity() {
 
                 }
             }
-            .show()
+            .showPersian()
     }
 
     // ---------------------------------------------------------------------------------
@@ -1602,7 +1603,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                 )
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun createNameCard(
@@ -1696,7 +1697,7 @@ class ScriptConverterActivity : AppCompatActivity() {
                             }
                         }
                         .setNegativeButton(AppLang.t("بستن", "Close"), null)
-                        .show()
+                        .showPersian()
                 }
             }
         } catch (e: Exception) {
@@ -1868,7 +1869,7 @@ class ScriptConverterActivity : AppCompatActivity() {
             .setTitle(AppLang.t("خروجی جدول (مثل فرهنگ واژگان)", "Table export (like the dictionary)"))
             .setItems(formats.map { LearnConverterExport.title(it) }.toTypedArray()) { _, which -> exportTable(formats[which]) }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun exportTable(format: ExportFormat) {

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -105,7 +106,7 @@ object MultimediaThemeUi {
             setPadding((16 * d).toInt(), 0, 0, 0)
         })
         val dialog = AlertDialog.Builder(activity).setView(row).setCancelable(false).create()
-        dialog.show()
+        dialog.showPersian()
         start { result ->
             runCatching { dialog.dismiss() }
             if (activity.isFinishing || activity.isDestroyed) return@start

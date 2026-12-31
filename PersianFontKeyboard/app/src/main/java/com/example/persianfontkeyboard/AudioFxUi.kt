@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -64,7 +65,7 @@ object AudioFxUi {
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     /** از کاربر یک نام می‌گیرد (برای «ذخیرهٔ تنظیمات فعلی به‌عنوان افکت»). */
@@ -88,7 +89,7 @@ object AudioFxUi {
                 else onName(t)
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     /** پنجرهٔ ساخت افکت تازه. پس از ذخیره، [onCreated] با افکت جدید صدا زده می‌شود. */
@@ -172,7 +173,7 @@ object AudioFxUi {
             .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
-        dlg.show()
+        dlg.showPersian()
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { btn ->
             val title = name.text.toString().trim()
             if (title.isEmpty()) {
@@ -248,10 +249,10 @@ object AudioFxUi {
                         onDeleted(f.id)
                     }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .show()
+                    .showPersian()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     /** زنجیرهٔ فیلتر را روی یک صدای آزمایشی کوتاه اجرا می‌کند تا معلوم شود معتبر است. */

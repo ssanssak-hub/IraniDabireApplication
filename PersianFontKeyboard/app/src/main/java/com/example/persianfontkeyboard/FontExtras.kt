@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -45,7 +46,7 @@ object FontExtras {
                         onChanged()
                     }
                 }
-            }.show()
+            }.showPersian()
     }
 
     private fun preview(act: Activity, file: String) {
@@ -76,6 +77,6 @@ object FontExtras {
             .setTitle(FontManager.displayName(file))
             .setView(ScrollView(act).apply { addView(box) })
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 }

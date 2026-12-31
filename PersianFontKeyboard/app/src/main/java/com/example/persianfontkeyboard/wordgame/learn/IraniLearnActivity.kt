@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.wordgame.learn
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.ClipData
@@ -955,7 +956,7 @@ class IraniLearnActivity : AppCompatActivity() {
             }
             .setNeutralButton("پاک‌کردن پیشرفت") { _, _ -> LearnSettings.resetProgress(this); if (screen == Screen.HOME) showHome() }
             .setNegativeButton("بستن", null)
-            .show()
+            .showPersian()
     }
 
     private fun numberBox(v: Int): EditText = EditText(this).apply {
@@ -1320,7 +1321,7 @@ class IraniLearnActivity : AppCompatActivity() {
         }
         lay.addView(eFa); lay.addView(eKeys); lay.addView(addBtn); lay.addView(msg); lay.addView(list)
         refresh()
-        AlertDialog.Builder(ctx).setTitle("استثناهای من").setView(ScrollView(ctx).also { it.addView(lay) }).setPositiveButton("بستن", null).show()
+        AlertDialog.Builder(ctx).setTitle("استثناهای من").setView(ScrollView(ctx).also { it.addView(lay) }).setPositiveButton("بستن", null).showPersian()
     }
 
     /** خروجی دبیره؛ لمس هر واژه پنجرهٔ ثبت استثنا را با همان واژه باز می‌کند. */
@@ -1361,7 +1362,7 @@ class IraniLearnActivity : AppCompatActivity() {
                 LearnSettings.setRuleList(this, man, (if (man) DabirehCore.defaultNotMan else DabirehCore.defaultKeepYe).joinToString(" "))
                 runConvert(false)
             }
-            .setNegativeButton("لغو", null).show()
+            .setNegativeButton("لغو", null).showPersian()
     }
 
     /** حرف P در برچسب با فونت پیش‌فرض اپلیکیشن (دبیره ایرانی). */
@@ -1400,7 +1401,7 @@ class IraniLearnActivity : AppCompatActivity() {
         val tv = st.label(dabirehMarked(text), 14f).apply { setPadding(dp(18), dp(10), dp(18), dp(10)) }
         AlertDialog.Builder(this).setTitle(withAppP("راهنمای حرف P"))
             .setView(ScrollView(this).also { it.addView(tv) })
-            .setPositiveButton("بستن", null).show()
+            .setPositiveButton("بستن", null).showPersian()
     }
 
     /** برای هر مورد واژهٔ دوگانه: دکمهٔ گزینش همان مورد. */
@@ -1429,9 +1430,9 @@ class IraniLearnActivity : AppCompatActivity() {
             .setItems(labels) { _, i -> picks[n] = i; runConvert(false) }
             .setNeutralButton("همیشه…") { _, _ ->
                 AlertDialog.Builder(this).setTitle("پیش‌فرض همیشگی «$word»")
-                    .setItems(labels) { _, i -> LearnSettings.setHomograph(this, word, i); picks.remove(n); runConvert(false) }.show()
+                    .setItems(labels) { _, i -> LearnSettings.setHomograph(this, word, i); picks.remove(n); runConvert(false) }.showPersian()
             }
-            .setNegativeButton("لغو", null).show()
+            .setNegativeButton("لغو", null).showPersian()
     }
 
     /** تبدیل خودکار هنگام نوشتن؛ [rewrite] = تبدیل‌های خودکار را در خودِ کادر هم بنویس. */

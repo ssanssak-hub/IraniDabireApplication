@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.view.inputmethod.EditorInfo
 import android.content.Intent
 import android.content.SharedPreferences
@@ -837,7 +838,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
             .setTitle(AppLang.t("تنظیمات نوشته، میان‌برها و کیبورد", "Text, shortcut and keyboard settings"))
             .setItems(items) { _, which ->
                 if (which == 7) SettingsSearch.show(this, items.take(7)) { open(it) } else open(which)
-            }.show()
+            }.showPersian()
     }
 
     /**
@@ -965,7 +966,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                 AppLang.t("انصراف", "Cancel"),
                 null
             )
-            .show()
+            .showPersian()
     }
 
     /**
@@ -1593,7 +1594,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                                 )
                                 2 -> toggleFocusMode()
                             }
-                        }.show()
+                        }.showPersian()
                 }
 
                 R.id.nav_handwriting_word ->
@@ -1640,7 +1641,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                             }
                         }
                         .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                        .show()
+                        .showPersian()
                 }
 
                 R.id.nav_script_converter ->
@@ -1963,7 +1964,7 @@ R.id.nav_backup ->
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
             .create()
 
-        dialog.show()
+        dialog.showPersian()
     }
 
     /** متن کادر اصلی را همین حالا (همگام) ذخیره می‌کند؛ پیش از راه‌اندازی مجدد برنامه. */
@@ -2056,7 +2057,7 @@ R.id.nav_backup ->
                     Toast.makeText(this, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }
 
         fun nothingToDelete(): Boolean {
@@ -2182,7 +2183,7 @@ R.id.nav_backup ->
             .setTitle(AppLang.t("تاریخچه کاراکترها", "Character history"))
             .setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     /** با لمس هر مورد، آن به ابتدای فهرست محبوب‌ها می‌رود. */
@@ -2200,7 +2201,7 @@ R.id.nav_backup ->
                 showReorderFavorites()
             }
             .setPositiveButton(AppLang.t("تمام", "Done"), null)
-            .show()
+            .showPersian()
     }
 
     private fun showPickCharsToDeleteDialog(onChanged: () -> Unit = {}) {
@@ -2281,10 +2282,10 @@ R.id.nav_backup ->
                         ).show()
                     }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .show()
+                    .showPersian()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun confirmRestore() {
@@ -2300,7 +2301,7 @@ R.id.nav_backup ->
                 )
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun openSavedTexts() {

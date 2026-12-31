@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.print
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.ClipboardManager
@@ -535,7 +536,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun applyProfile(name: String) {
@@ -565,7 +566,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun manageProfile(names: List<String>) {
@@ -590,14 +591,14 @@ class PrintSystemActivity : AppCompatActivity() {
                                     updateProfileLabel()
                                 }
                                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                                .show()
+                                .showPersian()
                         }
                     }
                     .setNegativeButton(AppLang.t("بستن", "Close"), null)
-                    .show()
+                    .showPersian()
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun updateTabs() {
@@ -694,7 +695,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     .setTitle(label.take(70))
                     .setMessage(h)
                     .setPositiveButton(AppLang.t("فهمیدم", "Got it"), null)
-                    .show()
+                    .showPersian()
             }
         }
     }
@@ -1418,7 +1419,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     sliceResult = null
                     renderSliceResult(null)
                     applyMeshToUi()
-                    AlertDialog.Builder(this).setTitle(AppLang.t("جهت‌یابی خودکار", "Auto-orientation")).setMessage(r.text).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+                    AlertDialog.Builder(this).setTitle(AppLang.t("جهت‌یابی خودکار", "Auto-orientation")).setMessage(r.text).setPositiveButton(AppLang.t("باشه", "OK"), null).showPersian()
                 }
             } catch (e: Throwable) {
                 PrintLog.e(this, "autoOrient", e)
@@ -1437,7 +1438,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 handler.post {
                     val b = AlertDialog.Builder(this).setTitle(AppLang.t("سلامت مش", "Mesh health")).setMessage(r.describe()).setNegativeButton(AppLang.t("بستن", "Close"), null)
                     if (!r.watertight) b.setPositiveButton(AppLang.t("تعمیر خودکار", "Auto-repair")) { _, _ -> repairMesh() }
-                    b.show()
+                    b.showPersian()
                 }
             } catch (e: Throwable) {
                 handler.post { Toast.makeText(this, e.message ?: AppLang.t("بررسی ناموفق بود", "The check failed"), Toast.LENGTH_LONG).show() }
@@ -1463,7 +1464,7 @@ class PrintSystemActivity : AppCompatActivity() {
                         .setTitle(AppLang.t("نتیجهٔ تعمیر", "Repair result"))
                         .setMessage(res.log.joinToString("\n") { "• $it" } + "\n\n" + res.after.describe())
                         .setPositiveButton(AppLang.t("باشه", "OK"), null)
-                        .show()
+                        .showPersian()
                 }
             } catch (e: Throwable) {
                 handler.post { Toast.makeText(this, e.message ?: AppLang.t("تعمیر ناموفق بود", "The repair failed"), Toast.LENGTH_LONG).show() }
@@ -1490,7 +1491,7 @@ class PrintSystemActivity : AppCompatActivity() {
             .setView(holder)
             .setCancelable(false)
             .setNegativeButton(AppLang.t("لغو", "Cancel")) { _, _ -> sliceCancel = true }
-            .show()
+            .showPersian()
         val dir = getExternalFilesDir(null) ?: filesDir
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val base = m.name.substringBeforeLast('.').ifBlank { "model" }
@@ -1568,7 +1569,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 .setMessage((listOf(AppLang.t("صفحهٔ چاپگر خالی و آماده است؟", "Is the printer bed clear and ready?")) + r.warnings.map { "⚠ $it" }).joinToString("\n\n"))
                 .setPositiveButton(AppLang.t("ارسال و شروع", "Send and start")) { _, _ -> send() }
                 .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                .show()
+                .showPersian()
         }
     }
 
@@ -1667,7 +1668,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun saveProfile() {
@@ -1717,7 +1718,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 val n = e.text.toString().trim()
                 if (n.isNotEmpty()) { ColorProfiles.save(this, n, s2d); Toast.makeText(this, AppLang.t("پروفایل رنگ ذخیره شد", "Color profile saved"), Toast.LENGTH_SHORT).show() }
             }
-            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).show()
+            .setNegativeButton(AppLang.t("انصراف", "Cancel"), null).showPersian()
     }
 
     private fun pickColorProfile() {
@@ -1729,8 +1730,8 @@ class PrintSystemActivity : AppCompatActivity() {
                 .setItems(arrayOf(AppLang.t("اعمال", "Apply"), AppLang.t("حذف", "Delete"))) { _, w ->
                     if (w == 0) { if (ColorProfiles.load(this, n, s2d)) { changed(); showKind() } }
                     else { ColorProfiles.delete(this, n) }
-                }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
-        }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+                }.setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
+        }.setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 
     private fun runBatch(i: Int) {
@@ -1750,7 +1751,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 .setMessage(e.message ?: "")
                 .setPositiveButton(AppLang.t("رد شدن و ادامه", "Skip and continue")) { _, _ -> runBatch(i + 1) }
                 .setNegativeButton(AppLang.t("توقف", "Stop"), null)
-                .show()
+                .showPersian()
             return
         }
         PrintHelper.printSource(this, src, s, name, !isPdf, make) {
@@ -1760,7 +1761,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     .setMessage(AppLang.t("پنجرهٔ چاپ «$name» بسته شد. فایل بعدی چاپ شود؟", "The print window for “$name” was closed. Print the next file?"))
                     .setPositiveButton(AppLang.t("بله، ادامه", "Yes, continue")) { _, _ -> runBatch(i + 1) }
                     .setNegativeButton(AppLang.t("توقف", "Stop"), null)
-                    .show()
+                    .showPersian()
             }
         }
     }
@@ -1874,7 +1875,7 @@ class PrintSystemActivity : AppCompatActivity() {
             .setTitle(AppLang.t("انتخاب فایل", "Choose file"))
             .setItems(shown.map { it.name }.toTypedArray()) { _, i -> onPick(Uri.fromFile(shown[i])) }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     // =============================================================================
@@ -2409,7 +2410,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun laserWifi() {
@@ -2422,7 +2423,7 @@ class PrintSystemActivity : AppCompatActivity() {
             .setMessage(AppLang.t("پیش از شروع مطمئن شوید: ماده درست جا افتاده، فوکوس تنظیم است، عینک ایمنی دارید و کسی کنار دستگاه نیست. هر لحظه می‌توانید «لغو» را بزنید.", "Before starting make sure: the material is positioned, the focus is set, you wear eye protection and nobody is near the machine. You can tap “Cancel” at any moment."))
             .setPositiveButton(AppLang.t("شروع", "Start")) { _, _ -> laserExport { f, r -> laserStream(f, r) } }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun laserStream(f: File, r: LaserResult) {
@@ -2441,7 +2442,7 @@ class PrintSystemActivity : AppCompatActivity() {
             .setView(holder)
             .setCancelable(false)
             .setNegativeButton(AppLang.t("لغو و توقف", "Cancel and stop")) { _, _ -> laserCancel = true }
-            .show()
+            .showPersian()
         val host = sl.tcpHost
         val port = sl.tcpPort
         val grbl = sl.dialect == GcodeDialect.GRBL
@@ -2465,7 +2466,7 @@ class PrintSystemActivity : AppCompatActivity() {
                     Toast.makeText(this, AppLang.t("✔ همهٔ خط‌ها به دستگاه رسید", "✔ All lines reached the machine"), Toast.LENGTH_LONG).show()
                     PrintStore.addHistory(this, jobTitle(), PrintKind.LASER, AppLang.t("Wi-Fi · ${r.lines} خط", "Wi-Fi · ${r.lines} lines"))
                 } else {
-                    AlertDialog.Builder(this).setTitle(AppLang.t("ارسال کامل نشد", "Sending didn't finish")).setMessage(err).setPositiveButton(AppLang.t("باشه", "OK"), null).show()
+                    AlertDialog.Builder(this).setTitle(AppLang.t("ارسال کامل نشد", "Sending didn't finish")).setMessage(err).setPositiveButton(AppLang.t("باشه", "OK"), null).showPersian()
                 }
             }
         }.start()
@@ -2495,7 +2496,7 @@ class PrintSystemActivity : AppCompatActivity() {
             .setMessage(AppLang.t("ماده درست جا افتاده، فوکوس تنظیم است، عینک ایمنی دارید و کسی مراقب دستگاه است؟", "Is the material positioned, the focus set, are you wearing eye protection and is someone watching the machine?"))
             .setPositiveButton(AppLang.t("ارسال و شروع", "Send and start")) { _, _ -> send() }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun laserFrame() {
@@ -2604,7 +2605,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     private fun afterPreset() {
@@ -2633,7 +2634,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun askDeletePreset(users: List<String>) {
@@ -2644,7 +2645,7 @@ class PrintSystemActivity : AppCompatActivity() {
                 Toast.makeText(this, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-            .show()
+            .showPersian()
     }
 
     private fun showHistory() {
@@ -2660,7 +2661,7 @@ class PrintSystemActivity : AppCompatActivity() {
             .setItems(lines.toTypedArray(), null)
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .setNeutralButton(AppLang.t("پاک کردن تاریخچه", "Clear history")) { _, _ -> PrintStore.clearHistory(this) }
-            .show()
+            .showPersian()
     }
 
     private fun confirmReset() {
@@ -2677,6 +2678,6 @@ class PrintSystemActivity : AppCompatActivity() {
                 afterPreset()
             }
             .setNegativeButton(AppLang.t("خیر", "No"), null)
-            .show()
+            .showPersian()
     }
 }

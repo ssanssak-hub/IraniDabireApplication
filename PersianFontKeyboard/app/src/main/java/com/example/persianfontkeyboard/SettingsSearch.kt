@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.text.Editable
@@ -44,6 +45,6 @@ object SettingsSearch {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun afterTextChanged(s: Editable?) = filter(s?.toString().orEmpty())
         })
-        dialog.show()
+        dialog.showPersian()
     }
 }

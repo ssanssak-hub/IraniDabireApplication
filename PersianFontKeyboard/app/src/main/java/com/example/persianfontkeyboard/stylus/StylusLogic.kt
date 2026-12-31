@@ -51,6 +51,14 @@ class StrokeStore<T> {
         redoStack.clear()
     }
 
+    /** چند خط با هم (مثلاً خط و قرینه‌هایش)؛ با یک «برگرداندن» همه برمی‌گردند. */
+    fun addAll(list: List<T>) {
+        if (list.isEmpty()) return
+        val entries = list.map { items.add(it); items.lastIndex to it }
+        undoStack.add(Op(true, entries))
+        redoStack.clear()
+    }
+
     /** حذف چند خط (مقایسه با هویت شیء)؛ یک عملیات برگشت‌پذیر ثبت می‌شود. */
     fun remove(targets: Collection<T>) {
         if (targets.isEmpty()) return

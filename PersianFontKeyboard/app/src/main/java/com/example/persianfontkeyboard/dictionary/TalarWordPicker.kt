@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.dictionary
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.AlertDialog
 import android.text.Editable
 import android.text.TextWatcher
@@ -61,6 +62,6 @@ object TalarWordPicker {
                 }
             }
         })
-        dialog.show()
+        dialog.showPersian()
     }
 }

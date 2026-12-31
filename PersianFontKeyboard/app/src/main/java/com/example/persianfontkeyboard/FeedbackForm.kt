@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -195,7 +196,7 @@ class FeedbackForm(private val act: Activity, private val root: View) {
             .setItems(titles) { _, i -> message.setText(items.getJSONObject(i).optString("b")) }
             .setNeutralButton(AppLang.t("پاک کردن تاریخچه", "Clear history")) { _, _ -> prefs.edit().remove("history").apply() }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     /** ارسال ایمیل؛ اگر برنامهٔ ایمیل نباشد false برمی‌گرداند و متن از دست نمی‌رود. */

@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.assistant
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -74,7 +75,7 @@ class RoutineTransferActivity : ComponentActivity() {
         val image = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         for (x in 0 until size) for (y in 0 until size) image.setPixel(x, y, if (bits.get(x, y)) Color.BLACK else Color.WHITE)
         AlertDialog.Builder(this).setView(ImageView(this).apply { setImageBitmap(image); adjustViewBounds = true })
-            .setPositiveButton("بستن", null).setOnDismissListener { finish() }.show()
+            .setPositiveButton("بستن", null).setOnDismissListener { finish() }.showPersian()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,7 +93,7 @@ class RoutineTransferActivity : ComponentActivity() {
                 val input = EditText(this).apply { hint = "متن پشتیبان را اینجا بچسبانید" }
                 AlertDialog.Builder(this).setView(input)
                     .setPositiveButton("وارد کردن") { _, _ -> report { imported(input.text.toString()) } }
-                    .setNegativeButton("لغو", null).setOnDismissListener { finish() }.show()
+                    .setNegativeButton("لغو", null).setOnDismissListener { finish() }.showPersian()
             }
         }
     }
@@ -107,7 +108,7 @@ class RoutineTransferActivity : ComponentActivity() {
             }
             AlertDialog.Builder(c).setTitle("پشتیبان و اشتراک").setItems(items.map { it.first }.toTypedArray()) { _, i ->
                 c.startActivity(Intent(c, RoutineTransferActivity::class.java).putExtra(MODE, items[i].second).putExtra(ONLY, only))
-            }.show()
+            }.showPersian()
         }
     }
 }

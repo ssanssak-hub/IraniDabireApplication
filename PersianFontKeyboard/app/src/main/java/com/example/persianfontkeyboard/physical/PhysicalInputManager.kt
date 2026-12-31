@@ -91,8 +91,11 @@ object PhysicalInputManager {
         return out
     }
 
-    fun hasKeyboard(c: Context): Boolean = devices(c).any { it.isKeyboard }
-    fun hasMouse(c: Context): Boolean = devices(c).any { it.isMouse }
+    // فقط خودِ دستگاه‌های ورودی؛ بدون پرس‌وجوی USB و بلوتوث (این‌ها مدام صدا زده می‌شوند)
+    fun hasKeyboard(c: Context): Boolean =
+        InputDevice.getDeviceIds().any { isPhysicalKeyboard(InputDevice.getDevice(it)) }
+    fun hasMouse(c: Context): Boolean =
+        InputDevice.getDeviceIds().any { isMouse(InputDevice.getDevice(it)) }
 
     private fun classify(d: InputDevice, usb: Set<Long>, bt: Set<String>): InputLink {
         val key = (d.vendorId.toLong() shl 16) or d.productId.toLong()

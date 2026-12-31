@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.onboarding
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -485,7 +486,7 @@ class OnboardingActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) }
         )
         val d = AlertDialog.Builder(this).setView(lay).setCancelable(false).create()
-        d.show()
+        d.showPersian()
         return d
     }
 

@@ -545,6 +545,7 @@ object MainMenuApply {
     fun show(dialog: Dialog, target: MenuTarget) {
         dialog.show()
         style(dialog, target)
+        com.example.persianfontkeyboard.physical.PhysicalInputHook.attachDialog(dialog)
     }
 
     /** برای پنجره‌ای که قبلاً با show() نشان داده شده. */

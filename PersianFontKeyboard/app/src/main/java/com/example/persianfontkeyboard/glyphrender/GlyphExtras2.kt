@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.glyphrender
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
@@ -119,7 +120,7 @@ object CalibrationUi {
             .setView(ScrollView(act).apply { addView(col) })
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .setNeutralButton(AppLang.t("بازنشانی به پیش‌فرض", "Reset to defaults")) { _, _ -> ScoreCalibration.reset(act) }
-            .show()
+            .showPersian()
     }
 }
 
@@ -155,7 +156,7 @@ object ReviewUi {
             .setPositiveButton(AppLang.t("بستن", "Close"), null)
             .apply {
                 if (all.isNotEmpty()) setNeutralButton(AppLang.t("خالی کردن صف", "Empty the queue")) { _, _ -> ReviewQueue.clear(act) }
-            }.show()
+            }.showPersian()
     }
 }
 
@@ -174,7 +175,7 @@ object PracticeSheetUi {
             .setItems(items.map { it.first }.toTypedArray()) { _, i ->
                 Toast.makeText(act, AppLang.t("در حال ساخت برگه…", "Building the sheet…"), Toast.LENGTH_SHORT).show()
                 PracticeSheetPdf.buildAndShare(act, script, items[i].second())
-            }.setNegativeButton(AppLang.t("بستن", "Close"), null).show()
+            }.setNegativeButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 }
 
@@ -249,6 +250,6 @@ object HandwritingCompareUi {
         }
         AlertDialog.Builder(act).setTitle(AppLang.t("⚖ مقایسهٔ دو دست‌خط", "⚖ Compare two handwritings"))
             .setView(ScrollView(act).apply { addView(col) })
-            .setPositiveButton(AppLang.t("بستن", "Close"), null).show()
+            .setPositiveButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 }

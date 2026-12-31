@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -187,7 +188,7 @@ object MainEditorItems {
                         Toast.makeText(ctx, AppLang.t("حذف شد", "Deleted"), Toast.LENGTH_SHORT).show()
                     }
                     .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
-                    .show()
+                    .showPersian()
             }
         }
 
@@ -223,7 +224,7 @@ object MainEditorItems {
             )
             .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
             .setNegativeButton(AppLang.t("بستن", "Close"), null)
-            .show()
+            .showPersian()
     }
 
     // ------------------------------------------------------------ حذف

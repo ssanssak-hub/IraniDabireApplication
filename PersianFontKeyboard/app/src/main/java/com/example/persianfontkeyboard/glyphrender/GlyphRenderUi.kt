@@ -1,5 +1,6 @@
 package com.example.persianfontkeyboard.glyphrender
 
+import com.example.persianfontkeyboard.physical.showPersian
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -196,7 +197,7 @@ object GlyphRenderUi {
             })
         }
         AlertDialog.Builder(ctx).setTitle(AppLang.t("شکل رندرشدهٔ حرف", "Rendered letter shape")).setView(col)
-            .setPositiveButton(AppLang.t("بستن", "Close"), null).show()
+            .setPositiveButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 
     // ───────────────────────── کارت مقایسه ─────────────────────────
@@ -468,7 +469,7 @@ object GlyphRenderUi {
         btn.setOnClickListener {
             val all = RenderScript.all()
             AlertDialog.Builder(act).setTitle(AppLang.t("خط رندر", "Render script"))
-                .setItems(all.map { it.title }.toTypedArray()) { _, i -> script = all[i]; refresh() }.show()
+                .setItems(all.map { it.title }.toTypedArray()) { _, i -> script = all[i]; refresh() }.showPersian()
         }
         panelWatchers.remove(box)?.let { box.removeTextChangedListener(it) }
         val watcher = object : android.text.TextWatcher {
@@ -499,6 +500,6 @@ object GlyphRenderUi {
         }
         AlertDialog.Builder(act).setTitle(AppLang.t("شکل رندرشدهٔ حروف — ", "Rendered letters — ") + script.title)
             .setView(android.widget.ScrollView(act).apply { addView(flow) })
-            .setPositiveButton(AppLang.t("بستن", "Close"), null).show()
+            .setPositiveButton(AppLang.t("بستن", "Close"), null).showPersian()
     }
 }
