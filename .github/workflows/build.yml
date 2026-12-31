@@ -945,6 +945,7 @@ jobs:
       # ساخت Release جدید در مخزن اصلی
       # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
+        working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
