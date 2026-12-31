@@ -44,13 +44,118 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/setup-node@v6
         with: { node-version: '22' }
+      - name: Check sync with the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # آخرین ریلیز اپلیکیشن (تگی مثل v2.6.5.447)
+          APP_TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-drafts --json tagName \
+            --jq '[.[].tagName | select(test("^v[0-9]+([.][0-9]+)+$"))][0] // ""')
+          if [ -n "$APP_TAG" ]; then git fetch --quiet --depth 1 origin "refs/tags/$APP_TAG:refs/tags/$APP_TAG"; fi
+          export APP_TAG
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          APP = "PersianFontKeyboard/app"
+          SRC = APP + "/src/main/java/com/example/persianfontkeyboard/fontstudio/"
+          ref = os.environ.get("APP_TAG", "")
+          errors = []
+
+          def read(path, at=""):
+              if at:
+                  return subprocess.check_output(["git", "show", f"{at}:{path}"]).decode("utf-8")
+              return open(path, encoding="utf-8").read()
+
+          def find(pattern, text, what):
+              m = re.search(pattern, text)
+              if not m:
+                  sys.exit(f"::error::{what} پیدا نشد؛ بررسی هماهنگی را به‌روز کنید")
+              return m.group(1)
+
+          def host(at=""):
+              """رابطی که اپلیکیشن ارائه می‌دهد: (توابع JS، توابع بومیِ لازم، توابع بومیِ موجود، نسخه)"""
+              shim = read(SRC + "FontStudioShim.kt", at)
+              bridge = read(SRC + "FontStudioBridge.kt", at)
+              api, group = set(), ""
+              for line in shim[shim.index("var H = {"):shim.index("window.FontStudioHost = H")].splitlines():
+                  m = re.match(r"( {4}| {6})(\w+):\s*(\{\s*$)?", line)
+                  if not m:
+                      continue
+                  if len(m[1]) == 4:
+                      api.add(m[2])
+                      group = m[2] if m[3] else ""
+                  elif group:
+                      api.add(group + "." + m[2])
+              need = set(re.findall(r"\bA\.(\w+)\(", shim))
+              have = set(re.findall(r"@JavascriptInterface\s+(?:override\s+)?fun\s+(\w+)", bridge))
+              ver = int(find(r"API_VERSION\s*=\s*(\d+)", bridge, "API_VERSION"))
+              return api, need, have, ver
+
+          mod = json.loads(read("createfonts/module.json"))
+
+          used = set()
+          for root, _, names in os.walk("createfonts/web"):
+              for n in names:
+                  if n.endswith((".js", ".html")):
+                      text = read(os.path.join(root, n))
+                      prefix = r"\b(?:Host|H)" if n == "app.js" else r"\bHost"
+                      for a, b in re.findall(prefix + r"\.(\w+)(?:\.(\w+))?", text):
+                          used.add(a + "." + b if a in ("appFonts", "ws") and b else a)
+
+          api, need, have, ver = host()
+          for name in sorted(used - api):
+              errors.append(f"استودیو Host.{name} را صدا می‌زند ولی اپلیکیشن آن را ندارد")
+          for name in sorted(need - have):
+              errors.append(f"FontStudioShim تابع {name} را می‌خواهد ولی در FontStudioBridge نیست")
+          if mod["hostApi"] > ver:
+              errors.append(f"hostApi استودیو ({mod['hostApi']}) از API_VERSION اپلیکیشن ({ver}) جلوتر است")
+
+          app_id = find(r'applicationId\s*=?\s*"([^"]+)"', read(APP + "/build.gradle"), "applicationId")
+          pack_id = find(r'APP_ID\s*=\s*"([^"]+)"', read("tools/fontstudio/pack.py"), "APP_ID")
+          if app_id != pack_id:
+              errors.append(f"applicationId یکی نیست: برنامه {app_id} و بسته {pack_id}")
+
+          remote = read(SRC + "FontStudioRemote.kt")
+          pack = read("tools/fontstudio/pack.py")
+          for label, value, other in (
+              ("تگ ریلیز", os.environ.get("TAG", "font-studio"), find(r"releases/download/([\w.-]+)/", remote, "تگ ریلیز")),
+              ("نام زیپ", find(r'ZIP_NAME, META_NAME = "([^"]+)"', pack, "ZIP_NAME"), find(r'DEFAULT_ZIP\s*=\s*"([^"]+)"', remote, "DEFAULT_ZIP")),
+              ("نام متادیتا", find(r'ZIP_NAME, META_NAME = "[^"]+", "([^"]+)"', pack, "META_NAME"), find(r'\bMETA_NAME\s*=\s*"([^"]+)"', remote, "META_NAME")),
+          ):
+              if value != other:
+                  errors.append(f"{label} یکی نیست: {value} و {other}")
+
+          # اپلیکیشنِ منتشرشده (ممکن است از کد مخزن قدیمی‌تر باشد)
+          if ref:
+              build = int(ref.rsplit(".", 1)[1])
+              if mod["minAppVersionCode"] > build:
+                  print(f"::warning::minAppVersionCode ({mod['minAppVersionCode']}) از برنامهٔ منتشرشده ({ref}) جلوتر است")
+              old_api, _, old_have, old_ver = host(ref)
+              missing = sorted(used - old_api) + sorted(need - old_have - {"capabilities"})
+              if missing:
+                  print(f"::warning::در برنامهٔ منتشرشده ({ref}) نیست: {', '.join(missing)}")
+              if mod["hostApi"] > old_ver:
+                  print(f"::warning::hostApi از برنامهٔ منتشرشده ({ref}) جلوتر است")
+          else:
+              print("::warning::ریلیز اپلیکیشن پیدا نشد؛ فقط با کد مخزن مقایسه شد")
+
+          for e in errors:
+              print("::error::" + e)
+          if errors:
+              sys.exit(1)
+          print(f"✅ استودیو با کد اپلیکیشن هماهنگ است ({len(used)} تابع میزبان بررسی شد)")
+          PY
       - name: Test tools
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu fonts-freefont-ttf
-          pip install --quiet cryptography fonttools brotli uharfbuzz playwright
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-dejavu fonts-freefont-ttf fonts-liberation fonts-texgyre fonts-lmodern
+          pip install --quiet cryptography fonttools brotli uharfbuzz playwright==1.63.0
           python3 -m playwright install --with-deps chromium
       - name: Run studio tests
-        run: bash tools/fontstudio/test.sh
+        run: |
+          # browser_309.py مسیر مرورگر را از CHROMIUM می‌خواند
+          export CHROMIUM="$(python3 -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          bash tools/fontstudio/test.sh
       - name: Encrypt, sign and verify with the app code
         env:
           TVRADIO_SIGN_PRIVATE: ${{ secrets.TVRADIO_SIGN_PRIVATE }}
