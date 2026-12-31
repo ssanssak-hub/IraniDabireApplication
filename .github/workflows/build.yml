@@ -945,30 +945,50 @@ jobs:
       # ساخت Release جدید در مخزن اصلی
       # ═══════════════════════════════════════════════════════
       - name: Create Release in main repo
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script_${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}.apk
-            PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
-          tag_name: v${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
-          name: "دبیره ایرانی ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}"
-          body: |
-            ## 📦 دبیره ایرانی - نسخه ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
-
-            ${{ steps.changelog.outputs.CHANGELOG }}
-
-            ---
-
-            ### 📥 دانلود
-            - **APK** (اندروید): `dabire_irani_iranian_script.apk`
-
-            ### 🔗 لینک‌های مرتبط
-            - [📥 صفحه دانلود](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)
-            - [🐛 گزارش باگ](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)
-          draft: false
-          prerelease: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.app_version.outputs.VERSION }}.${{ github.run_number }}
+          CHANGELOG: ${{ steps.changelog.outputs.CHANGELOG }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          TITLE="دبیره ایرانی $VERSION"
+          NOTES="$RUNNER_TEMP/release_body.md"
+          {
+            printf '## 📦 دبیره ایرانی - نسخه %s\n\n' "$VERSION"
+            printf '%s\n\n---\n\n' "$CHANGELOG"
+            printf '### 📥 دانلود\n- **APK** (اندروید): `dabire_irani_iranian_script.apk`\n\n'
+            printf '### 🔗 لینک‌های مرتبط\n'
+            printf -- '- [📥 صفحه دانلود](https://github.com/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest)\n'
+            printf -- '- [🐛 گزارش باگ](https://github.com/ssanssak-hub/Persian-font-keyboard-/issues)\n'
+          } > "$NOTES"
+
+          # خطاهای موقت گیت‌هاب (مثل HTTP 500) تا ۵ بار دوباره تلاش می‌شوند
+          retry() {
+            local i
+            for i in 1 2 3 4 5; do
+              "$@" && return 0
+              echo "::warning::تلاش $i از ۵ ناموفق بود"
+              if [ "$i" -lt 5 ]; then sleep $((i * 20)); fi
+            done
+            return 1
+          }
+
+          # اگر Release از تلاش قبلی ساخته شده باشد، دوباره ساخته نمی‌شود
+          ensure_release() {
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES"
+            else
+              gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$NOTES"
+            fi
+          }
+
+          retry ensure_release
+          retry gh release upload "$TAG" --clobber \
+            "PersianFontKeyboard/renamed/dabire_irani_iranian_script_$VERSION.apk" \
+            PersianFontKeyboard/renamed/dabire_irani_iranian_script.apk
+          # تنها پس از آپلود کامل منتشر می‌شود
+          retry gh release edit "$TAG" --draft=false --latest
 
       # ═══════════════════════════════════════════════════════
       # حذف Release های قبلی از مخزن اصلی — فقط بعد از ساخت موفق Release جدید
