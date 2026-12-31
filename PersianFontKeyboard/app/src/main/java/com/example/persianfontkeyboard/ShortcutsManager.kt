@@ -269,17 +269,21 @@ object ShortcutsManager {
         saveCustom(ctx, customChars(ctx).filter { it.first != n })
     }
 
+    /** مثل take ولی ایموجی و نویسه‌های دوبخشی را از وسط نمی‌برد. */
+    private fun String.takeWhole(n: Int): String =
+        if (length > n && this[n - 1].isHighSurrogate()) take(n - 1) else take(n)
+
     fun customShortcuts(ctx: Context): List<Shortcut> = customChars(ctx).map { (n, text) ->
         val invisible = text.all { it.isWhitespace() || it in "\u200C\u200D\u200E\u200F" }
         val oneLine = text.replace("\n", " ")
         Shortcut(
             key = ACT_PREFIX + INS_PREFIX + CUSTOM_ID_PREFIX + n,
-            label = AppLang.t("سفارشی: ", "Custom: ") + (if (oneLine.length > 28) oneLine.take(28) + "…" else oneLine),
-            caption = if (invisible) AppLang.t("سفارشی", "Custom") else oneLine.take(6),
+            label = AppLang.t("سفارشی: ", "Custom: ") + (if (oneLine.length > 28) oneLine.takeWhole(28) + "…" else oneLine),
+            caption = if (invisible) AppLang.t("سفارشی", "Custom") else oneLine.takeWhole(6),
             glyph = when {
                 invisible -> "[ ]"
                 text.length <= 3 -> text
-                else -> text.take(2) + "…"
+                else -> text.takeWhole(2) + "…"
             },
             glyphSp = when {
                 invisible || text.length >= 3 -> 15f

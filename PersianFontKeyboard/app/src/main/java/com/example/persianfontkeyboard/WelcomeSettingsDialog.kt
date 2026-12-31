@@ -498,29 +498,29 @@ object WelcomeSettingsDialog {
                 durationSec = duration,
                 repeatCount = repeat,
                 fontSizeSp = size,
-                namePersian = etPersian.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                namePersian = etPersian.text.toString().trim().takeSafe(WelcomeSettings.MAX_NAME_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_NAME_PERSIAN },
-                nameDabire = etDabire.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                nameDabire = etDabire.text.toString().trim().takeSafe(WelcomeSettings.MAX_NAME_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_NAME_DABIRE },
-                nameLatin = etLatin.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                nameLatin = etLatin.text.toString().trim().takeSafe(WelcomeSettings.MAX_NAME_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_NAME_LATIN },
-                emoji = etEmoji.text.toString().trim().take(WelcomeSettings.MAX_EMOJI_LENGTH),
-                textPersian = etTextPersian.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                emoji = etEmoji.text.toString().trim().takeSafe(WelcomeSettings.MAX_EMOJI_LENGTH),
+                textPersian = etTextPersian.text.toString().trim().takeSafe(WelcomeSettings.MAX_TEXT_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_PERSIAN },
-                textDabire = etTextDabire.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                textDabire = etTextDabire.text.toString().trim().takeSafe(WelcomeSettings.MAX_TEXT_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_DABIRE },
-                textLatin = etTextLatin.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                textLatin = etTextLatin.text.toString().trim().takeSafe(WelcomeSettings.MAX_TEXT_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_LATIN },
                 fxPersian = swFxPersian.isChecked,
                 fxDabire = swFxDabire.isChecked,
                 fxLatin = swFxLatin.isChecked,
-                nameOldPersian = etOldPersian.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                nameOldPersian = etOldPersian.text.toString().trim().takeSafe(WelcomeSettings.MAX_NAME_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_NAME_OLD_PERSIAN },
-                namePahlavi = etPahlavi.text.toString().trim().take(WelcomeSettings.MAX_NAME_LENGTH)
+                namePahlavi = etPahlavi.text.toString().trim().takeSafe(WelcomeSettings.MAX_NAME_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_NAME_PAHLAVI },
-                textOldPersian = etTextOldPersian.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                textOldPersian = etTextOldPersian.text.toString().trim().takeSafe(WelcomeSettings.MAX_TEXT_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_OLD_PERSIAN },
-                textPahlavi = etTextPahlavi.text.toString().trim().take(WelcomeSettings.MAX_TEXT_LENGTH)
+                textPahlavi = etTextPahlavi.text.toString().trim().takeSafe(WelcomeSettings.MAX_TEXT_LENGTH)
                     .ifBlank { WelcomeSettings.DEFAULT_TEXT_PAHLAVI },
                 fxOldPersian = swFxOldPersian.isChecked,
                 fxPahlavi = swFxPahlavi.isChecked,
@@ -539,6 +539,12 @@ object WelcomeSettingsDialog {
             // ذخیره: اگر فرم خطا داشت پنجره بسته نمی‌شود
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val newCfg = readForm() ?: return@setOnClickListener
+                val nothingToShow = !(newCfg.showPersian || newCfg.showDabire || newCfg.showLatin ||
+                    newCfg.showOldPersian || newCfg.showPahlavi) && newCfg.customLines.none { it.enabled }
+                if (newCfg.enabled && nothingToShow) {
+                    Toast.makeText(activity, AppLang.t("دست‌کم یک خط باید نمایش داده شود", "At least one line must be shown"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 WelcomeSettings.save(activity, newCfg)
                 Toast.makeText(
                     activity,

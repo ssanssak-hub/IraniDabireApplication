@@ -47,6 +47,10 @@ data class WelcomeConfig(
     val showProgress: Boolean = WelcomeSettings.DEFAULT_SHOW_PROGRESS
 )
 
+/** مثل take ولی ایموجی و حروف باستانی (دو واحدی) را از وسط نمی‌برد. */
+internal fun String.takeSafe(n: Int): String =
+    if (length > n && this[n - 1].isHighSurrogate()) take(n - 1) else take(n)
+
 object WelcomeSettings {
 
     const val DEFAULT_ENABLED = true
@@ -180,20 +184,20 @@ object WelcomeSettings {
             .putInt(KEY_DURATION, cfg.durationSec.coerceIn(MIN_DURATION_SEC, MAX_DURATION_SEC))
             .putInt(KEY_REPEAT, cfg.repeatCount.coerceIn(0, MAX_REPEAT_COUNT))
             .putInt(KEY_FONT_SIZE, cfg.fontSizeSp.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP))
-            .putString(KEY_NAME_PERSIAN, cfg.namePersian.trim().take(MAX_NAME_LENGTH))
-            .putString(KEY_NAME_DABIRE, cfg.nameDabire.trim().take(MAX_NAME_LENGTH))
-            .putString(KEY_NAME_LATIN, cfg.nameLatin.trim().take(MAX_NAME_LENGTH))
-            .putString(KEY_EMOJI, cfg.emoji.trim().take(MAX_EMOJI_LENGTH))
-            .putString(KEY_TEXT_PERSIAN, cfg.textPersian.trim().take(MAX_TEXT_LENGTH))
-            .putString(KEY_TEXT_DABIRE, cfg.textDabire.trim().take(MAX_TEXT_LENGTH))
-            .putString(KEY_TEXT_LATIN, cfg.textLatin.trim().take(MAX_TEXT_LENGTH))
+            .putString(KEY_NAME_PERSIAN, cfg.namePersian.trim().takeSafe(MAX_NAME_LENGTH))
+            .putString(KEY_NAME_DABIRE, cfg.nameDabire.trim().takeSafe(MAX_NAME_LENGTH))
+            .putString(KEY_NAME_LATIN, cfg.nameLatin.trim().takeSafe(MAX_NAME_LENGTH))
+            .putString(KEY_EMOJI, cfg.emoji.trim().takeSafe(MAX_EMOJI_LENGTH))
+            .putString(KEY_TEXT_PERSIAN, cfg.textPersian.trim().takeSafe(MAX_TEXT_LENGTH))
+            .putString(KEY_TEXT_DABIRE, cfg.textDabire.trim().takeSafe(MAX_TEXT_LENGTH))
+            .putString(KEY_TEXT_LATIN, cfg.textLatin.trim().takeSafe(MAX_TEXT_LENGTH))
             .putBoolean(KEY_FX_PERSIAN, cfg.fxPersian)
             .putBoolean(KEY_FX_DABIRE, cfg.fxDabire)
             .putBoolean(KEY_FX_LATIN, cfg.fxLatin)
-            .putString(KEY_NAME_OLD_PERSIAN, cfg.nameOldPersian.trim().take(MAX_NAME_LENGTH))
-            .putString(KEY_NAME_PAHLAVI, cfg.namePahlavi.trim().take(MAX_NAME_LENGTH))
-            .putString(KEY_TEXT_OLD_PERSIAN, cfg.textOldPersian.trim().take(MAX_TEXT_LENGTH))
-            .putString(KEY_TEXT_PAHLAVI, cfg.textPahlavi.trim().take(MAX_TEXT_LENGTH))
+            .putString(KEY_NAME_OLD_PERSIAN, cfg.nameOldPersian.trim().takeSafe(MAX_NAME_LENGTH))
+            .putString(KEY_NAME_PAHLAVI, cfg.namePahlavi.trim().takeSafe(MAX_NAME_LENGTH))
+            .putString(KEY_TEXT_OLD_PERSIAN, cfg.textOldPersian.trim().takeSafe(MAX_TEXT_LENGTH))
+            .putString(KEY_TEXT_PAHLAVI, cfg.textPahlavi.trim().takeSafe(MAX_TEXT_LENGTH))
             .putBoolean(KEY_FX_OLD_PERSIAN, cfg.fxOldPersian)
             .putBoolean(KEY_FX_PAHLAVI, cfg.fxPahlavi)
             .putBoolean(KEY_SHOW_PERSIAN, cfg.showPersian)

@@ -215,7 +215,9 @@ data class TextSettings(
                 lineSpacingMult = p.getFloat(LM, 1f), letterSpacing = p.getFloat(LT, 0f),
                 decoration = p.getInt(DC, 0), colorEffect = p.getInt(CE, 0),
                 colorA = p.getInt(CA, 0xFFD32F2F.toInt()), colorB = p.getInt(CB, 0xFF1565C0.toInt()),
-                colorC = p.getInt(CC, 0xFFFFC107.toInt()), textColor = p.getInt(TC, TextColorManager.getColor(context)),
+                colorC = p.getInt(CC, 0xFFFFC107.toInt()), // منبع اصلی رنگ TextColorManager است (مثل اندازه)؛ مقدار ذخیره‌شده ممکن است قدیمی باشد
+                textColor = TextColorManager.customColor(context)
+                    ?: if (p.getInt(TC, 1) == 0) 0 else TextColorManager.getColor(context),
                 highlight = p.getBoolean(HL, false), highlightColor = p.getInt(HC, 0x80FFEB3B.toInt()),
                 outlineWidth = p.getFloat(OW, 0f), outlineColor = p.getInt(OC, 0xFF000000.toInt()),
                 wordSpacing = p.getFloat(WS, 0f), indentFirst = p.getFloat(IF, 0f),
@@ -1135,9 +1137,9 @@ object TextSettingsApplier {
             content.addView(title(AppLang.t("فاصله‌ها", "Spacing")))
             content.addView(seek(AppLang.t("فاصلهٔ اضافهٔ بین خطوط", "Extra space between lines"), 48, (s.lineSpacing * 2f).toInt(),
                 { "${"%.1f".format(it / 2f)} dp" }) { s = s.copy(lineSpacing = it / 2f) })
-            content.addView(seek(AppLang.t("ضریب ارتفاع خط", "Line height factor"), 40, ((s.lineSpacingMult - 0.8f) / 0.05f).toInt(),
+            content.addView(seek(AppLang.t("ضریب ارتفاع خط", "Line height factor"), 40, kotlin.math.round((s.lineSpacingMult - 0.8f) / 0.05f).toInt(),
                 { "×${"%.2f".format(0.8f + it * 0.05f)}" }) { s = s.copy(lineSpacingMult = 0.8f + it * 0.05f) })
-            content.addView(seek(AppLang.t("فاصلهٔ بین حروف", "Letter spacing"), 40, (s.letterSpacing * 100f).toInt(),
+            content.addView(seek(AppLang.t("فاصلهٔ بین حروف", "Letter spacing"), 40, kotlin.math.round(s.letterSpacing * 100f).toInt(),
                 { "${"%.2f".format(it / 100f)} em" }) { s = s.copy(letterSpacing = it / 100f) })
             content.addView(TextView(activity).apply {
                 this.text = AppLang.t("برای فارسی و عربی، فاصلهٔ حروف زیاد ممکن است اتصال حروف را کمی ضعیف کند؛ در این حالت از «فاصلهٔ بین کلمه‌ها» استفاده کنید.", "For Persian and Arabic, large letter spacing may slightly weaken letter connections; in that case use “Word spacing”.")

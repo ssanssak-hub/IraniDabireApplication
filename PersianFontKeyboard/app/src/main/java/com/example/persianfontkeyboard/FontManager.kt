@@ -309,7 +309,10 @@ object FontManager {
             // اگر فونتی با همین نام و همین حجم هست، همان را استفاده می‌کنیم (تکرار ساخته نشود).
             var candidate = File(dir, "$stem.$ext")
             var counter = 2
-            while (candidate.exists() && candidate.length() != tmp.length()) {
+            // هم‌حجم بودن کافی نیست؛ محتوا هم باید یکی باشد وگرنه فونت تازه بی‌صدا دور ریخته می‌شود
+            while (candidate.exists() &&
+                (candidate.length() != tmp.length() || !candidate.readBytes().contentEquals(tmp.readBytes()))
+            ) {
                 candidate = File(dir, "${stem}_$counter.$ext")
                 counter++
             }

@@ -132,6 +132,27 @@ object AppIcons {
         }
 
     /** شناسهٔ آیکون فعلی؛ null یعنی آیکون پیش‌فرض. */
+    /**
+     * اگر آیکون انتخابی کاربر در نسخهٔ تازه حذف یا تغییر نام داده شده باشد، هیچ ورودی لانچری روشن نمی‌ماند
+     * و برنامه از صفحهٔ گوشی ناپدید می‌شود؛ در این حالت آیکون اصلی دوباره روشن می‌شود.
+     */
+    fun ensureLauncher(context: Context) {
+        try {
+            val app = context.applicationContext
+            val pm = app.packageManager
+            val launcher = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(app.packageName)
+            if (pm.queryIntentActivities(launcher, 0).isEmpty()) {
+                pm.setComponentEnabledSetting(
+                    ComponentName(app.packageName, DEFAULT_ALIAS),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP
+                )
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     fun currentId(context: Context): String? {
         val app = context.applicationContext
         val pm = app.packageManager

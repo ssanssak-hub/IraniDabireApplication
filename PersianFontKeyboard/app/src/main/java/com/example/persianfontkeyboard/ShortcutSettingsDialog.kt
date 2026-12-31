@@ -490,8 +490,16 @@ object ShortcutSettingsDialog {
                 row.addView(smallButton("▼", index < current.size - 1) { move(1) })
                 row.addView(smallButton("✕", true) {
                     // میانبر سفارشی با حذف از فهرست، برای همیشه پاک می‌شود
-                    ShortcutsManager.removeCustom(activity, s.key)
-                    commit(cfg.copy(keys = current.map { it.key }.filter { it != s.key }))
+                    fun remove() {
+                        ShortcutsManager.removeCustom(activity, s.key)
+                        commit(cfg.copy(keys = cfg.keys.filter { it != s.key }))
+                    }
+                    if (ShortcutsManager.customShortcuts(activity).none { it.key == s.key }) remove()
+                    else AlertDialog.Builder(activity)
+                        .setMessage(AppLang.t("میانبر سفارشی «${s.label}» برای همیشه پاک شود؟", "Permanently delete the custom shortcut “${s.label}”?"))
+                        .setPositiveButton(AppLang.t("حذف", "Delete")) { _, _ -> remove() }
+                        .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
+                        .show()
                 })
                 content.addView(row)
             }

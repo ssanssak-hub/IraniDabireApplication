@@ -57,6 +57,12 @@ object TextColorManager {
         }
     }
 
+    /** رنگی که کاربر انتخاب کرده؛ اگر روی رنگ پیش‌فرض است null. */
+    fun customColor(context: Context): Int? {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return if (p.contains(KEY_TEXT_COLOR)) getColor(context) else null
+    }
+
     fun setColor(context: Context, color: Int?) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()

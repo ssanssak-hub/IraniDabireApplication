@@ -299,4 +299,5 @@
     <string name="drawer_security_system">Security and Protection System</string>
     <string name="drawer_audio_studio">Music Studio and Song Arrangement</string>
     <string name="drawer_write_on_image">Image Editing Studio</string>
+    <string name="label_media_to_text_activity">Media to text and back + translation</string>
 </resources>

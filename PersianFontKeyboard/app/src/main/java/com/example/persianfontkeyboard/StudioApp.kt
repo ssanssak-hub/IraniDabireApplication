@@ -36,6 +36,8 @@ class StudioApp : Application() {
         if (isLangRestartProcess()) return
         // زبان اپلیکیشن (فارسی/English) باید پیش از هر چیز دیگری اعمال شود
         AppLang.init(this)
+        AppIcons.ensureLauncher(this)
+        Thread { try { IconShortcuts.repair(applicationContext) } catch (_: Throwable) {} }.start()
         // سامانه امنیتی (قفل برنامه): پیش‌فرض غیرفعال؛ فقط وقتی کاربر روشن کند اثر دارد
         com.example.persianfontkeyboard.security.AppLock.install(this)
         StudioPlayback.install(this)

@@ -79,7 +79,11 @@ object FontPickerDialog {
         private var adapter: FontListAdapter? = null
         private var emptyText: TextView? = null
         private var query = ""
-        private var current = FontManager.getSelectedDesignFontFile(activity) ?: ""
+        private var current = selectedNow()
+
+        /** فونتی که باید در فهرست تیک بخورد: در حالت «برنامه» فونت عمومی، وگرنه فونت استودیو. */
+        private fun selectedNow(): String =
+            (if (forApp) FontManager.getSelectedFontFile(activity) else FontManager.getSelectedDesignFontFile(activity)) ?: ""
 
         private fun dp(v: Int): Int = (v * density).toInt()
 
@@ -90,6 +94,14 @@ object FontPickerDialog {
             val downloaded = FontManager.listDownloadedFonts(activity).filter { matches(it) }
             val custom = FontManager.listCustomFonts(activity).filter { matches(it) }
             val rows = ArrayList<FontRow>()
+            val favorites = FontExtras.favorites(activity)
+            val favRows = bundled.filter { it in favorites }.map { FontRow.Item(it, false) } +
+                downloaded.filter { it in favorites }.map { FontRow.Item(it, false, true) } +
+                custom.filter { it in favorites }.map { FontRow.Item(it, true) }
+            if (favRows.isNotEmpty()) {
+                rows.add(FontRow.Header(AppLang.t("★ محبوب‌ها", "★ Favorites")))
+                rows.addAll(favRows)
+            }
             if (bundled.isNotEmpty()) {
                 rows.add(FontRow.Header(AppLang.t("فونت‌های همراه برنامه", "Fonts bundled with the app")))
                 bundled.forEach { rows.add(FontRow.Item(it, false)) }
@@ -117,7 +129,7 @@ object FontPickerDialog {
                 setPadding(dp(12), dp(6), dp(12), 0)
             }
             val info = TextView(activity).apply {
-                text = AppLang.t("فونت‌های «من» (از گوشی) فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند. فونت‌های همراه برنامه و دانلودشده را می‌توان فونت پیش‌فرض برنامه کرد. آیکون ⟳ هر فونت، نسخهٔ جدید را بررسی می‌کند. فونت ایموجی‌ها جداست و فقط برای نمایش ایموجی استفاده می‌شود (دکمهٔ «فونت‌های ایموجی» پایین).", "“My” fonts (from the phone) only apply in “Write on Image” and “Video and subtitle making”. Bundled and downloaded fonts can be made the app's default font. The ⟳ icon on each font checks for a new version. Emoji fonts are separate and only used to show emoji (see the “Emoji fonts” button below).")
+                text = AppLang.t("فونت‌های «من» (از گوشی) فقط در «نوشتن روی عکس» و «ساخت فیلم و زیرنویس‌گذاری» اعمال می‌شوند. فونت‌های همراه برنامه و دانلودشده را می‌توان فونت پیش‌فرض برنامه کرد. با نگه‌داشتن انگشت روی هر فونت، پیش‌نمایش بزرگ و محبوب‌ها باز می‌شود. آیکون ⟳ هر فونت، نسخهٔ جدید را بررسی می‌کند. فونت ایموجی‌ها جداست و فقط برای نمایش ایموجی استفاده می‌شود (دکمهٔ «فونت‌های ایموجی» پایین).", "“My” fonts (from the phone) only apply in “Write on Image” and “Video and subtitle making”. Bundled and downloaded fonts can be made the app's default font. Long-press a font for a large preview and favorites. The ⟳ icon on each font checks for a new version. Emoji fonts are separate and only used to show emoji (see the “Emoji fonts” button below).")
                 textSize = 12f
                 textDirection = AppLang.textDirection
                 setPadding(dp(4), dp(2), dp(4), dp(6))
@@ -197,6 +209,15 @@ object FontPickerDialog {
                 dialog?.dismiss()
             }
 
+            list.setOnItemLongClickListener { _, _, position, _ ->
+                val row = ad.getItem(position) as? FontRow.Item ?: return@setOnItemLongClickListener false
+                FontExtras.showActions(activity, row.file) {
+                    refresh()
+                    if (current.equals(row.file, ignoreCase = true)) onFontSelected(current)
+                }
+                true
+            }
+
             dialog = AlertDialog.Builder(activity)
                 .setTitle(AppLang.t("افزودن و انتخاب فونت", "Add and choose font"))
                 .setView(android.widget.ScrollView(activity).apply { addView(root) }) // در حالت افقی همهٔ دکمه‌ها در دسترس‌اند
@@ -232,7 +253,7 @@ object FontPickerDialog {
                     else FontManager.deleteCustomFont(activity, file)
                     if (deleted) {
                         Toast.makeText(activity, AppLang.t("فونت حذف شد", "Font deleted"), Toast.LENGTH_SHORT).show()
-                        current = FontManager.getSelectedDesignFontFile(activity) ?: ""
+                        current = selectedNow()
                         refresh()
                         if (wasSelected && current.isNotEmpty()) onFontSelected(current)
                     } else {
@@ -261,7 +282,7 @@ object FontPickerDialog {
                 .putExtra(FontDownloadActivity.EXTRA_FOR_APP, forApp)
             launchOnce(comp, ActivityResultContracts.StartActivityForResult(), intent) { result ->
                 if (activity.isFinishing) return@launchOnce
-                current = FontManager.getSelectedDesignFontFile(activity) ?: ""
+                current = selectedNow()
                 refresh()
                 val data = result.data
                 val selected = data?.getStringExtra(FontDownloadActivity.EXTRA_SELECTED).orEmpty()
@@ -368,7 +389,7 @@ object FontPickerDialog {
         private fun afterImport(last: String?, added: Int, failed: Int, firstError: String) {
             if (activity.isFinishing) return
             if (last != null) {
-                current = last
+                current = selectedNow()
                 refresh()
                 onFontSelected(last)
             }
@@ -455,7 +476,7 @@ object FontPickerDialog {
                         when (r) {
                             is FontManager.ImportResult.Success -> {
                                 phoneDialog.dismiss()
-                                current = r.fileName
+                                current = selectedNow()
                                 refresh()
                                 onFontSelected(r.fileName)
                                 Toast.makeText(activity, AppLang.t("فونت «${FontManager.displayName(r.fileName)}» اضافه و انتخاب شد", "The font “${FontManager.displayName(r.fileName)}” was added and selected"), Toast.LENGTH_LONG).show()

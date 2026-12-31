@@ -29,8 +29,8 @@ object IconShortcuts {
         val src = BitmapFactory.decodeFile(IconStore.file(app, l).absolutePath) ?: return null
         val max = try { ShortcutManagerCompat.getIconMaxWidth(app) } catch (_: Throwable) { 192 }.coerceIn(96, 512)
         val bmp = if (src.width > max) Bitmap.createScaledBitmap(src, max, max, true) else src
-        val launch = (app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { Intent(it) }
-            ?: Intent(app, MainActivity::class.java))
+        // مستقیم به MainActivity؛ نه alias لانچر که با عوض‌کردن آیکون برنامه غیرفعال می‌شود
+        val launch = Intent(app, MainActivity::class.java)
         launch.action = Intent.ACTION_MAIN
         val label = try { app.applicationInfo.loadLabel(app.packageManager).toString() } catch (_: Throwable) { "App" }
         return ShortcutInfoCompat.Builder(app, sid(l.id))
@@ -72,6 +72,13 @@ object IconShortcuts {
             ShortcutManagerCompat.updateShortcuts(ctx.applicationContext, listOf(info))
         } catch (_: Throwable) {
         }
+    }
+
+    /** میانبرهای پین‌شدهٔ قدیمی را که به alias غیرفعال اشاره می‌کنند درست می‌کند. */
+    fun repair(ctx: Context) {
+        val pinned = pinnedIds(ctx)
+        if (pinned.isEmpty()) return
+        IconStore.list(ctx).filter { it.id in pinned }.forEach { refresh(ctx, it) }
     }
 
     fun disable(ctx: Context, id: String) {

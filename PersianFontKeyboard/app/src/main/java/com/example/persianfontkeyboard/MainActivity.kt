@@ -815,7 +815,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
     }
 
     private fun showTextAndColorDialog() {
-        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"), AppLang.t("ابعاد کیبورد اپلیکیشن", "App keyboard size"), AppLang.t("♿ حالت دسترسی‌پذیر (روشن/خاموش)", "♿ Accessible mode (on/off)"), AppLang.t("🔍 جستجو در تنظیمات", "🔍 Search settings"))
+        val items = arrayOf(AppLang.t("تنظیمات متن", "Text settings"), AppLang.t("رنگ متن", "Text color"), AppLang.t("پالت از روی عکس", "Palette from photo"), AppLang.t("تنظیمات میانبرها", "Shortcut settings"), AppLang.t("ابعاد کیبورد اپلیکیشن", "App keyboard size"), AppLang.t("♿ حالت دسترسی‌پذیر (روشن/خاموش)", "♿ Accessible mode (on/off)"), AppLang.t("💾 پشتیبان، بازیابی و بازنشانی", "💾 Backup, restore and reset"), AppLang.t("🔍 جستجو در تنظیمات", "🔍 Search settings"))
         fun open(which: Int) {
             when (which) {
                 0 -> TextSettingsApplier.showDialog(this) { settings ->
@@ -827,12 +827,16 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                 3 -> ShortcutSettingsDialog.show(this) { onShortcutSettingsChanged() }
                 4 -> KeyboardSizeHook.openDialog(this) // همان پنجرهٔ دستگیرهٔ بالای کیبورد
                 5 -> toggleAccessibleMode()
+                6 -> SettingsTools.show(this) {
+                    applyTextSettingsAndColor(TextSettings.load(this))
+                    onShortcutSettingsChanged()
+                }
             }
         }
         AlertDialog.Builder(this)
-            .setTitle(AppLang.t("متن و رنگ", "Text & color"))
+            .setTitle(AppLang.t("تنظیمات نوشته، میان‌برها و کیبورد", "Text, shortcut and keyboard settings"))
             .setItems(items) { _, which ->
-                if (which == 6) SettingsSearch.show(this, items.take(6)) { open(it) } else open(which)
+                if (which == 7) SettingsSearch.show(this, items.take(7)) { open(it) } else open(which)
             }.show()
     }
 

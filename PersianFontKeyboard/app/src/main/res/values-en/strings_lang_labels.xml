@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_lang_saved_handwriting">Saved quick handwriting</string>
+    <string name="label_lang_radio">📻 Radio</string>
+    <string name="label_lang_packs">Language packs and files</string>
+    <string name="label_lang_tiny">tinytranslate languages</string>
+    <string name="label_lang_bulk">Add language files in bulk</string>
+    <string name="label_lang_ancient">Convert to ancient script</string>
+    <string name="label_lang_ask">Ask the assistant</string>
+</resources>

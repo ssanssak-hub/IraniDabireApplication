@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_lang_saved_handwriting">دست‌خط‌های سریع ذخیره‌شده</string>
+    <string name="label_lang_radio">📻 رادیو</string>
+    <string name="label_lang_packs">بسته‌ها و فایل‌های زبان</string>
+    <string name="label_lang_tiny">زبان‌های tinytranslate</string>
+    <string name="label_lang_bulk">افزودن گروهی فایل‌های زبان</string>
+    <string name="label_lang_ancient">تبدیل به خط باستانی</string>
+    <string name="label_lang_ask">پرسیدن از دستیار</string>
+</resources>

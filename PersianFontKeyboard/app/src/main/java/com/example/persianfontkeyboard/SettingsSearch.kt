@@ -13,10 +13,11 @@ import android.widget.ListView
 object SettingsSearch {
     private val KEYWORDS = listOf(
         "فونت اندازه سایه دورخط font size", "رنگ color", "رنگ عکس تصویر palette",
-        "میانبر دکمه shortcut", "کیبورد صفحه کلید اندازه keyboard", "دسترسی نابینا کم‌بینا درشت کنتراست accessibility"
+        "میانبر دکمه shortcut", "کیبورد صفحه کلید اندازه keyboard", "دسترسی نابینا کم‌بینا درشت کنتراست accessibility",
+        "پشتیبان بازیابی بازنشانی پیش‌فرض ذخیره backup restore reset"
     )
 
-    private fun norm(s: String) = SpeakingVoice.normalize(s).replace(" ", "")
+    private fun norm(s: String) = SpeakingVoice.normalize(s).lowercase().replace(" ", "")
 
     fun show(act: Activity, titles: List<String>, open: (Int) -> Unit) {
         val box = EditText(act).apply { hint = AppLang.t("چه چیزی را می‌خواهید تغییر دهید؟", "What do you want to change?") }

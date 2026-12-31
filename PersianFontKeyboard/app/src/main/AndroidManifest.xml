@@ -280,7 +280,7 @@
         <activity
             android:name=".handwriting.HandwritingQuickActivity"
             android:exported="false"
-            android:label="دست‌خط‌های سریع ذخیره‌شده" />
+            android:label="@string/label_lang_saved_handwriting" />
 
         <activity
             android:name=".handwriting.HandwritingWordActivity"
@@ -394,7 +394,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".RadioWidget" android:enabled="false" android:exported="true" android:label="📻 رادیو">
+        <receiver android:name=".RadioWidget" android:enabled="false" android:exported="true" android:label="@string/label_lang_radio">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -853,12 +853,12 @@
         <activity
             android:name=".translate.TranslatePacksActivity"
             android:exported="false"
-            android:label="بسته‌ها و فایل‌های زبان" />
+            android:label="@string/label_lang_packs" />
 
         <activity
             android:name=".translate.TinyTranslateActivity"
             android:exported="false"
-            android:label="زبان‌های tinytranslate" />
+            android:label="@string/label_lang_tiny" />
 
         <service
             android:name=".translate.TinyTranslateDownloadService"
@@ -873,7 +873,7 @@
         <activity
             android:name=".translate.TranslatePackBatchActivity"
             android:exported="false"
-            android:label="افزودن گروهی فایل‌های زبان" />
+            android:label="@string/label_lang_bulk" />
 
         <activity
             android:name=".translate.TranslateConversationActivity"
@@ -1057,7 +1057,7 @@
         <activity
             android:name=".ShareToScriptActivity"
             android:exported="true"
-            android:label="تبدیل به خط باستانی"
+            android:label="@string/label_lang_ancient"
             android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -1106,7 +1106,7 @@
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">
             <!-- «اشتراک‌گذاری» فایل یا متن از برنامه‌های دیگر با دستیار -->
-            <intent-filter android:label="پرسیدن از دستیار">
+            <intent-filter android:label="@string/label_lang_ask">
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
