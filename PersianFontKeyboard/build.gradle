@@ -1,12 +1,10 @@
 buildscript {
     repositories {
         google()
-        mavenCentral()
-        // ── پشتیبان (Fallback) ──
-        // در بیلد قبلی، Maven Central برای همهٔ وابستگی‌ها (kotlin-gradle-plugin، hilt، commons-io، asm، ...)
-        // پاسخ «پیدا نشد» داد. این دو مخزن فقط وقتی استفاده می‌شن که مخزن‌های بالا جواب ندن.
-        gradlePluginPortal()
+        // آینهٔ گوگل اول می‌آید تا خطای 429 از Maven Central بیلد را متوقف نکند
         maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+        gradlePluginPortal()
     }
     dependencies {
         // AGP 9: Kotlin داخلی (built-in) دارد؛ پلاگین org.jetbrains.kotlin.android دیگر اعمال نمی‌شود.
@@ -28,10 +26,10 @@ buildscript {
 allprojects {
     repositories {
         google()
+        // آینهٔ گوگل اول می‌آید تا خطای 429 از Maven Central بیلد را متوقف نکند
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
         maven { url = 'https://jitpack.io'; content { includeGroup 'com.github.ThalzeronLabs'; includeGroup 'com.github.T8RIN' } }
-        // پشتیبان برای وقتی که Maven Central در دسترس نیست
-        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
     }
 }
 
