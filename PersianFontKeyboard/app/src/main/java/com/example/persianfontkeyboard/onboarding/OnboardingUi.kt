@@ -3,6 +3,7 @@ package com.example.persianfontkeyboard.onboarding
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
+import com.example.persianfontkeyboard.AppLang
 import com.example.persianfontkeyboard.TehranTime
 
 /** ابزارهای کوچک مشترک ظاهر «تور آموزشی اولیه» (اندازه، رنگ تم، پس‌زمینهٔ گرد، رقم فارسی). */
@@ -37,7 +38,7 @@ object OnboardingUi {
         return if (sb.isEmpty() || sb.length > 6) null else sb.toString().toIntOrNull()
     }
 
-    fun fa(n: Int): String = TehranTime.faDigits(n.toString())
+    fun fa(n: Int): String = if (AppLang.isEnglish) n.toString() else TehranTime.faDigits(n.toString())
 
     fun rounded(
         ctx: Context,

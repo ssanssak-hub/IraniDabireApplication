@@ -129,6 +129,8 @@ object OnboardingRemote {
      * با [fast] اگر فهرست کوچک بگوید «همان نسخه» یا «مخزن قدیمی‌تر است»، کل فایل دانلود نمی‌شود.
      */
     fun check(ctx: Context, fast: Boolean = false): Outcome {
+        // انگلیسی فقط از فایل داخلی خوانده می‌شود؛ وگرنه فایل فارسی دانلود می‌شد و هرگز دیده نمی‌شد
+        if (AppLang.isEnglish) throw FetchException("The English tour comes with the app; it updates with app updates.")
         val local = OnboardingStore.load(ctx)
 
         var meta: Meta? = null
@@ -190,7 +192,7 @@ object OnboardingRemote {
      */
     fun runAuto(ctx: Context): Outcome? {
         val mode = OnboardingSettings.autoMode(ctx)
-        if (mode == OnboardingSettings.AUTO_OFF) return null
+        if (mode == OnboardingSettings.AUTO_OFF || AppLang.isEnglish) return null
         val o = check(ctx, fast = true)
         if (mode == OnboardingSettings.AUTO_INSTALL && o.hasNewer) {
             OnboardingStore.install(ctx, o.remote.raw, auto = true)

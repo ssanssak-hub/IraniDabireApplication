@@ -22,6 +22,8 @@ import com.example.persianfontkeyboard.MainMenuApply
 import com.example.persianfontkeyboard.MenuTarget
 import com.example.persianfontkeyboard.R
 import com.example.persianfontkeyboard.ThemeManager
+import java.text.DateFormat
+import java.util.Date
 
 /**
  * صفحهٔ «سامانه امنیتی» (آیتم منوی اصلی). پیش‌فرض: غیرفعال.
@@ -51,8 +53,10 @@ class SecurityActivity : AppCompatActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setBackgroundColor(SecUi.color(this@SecurityActivity, R.attr.appToolbar, accent()))
         }
+        bar.layoutDirection = AppLang.layoutDirection
         bar.addView(ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setImageResource(R.drawable.ic_back)
+            setColorFilter(SecUi.color(this@SecurityActivity, R.attr.appToolbarText, Color.WHITE))
             setBackgroundResource(android.R.color.transparent)
             contentDescription = AppLang.t("بازگشت", "Back")
             setOnClickListener { finish() }
@@ -152,6 +156,10 @@ class SecurityActivity : AppCompatActivity() {
                 setTextColor(0xFFE5484D.toInt()); textSize = 12.5f; setPadding(0, dp(8), 0, 0)
             })
         }
+        if (!AppLock.isDecoy(this)) PinStore.lastFailures(this)?.let { (n, at) ->
+            val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(at))
+            c1.addView(desc(AppLang.t("⚠️ آخرین تلاش ناموفق: $n بار رمز اشتباه ($time)", "⚠️ Last failed attempt: $n wrong PIN(s) ($time)")))
+        }
         content.addView(c1)
 
         // ---- روش
@@ -193,11 +201,26 @@ class SecurityActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         val gap = LinearLayout(this); gap.minimumHeight = dp(10); c3.addView(gap)
         switchRow(c3,
+            AppLang.t("قفل با خاموش شدن صفحه", "Lock when the screen turns off"),
+            AppLang.t("حتی اگر زمان بالا هنوز نگذشته باشد. پیش‌فرض: خاموش.", "Even if the time above has not passed. Default: off."),
+            AppLock.lockOnScreenOff(this)
+        ) { AppLock.setLockOnScreenOff(this, it) }
+        switchRow(c3,
             AppLang.t("پنهان‌کردن محتوا در برنامه‌های اخیر و جلوگیری از اسکرین‌شات", "Hide content in recent apps and block screenshots"),
             AppLang.t("فقط وقتی قفل فعال است اثر دارد.", "Only applies while the lock is on."),
             AppLock.secureWindow(this)
         ) { AppLock.setSecureWindow(this, it) }
         content.addView(c3)
+
+        // ---- محافظت بیشتر
+        val c4 = card()
+        switchRow(c4,
+            AppLang.t("قفل جداگانه برای متن‌های ذخیره‌شده", "Separate lock for saved texts"),
+            AppLang.t("برای دیدن متن‌ها یا پشتیبان‌گیری، هویت دوباره پرسیده می‌شود.", "Viewing saved texts or backing up asks for your identity again."),
+            AppLock.lockTexts(this)
+        ) { setTextsLock(it) }
+        if (method == AppLock.METHOD_PIN && !AppLock.isDecoy(this)) duressRows(c4)
+        content.addView(c4)
 
         // ---- قفل فوری و توضیح
         if (enabled) {
@@ -210,6 +233,33 @@ class SecurityActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------ عملیات
+    private fun setTextsLock(on: Boolean) {
+        val apply = { AppLock.confirmIdentity(this) { AppLock.setLockTexts(this, on); render() } }
+        when {
+            !on -> apply()
+            AppLock.method(this) == AppLock.METHOD_PIN && !PinStore.hasPin(this) ->
+                PinDialogs.setNewPin(this) { AppLock.setLockTexts(this, true); render() }
+            AppLock.method(this) == AppLock.METHOD_DEVICE && !AppLock.deviceLockAvailable(this) -> showNoDeviceLockDialog()
+            else -> apply()
+        }
+    }
+
+    private fun duressRows(parent: LinearLayout) {
+        if (!PinStore.hasPin(this)) return
+        parent.addView(title(AppLang.t("رمز اضطراری", "Duress PIN")))
+        parent.addView(desc(AppLang.t(
+            "اگر مجبور شدید قفل را باز کنید، این رمز را بزنید: فهرست متن‌ها، پی‌دی‌اف‌ها و عکس‌های ذخیره‌شده خالی دیده می‌شود و متن‌ها در پشتیبان نمی‌آیند. چیزی پاک نمی‌شود. بخش‌های دیگر (ویرایشگر، فرهنگ واژگان، گالری طراحی) پنهان نمی‌شوند. اثر انگشت/چهره و «فراموشی رمز» همچنان همه‌چیز را باز می‌کنند؛ بهتر است اثر انگشت را خاموش کنید.",
+            "If you are forced to unlock, enter this PIN: the lists of saved texts, PDFs and images look empty and texts are left out of backups. Nothing is deleted. Other parts (editor, dictionary, design gallery) are not hidden. Fingerprint/face and “Forgot PIN” still open everything, so consider turning fingerprint off.")))
+        val wide = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) } }
+        val has = PinStore.hasDuress(this)
+        parent.addView(SecUi.pill(this, if (has) AppLang.t("تغییر رمز اضطراری", "Change duress PIN") else AppLang.t("ساخت رمز اضطراری", "Create duress PIN"), false) {
+            PinDialogs.askCurrentPin(this) { PinDialogs.setNewPin(this, duress = true) { render() } }
+        }, wide())
+        if (has) parent.addView(SecUi.pill(this, AppLang.t("حذف رمز اضطراری", "Remove duress PIN"), false) {
+            PinDialogs.askCurrentPin(this) { PinStore.clearDuress(this); render() }
+        }, wide())
+    }
+
     private fun tryEnable() {
         if (AppLock.method(this) == AppLock.METHOD_PIN) {
             if (PinStore.hasPin(this)) AppLock.setEnabled(this, true)

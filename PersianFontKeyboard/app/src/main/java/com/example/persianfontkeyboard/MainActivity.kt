@@ -969,6 +969,41 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
     }
 
     /**
+     * پیام تور برای دکمه‌های صفحهٔ اصلی. با «رویداد کلیک دسترس‌پذیری» گوش می‌دهیم که پس از هر کلیک
+     * فرستاده می‌شود؛ پس شنوندهٔ کلیکِ خود دکمه‌ها دست نمی‌خورد.
+     */
+    private fun setupTourKeys() {
+        for ((id, key) in listOf(
+            R.id.btnClear to "main_clear",
+            R.id.btnTextColor to "main_text_color",
+            R.id.btnExportPdf to "main_export_pdf",
+            R.id.btnExportDocx to "main_export_docx",
+            R.id.btnExportImage to "main_export_image",
+            R.id.btnSaveStatic to "main_save_static",
+            R.id.btnSaveAnim to "main_save_anim",
+            R.id.btnExportQr to "main_export_qr",
+            R.id.btnListen to "main_listen",
+            R.id.btnHandwriting to "main_handwriting",
+            R.id.btnSpeak to "main_speak",
+            R.id.btnTranslate to "main_translate",
+            R.id.btnApplyMenuLook to "main_menu_look",
+            R.id.btnSearch to "main_search",
+            R.id.btnToggleAppKeyboard to "main_app_keyboard",
+            R.id.btnSystemKeyboard to "main_system_keyboard",
+            R.id.btnEmojiKeyboard to "main_emoji_keyboard",
+        )) {
+            findViewById<View>(id)?.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun sendAccessibilityEvent(host: View, eventType: Int) {
+                    super.sendAccessibilityEvent(host, eventType)
+                    if (eventType == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                        com.example.persianfontkeyboard.onboarding.OnboardingTour.onKey(this@MainActivity, key, host)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * دکمه‌های بالا (پاک کردن، تنظیمات متن، PDF، عکس): سبک نمایش (آیکون / متن / هر دو) از «تنظیمات میانبرها»؛
      * با ۵ ثانیه نگه‌داشتن هر کدام، همه بین آیکون و متن عوض می‌شوند.
      */
@@ -994,6 +1029,7 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
             register(findViewById(R.id.btnApplyMenuLook), R.drawable.ic_btn_menu_look, AppLang.t("ظاهر منو", "Menu look"))
         }
         topButtonsMode.applyAll()
+        setupTourKeys()
 
         // «اعمال ظاهر منو روی متن» (کادر اصلی): کلیک = اعمال / توقف، نگه‌داشتن = پخش دوبارهٔ افکت.
         // تعداد دفعات اعمال از «تنظیمات منو اصلی» می‌آید (پیش‌فرض ۱ بار؛ «همیشه» تا توقف).
@@ -1706,10 +1742,12 @@ class MainActivity : AppCompatActivity(), com.example.persianfontkeyboard.assist
                         SavedFilesActivity.TYPE_PDF
                     )
 R.id.nav_backup ->
-                    backupCreateLauncher.launch(BackupManager.suggestedFileName())
+                    com.example.persianfontkeyboard.security.AppLock.withTexts(this) {
+                        backupCreateLauncher.launch(BackupManager.suggestedFileName())
+                    }
 
                 R.id.nav_backup_share ->
-                    shareBackupToCloud()
+                    com.example.persianfontkeyboard.security.AppLock.withTexts(this) { shareBackupToCloud() }
 
                 R.id.nav_restore ->
                     confirmRestore()

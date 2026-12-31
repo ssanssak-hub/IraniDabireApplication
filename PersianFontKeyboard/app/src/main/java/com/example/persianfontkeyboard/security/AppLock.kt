@@ -2,23 +2,24 @@ package com.example.persianfontkeyboard.security
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.persianfontkeyboard.AppLang
+import com.example.persianfontkeyboard.SavedFilesActivity
 
 /**
  * «سامانه امنیتی» (قفل برنامه).
@@ -43,6 +44,8 @@ object AppLock {
     private const val K_TIMEOUT = "timeout_sec"
     private const val K_SECURE = "secure_window"
     private const val K_PIN_BIO = "pin_biometric"
+    private const val K_SCREEN_OFF = "lock_on_screen_off"
+    private const val K_LOCK_TEXTS = "lock_saved_texts"
 
     private val AUTH_DEVICE =
         BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -62,6 +65,12 @@ object AppLock {
     fun secureWindow(ctx: Context) = prefs(ctx).getBoolean(K_SECURE, true)
     fun pinBiometric(ctx: Context) = prefs(ctx).getBoolean(K_PIN_BIO, true)
     fun setPinBiometric(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean(K_PIN_BIO, on).apply()
+
+    fun lockOnScreenOff(ctx: Context) = prefs(ctx).getBoolean(K_SCREEN_OFF, false)
+    fun setLockOnScreenOff(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean(K_SCREEN_OFF, on).apply()
+
+    fun lockTexts(ctx: Context) = prefs(ctx).getBoolean(K_LOCK_TEXTS, false)
+    fun setLockTexts(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean(K_LOCK_TEXTS, on).apply()
 
     fun setSecureWindow(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(K_SECURE, on).apply()
@@ -95,6 +104,8 @@ object AppLock {
 
     // ------------------------------------------------------------ وضعیت زمان اجرا (فقط ترد اصلی)
     private var unlocked = false
+    /** با رمز اضطراری باز شده؛ فقط در حافظه و تا قفل بعدی. */
+    private var decoy = false
     private var started = 0
     private var backgroundAt = 0L
     private var authBusy = false
@@ -105,11 +116,7 @@ object AppLock {
     private val guards = HashMap<Activity, Guard>()
     private val secureByUs = HashSet<Activity>()
 
-    private class Guard(
-        val view: LockView,
-        val backCb: OnBackPressedCallback?,
-        val prevA11y: Int?
-    )
+    private class Guard(val view: LockView, val window: Dialog)
 
     /** دکمه‌های پوشش قفل؛ برای هر صفحه یک نمونه. */
     internal class Actions(val a: Activity) {
@@ -117,12 +124,17 @@ object AppLock {
         fun bio() = startBioAuth(a)
         fun forgot() = startForgot(a)
         fun exit() { a.finishAffinity() }
-        fun unlocked() = markUnlocked()
+        fun unlocked(duress: Boolean) = markUnlocked(duress)
     }
 
     fun install(app: Application) {
         if (registered) return
         registered = true
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (isEnabled(c) && lockOnScreenOff(c)) unlocked = false
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(a: Activity, s: Bundle?) {
                 live.add(a)
@@ -155,7 +167,7 @@ object AppLock {
             override fun onActivityDestroyed(a: Activity) {
                 live.remove(a)
                 secureByUs.remove(a)
-                guards.remove(a)?.let { disposeGuard(a, it) }
+                removeGuard(a)
                 if (authOwner === a) { authBusy = false; authOwner = null }
             }
         })
@@ -175,8 +187,22 @@ object AppLock {
         onVisible(a)
     }
 
-    internal fun markUnlocked() {
+    fun isDecoy(ctx: Context) = decoy && isEnabled(ctx)
+
+    /** پیش از کار با «متن‌های ذخیره‌شده»: اگر قفل جداگانه دارند، هویت دوباره پرسیده می‌شود. */
+    fun withTexts(a: AppCompatActivity, onOk: () -> Unit) {
+        if (!isDecoy(a) && lockTexts(a)) confirmIdentity(a, onOk) else onOk()
+    }
+
+    /** آیا فهرست فایل‌ها باید خالی نشان داده شود؟ */
+    fun hideFiles(decoy: Boolean, isText: Boolean, lockTexts: Boolean, verified: Boolean) =
+        decoy || (isText && lockTexts && !verified)
+
+    internal fun markUnlocked(duress: Boolean = false) {
         unlocked = true
+        decoy = duress
+        // صفحه‌ای که پیش از قفل، فهرست واقعی را نشان می‌داده بسته می‌شود
+        if (duress) for (a in live.toList()) if (a is SavedFilesActivity || a is SecurityActivity) a.finish()
         backgroundAt = 0L
         authBusy = false
         authOwner = null
@@ -185,43 +211,41 @@ object AppLock {
     }
 
     // ------------------------------------------------------------ پوشش
+    /**
+     * پوشش یک Dialog تمام‌صفحه است، نه یک View داخل صفحه: پنجره‌های باز (تنظیمات، پرسش و …) بالاتر از
+     * View صفحه‌اند و اگر پوشش داخل صفحه بود، روی قفل دیده و استفاده می‌شدند.
+     */
     private fun createGuard(a: Activity) {
-        val decor = a.window.decorView as? ViewGroup ?: return
-        val view = LockView(a, Actions(a))
-        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        // محتوای زیر پوشش برای TalkBack پنهان شود
-        val content = a.findViewById<View>(android.R.id.content)
-        val prev = content?.importantForAccessibility
-        content?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-
-        // دکمهٔ برگشت: فقط برنامه را به پس‌زمینه می‌برد
-        var cb: OnBackPressedCallback? = null
-        if (a is ComponentActivity) {
-            cb = object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() { a.moveTaskToBack(true) }
-            }
-            a.onBackPressedDispatcher.addCallback(a, cb)
+        if (a.isFinishing) return
+        val view = LockView(a, Actions(a)).apply { fitsSystemWindows = true }
+        val dialog = object : Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar) {
+            // برگشت فقط برنامه را به پس‌زمینه می‌برد
+            @Deprecated("Deprecated in Java")
+            override fun onBackPressed() { a.moveTaskToBack(true) }
         }
-
+        dialog.setCancelable(false)
+        dialog.setContentView(view)
+        dialog.window?.apply {
+            setWindowAnimations(0) // محو شدنِ تدریجی محتوای زیر را لحظه‌ای نشان می‌دهد
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            if (secureWindow(a)) addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         try {
             (a.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                .hideSoftInputFromWindow(decor.windowToken, 0)
+                .hideSoftInputFromWindow(a.window.decorView.windowToken, 0)
         } catch (_: Exception) { }
-
-        guards[a] = Guard(view, cb, prev)
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        guards[a] = Guard(view, dialog)
     }
 
     private fun removeGuard(a: Activity) {
-        guards.remove(a)?.let { disposeGuard(a, it) }
+        guards.remove(a)?.let { disposeGuard(it) }
     }
 
-    private fun disposeGuard(a: Activity, g: Guard) {
+    private fun disposeGuard(g: Guard) {
         g.view.stop()
-        (g.view.parent as? ViewGroup)?.removeView(g.view)
-        g.backCb?.remove()
-        val content = a.findViewById<View>(android.R.id.content)
-        if (content != null && g.prevA11y != null) content.importantForAccessibility = g.prevA11y
+        try { g.window.dismiss() } catch (_: IllegalArgumentException) { }
     }
 
     // ------------------------------------------------------------ پنجرهٔ امن (ضد اسکرین‌شات / پیش‌نمایش اخیر)
@@ -276,7 +300,7 @@ object AppLock {
             AppLang.t("اثر انگشت یا چهره", "Fingerprint or face"),
             allowDeviceCredential = false,
             negativeText = AppLang.t("وارد کردن رمز", "Use PIN"),
-            onSuccess = { authBusy = false; authOwner = null; markUnlocked() },
+            onSuccess = { authBusy = false; authOwner = null; PinDialogs.warnFailures(a, PinStore.settleFailures(a)); markUnlocked() },
             onError = { code, msg ->
                 authBusy = false; authOwner = null
                 if (code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) viewFor(a)?.focusPin() else handleError(a, code, msg)
@@ -301,6 +325,7 @@ object AppLock {
             onSuccess = {
                 authBusy = false; authOwner = null
                 PinStore.clear(a)
+                setLockTexts(a, false) // بدون رمز، قفل متن‌ها دیگر باز نمی‌شد
                 setEnabled(a, false)
                 Toast.makeText(a, AppLang.t("رمز حذف و قفل برنامه غیرفعال شد.", "PIN removed and app lock turned off."), Toast.LENGTH_LONG).show()
             },

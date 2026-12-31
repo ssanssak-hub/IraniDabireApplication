@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 
 /**
  * پیش‌نمایش یک ردیف از منوی اصلی با تنظیمات [MainMenuConfig]؛ دقیقاً با همان کدی که ردیف‌های
@@ -47,6 +48,10 @@ class MainMenuPreviewView(context: Context, sample: String = "نمونهٔ آی�
 
     fun setConfig(c: MainMenuConfig?) {
         cfg = c
+        // آیکون نمونه، تا کلید «نمایش آیکون» و رنگ آیکون در پیش‌نمایش دیده شود
+        val icon = ContextCompat.getDrawable(context, R.drawable.ic_menu_effects)?.mutate()
+        icon?.setTint(if (c?.colorMode == MenuColorMode.SOLID) c.solidColor else WelcomeUi.text(context))
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
         MainMenuStyler.styleText(context, label, c, 0)
         val extra = WelcomeUi.dp(context, c?.itemPaddingDp ?: 0)
         label.setPadding(

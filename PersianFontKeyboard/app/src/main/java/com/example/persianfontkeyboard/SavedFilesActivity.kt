@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.example.persianfontkeyboard.library.sync.PdfSync
+import com.example.persianfontkeyboard.security.AppLock
 import kotlinx.coroutines.launch
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -37,6 +38,8 @@ class SavedFilesActivity : AppCompatActivity() {
 
     private lateinit var adapter: SavedFileAdapter
     private lateinit var fileType: String
+    /** متن‌های قفل‌دار فقط تا وقتی این صفحه روی نمایش است باز می‌مانند. */
+    private var textsOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.apply(this)
@@ -66,7 +69,25 @@ class SavedFilesActivity : AppCompatActivity() {
             adapter = this@SavedFilesActivity.adapter
         }
 
+        findViewById<TextView>(R.id.emptyText).setOnClickListener { unlockTexts() }
         loadFiles()
+        unlockTexts()
+    }
+
+    private fun filesHidden() = AppLock.hideFiles(
+        AppLock.isDecoy(this), fileType == TYPE_TEXT, AppLock.lockTexts(this), textsOpen
+    )
+
+    private fun unlockTexts() {
+        if (fileType != TYPE_TEXT || AppLock.isDecoy(this) || !filesHidden()) return
+        // اگر کل برنامه قفل است، پنجرهٔ قفل برنامه جلوتر است
+        if (AppLock.isLocked(this)) return
+        AppLock.withTexts(this) { textsOpen = true; loadFiles() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) textsOpen = false
     }
 
     override fun onResume() {
@@ -83,7 +104,9 @@ class SavedFilesActivity : AppCompatActivity() {
 
     private fun loadFiles() {
         val dir = getExternalFilesDir(null)
-        val files: List<File> = if (fileType == TYPE_IMAGE) {
+        val files: List<File> = if (filesHidden()) {
+            emptyList()
+        } else if (fileType == TYPE_IMAGE) {
             // عکس‌ها (PNG) در پوشه‌ی اصلی و استیکرهای WebP در پوشه‌ی Stickers
             val pngs = dir?.listFiles { f -> f.isFile && f.name.endsWith(".png") }?.toList() ?: emptyList()
             val stickers = File(dir, StickerUtils.FOLDER)
@@ -97,8 +120,13 @@ class SavedFilesActivity : AppCompatActivity() {
         }
 
         adapter.submitList(files)
-        findViewById<TextView>(R.id.emptyText).visibility =
-            if (files.isEmpty()) View.VISIBLE else View.GONE
+        val empty = findViewById<TextView>(R.id.emptyText)
+        if (filesHidden() && !AppLock.isDecoy(this)) {
+            empty.text = AppLang.t("🔒 متن‌ها قفل‌اند. برای باز کردن لمس کنید.", "🔒 Saved texts are locked. Tap to unlock.")
+        } else {
+            empty.setText(R.string.saved_files_empty_text)
+        }
+        empty.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun mimeType(file: File): String = when {

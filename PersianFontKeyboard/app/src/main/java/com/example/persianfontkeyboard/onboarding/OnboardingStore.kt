@@ -255,6 +255,7 @@ object OnboardingStore {
 
     /** در مخزن نسخهٔ تازه‌تری (یا همان نسخه با شناسهٔ متفاوت) دیده شده که هنوز نصب نشده؟ */
     fun updateAvailable(ctx: Context): Boolean {
+        if (AppLang.isEnglish) return false // مخزن فقط فایل فارسی دارد
         val l = load(ctx) ?: return false
         val rv = OnboardingSettings.remoteVersion(ctx)
         if (rv == 0) return false

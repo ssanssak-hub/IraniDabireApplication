@@ -68,7 +68,8 @@ class OnboardingEditActivity : AppCompatActivity() {
         }
         bar.addView(
             ImageButton(this).apply {
-                setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                setImageResource(R.drawable.ic_back)
+                setColorFilter(themed(R.attr.appToolbarText, android.graphics.Color.WHITE))
                 setBackgroundResource(android.R.color.transparent)
                 contentDescription = AppLang.t("بازگشت", "Back")
                 setOnClickListener { finish() }

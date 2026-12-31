@@ -1,6 +1,7 @@
 package com.example.persianfontkeyboard
 
 import android.content.Context
+import com.example.persianfontkeyboard.security.AppLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -70,7 +71,7 @@ object BackupManager {
     private fun textsDir(context: Context): File = context.getExternalFilesDir(null) ?: context.filesDir
 
     private fun listTextFiles(context: Context): List<File> =
-        textsDir(context).listFiles { f -> f.isFile && SAFE_TEXT_NAME.matches(f.name) }?.toList()
+        if (AppLock.isDecoy(context)) emptyList() else textsDir(context).listFiles { f -> f.isFile && SAFE_TEXT_NAME.matches(f.name) }?.toList()
             ?: emptyList()
 
     // ---------------------------------------------------------------------------------

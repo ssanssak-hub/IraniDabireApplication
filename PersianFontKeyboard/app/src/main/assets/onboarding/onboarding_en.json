@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "file_id": "be5fb9d3-123d-5209-88d0-370f67cc1b7e",
-  "revision_id": "48cacae9-d1b0-4834-81b1-acea1d573151",
-  "version": 6,
-  "content_hash": "21cca12dec2478fca282a97c87112f074b808b904af7cd71bbc13dadbb569b8f",
-  "updated": "2026-12-01",
-  "notes": "v6: new guide messages for “App icon”, “Font studio”, “Physical keyboard & mouse” and “Version change control”. v5: new guide message for “Stylus system” (and handwriting input in the Dictionary). v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
+  "revision_id": "5fb2a1e9-56a7-4fb9-9cf3-6d2e450e40af",
+  "version": 12,
+  "content_hash": "745da4c9dcf95fc2a867aefda15ed006ef8055b836ca53fba2b32646f1df7748",
+  "updated": "2026-12-31",
+  "notes": "v12: guide messages for the main screen buttons, Brush text, Voice assistant and the new security options. v6: new guide messages for “App icon”, “Font studio”, “Physical keyboard & mouse” and “Version change control”. v5: new guide message for “Stylus system” (and handwriting input in the Dictionary). v4: new guide message for “Home screen widget”. v3: new guide messages for \"Security system\", \"Emoji system\", \"Sticker system\" and \"Text to QR Code and back\". English intro tour (v1): explains every main-menu item and every button of the tour screen. It is shown only when the app language is English; the Persian tour is onboarding.json.",
   "tours": [
     {
       "item": "nav_language",
@@ -34,7 +34,7 @@
     },
     {
       "item": "nav_app_icon",
-      "icon": "🖼️",
+      "icon": "📲",
       "text": "Changes the app icon on your phone’s home screen: browse the ready-made icons, pick one and apply it. After the change, your launcher may take a moment to show the new icon."
     },
     {
@@ -50,7 +50,7 @@
     {
       "item": "nav_security",
       "icon": "🔒",
-      "text": "Security system: stops others from opening the app. Off by default. Two methods: \"Phone's own lock\" (fingerprint, face unlock, PIN, pattern or password of your phone) and an \"App-specific PIN\" (4–8 digits, with optional fingerprint/face alongside). Choose how long after leaving the app it locks, hide content in recent apps and block screenshots, or lock instantly with \"Lock now\". Turning it off or changing the method asks for your identity again; several wrong PINs trigger a temporary lock."
+      "text": "Security system: stops others from opening the app. Off by default. Two methods: \"Phone's own lock\" (fingerprint, face unlock, PIN, pattern or password of your phone) and an \"App-specific PIN\" (4–8 digits, with optional fingerprint/face alongside). Choose how long after leaving the app it locks, hide content in recent apps and block screenshots, or lock instantly with \"Lock now\". Turning it off or changing the method asks for your identity again; several wrong PINs trigger a temporary lock. Also: lock when the screen turns off, wrong-PIN alerts, a separate lock for saved texts, and a duress PIN that shows the saved file lists as empty."
     },
     {
       "item": "nav_audio_studio",
@@ -254,12 +254,12 @@
     },
     {
       "item": "nav_website",
-      "icon": "🌐",
+      "icon": "👥",
       "text": "Introduces the creators and credits of the app, with links."
     },
     {
       "item": "nav_about_app",
-      "icon": "📜",
+      "icon": "ℹ️",
       "text": "App introduction and the installed version number."
     },
     {
@@ -421,6 +421,120 @@
       "icon": "♻️",
       "title": "Reset edits",
       "text": "Deletes all your edits and custom messages, and the texts go back to the tour file."
+    },
+    {
+      "item": "nav_brush_text",
+      "title": "Brush text",
+      "icon": "🖌️",
+      "text": "Paints the text of the main box with brushes and styles of your choice."
+    },
+    {
+      "item": "nav_voice_assistant",
+      "title": "Voice assistant",
+      "icon": "🎙️",
+      "text": "Opens the voice assistant settings (same as holding the 🎙 button)."
+    },
+    {
+      "item": "main_clear",
+      "title": "Clear",
+      "icon": "🧹",
+      "text": "Clears the main text box after you confirm."
+    },
+    {
+      "item": "main_text_color",
+      "title": "Text settings",
+      "icon": "🎨",
+      "text": "Changes how the text in the main box looks."
+    },
+    {
+      "item": "main_export_pdf",
+      "title": "Save PDF",
+      "icon": "📄",
+      "text": "Saves the text as a PDF file."
+    },
+    {
+      "item": "main_export_docx",
+      "title": "Save Word",
+      "icon": "📝",
+      "text": "Saves the text as a Word (DOCX) file."
+    },
+    {
+      "item": "main_export_image",
+      "title": "Save image",
+      "icon": "🖼️",
+      "text": "Makes a picture of the text and saves it."
+    },
+    {
+      "item": "main_save_static",
+      "title": "Save static",
+      "icon": "📌",
+      "text": "Saves the text with its current look, without motion."
+    },
+    {
+      "item": "main_save_anim",
+      "title": "Save animated",
+      "icon": "🎞️",
+      "text": "Saves the text together with its motion and effect."
+    },
+    {
+      "item": "main_export_qr",
+      "title": "QR code",
+      "icon": "🔳",
+      "text": "Turns the text into a QR code."
+    },
+    {
+      "item": "main_listen",
+      "title": "Listen",
+      "icon": "🎤",
+      "text": "Turns your speech into text."
+    },
+    {
+      "item": "main_handwriting",
+      "title": "Handwriting",
+      "icon": "✍️",
+      "text": "Write by hand and have it turned into text."
+    },
+    {
+      "item": "main_speak",
+      "title": "Speak",
+      "icon": "🔊",
+      "text": "Reads the text aloud."
+    },
+    {
+      "item": "main_translate",
+      "title": "Translate",
+      "icon": "🌍",
+      "text": "Opens the translation engine for the text."
+    },
+    {
+      "item": "main_menu_look",
+      "title": "Menu look",
+      "icon": "✨",
+      "text": "Applies or stops the menu look on the text; hold to replay the effect."
+    },
+    {
+      "item": "main_search",
+      "title": "Search in text",
+      "icon": "🔍",
+      "text": "Searches the text in the main box."
+    },
+    {
+      "item": "main_app_keyboard",
+      "title": "App keyboard",
+      "icon": "⌨️",
+      "text": "Opens or closes the app’s own keyboard."
+    },
+    {
+      "item": "main_system_keyboard",
+      "title": "Phone keyboard",
+      "icon": "📱",
+      "text": "Opens or closes the phone keyboard."
+    },
+    {
+      "item": "main_emoji_keyboard",
+      "title": "Emoji",
+      "icon": "😀",
+      "text": "Opens or closes the emoji panel."
     }
   ]
 }

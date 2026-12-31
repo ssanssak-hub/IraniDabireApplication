@@ -167,6 +167,15 @@ internal class SparkleView(ctx: Context, private val accent: Int) : View(ctx) {
         isFocusable = false
     }
 
+    /**
+     * این لایه فقط روی کارت را می‌پوشاند و نباید اندازهٔ کارت را تعیین کند: View ساده با AT_MOST
+     * همهٔ ارتفاع صفحه را می‌گیرد. FrameLayout بعداً آن را دقیقاً به اندازهٔ کارت اندازه می‌گیرد.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        fun size(spec: Int) = if (MeasureSpec.getMode(spec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(spec) else 0
+        setMeasuredDimension(size(widthMeasureSpec), size(heightMeasureSpec))
+    }
+
     fun start() {
         if (anim != null) return
         anim = ValueAnimator.ofFloat(0f, 1f).apply {

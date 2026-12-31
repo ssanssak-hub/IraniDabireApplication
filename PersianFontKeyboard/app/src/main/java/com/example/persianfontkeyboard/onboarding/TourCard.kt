@@ -10,11 +10,13 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.SpannableString
 import android.text.Spanned
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -60,7 +62,8 @@ class TourCard(
     private val fancy: Boolean,
     private val style: OnboardingTextStyle.Style?,
     private val onNever: (() -> Unit)?,
-    private val onClosed: () -> Unit
+    private val onClosed: () -> Unit,
+    private val target: View? = null
 ) {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -73,6 +76,8 @@ class TourCard(
     private var timer: ValueAnimator? = null
     private val running = ArrayList<Animator>()
     private var closing = false
+    private var held = false
+    private var spotlight: TourSpotlight? = null
     private var finished = false
 
     private fun dp(v: Int) = OnboardingUi.dp(activity, v)
@@ -95,7 +100,7 @@ class TourCard(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 )
-                w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                w.setLayout(fitWidth(), ViewGroup.LayoutParams.WRAP_CONTENT)
                 w.setGravity((if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL)
             }
             dialog = d
@@ -105,6 +110,23 @@ class TourCard(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** عرض پنجره به اندازهٔ متن: متن کوتاه = کارت جمع‌وجور، متن بلند = تا عرض صفحه (حداکثر ۴۶۰dp). */
+    private fun fitWidth(): Int {
+        val max = minOf(activity.resources.displayMetrics.widthPixels, dp(460))
+        var text = 0f
+        revealTarget?.let { body -> entry.text.split('\n').forEach { text = maxOf(text, body.paint.measureText(it)) } }
+        titleLabel?.let { text = maxOf(text, it.paint.measureText(entry.title)) }
+        // حاشیهٔ بیرونی ۲×۱۴ + حاشیهٔ داخلی ۲×۱۴ + نشان ۵۶ + فاصله ۱۲ + اندکی اطمینان
+        val forText = text.toInt() + dp(128)
+        // دکمه‌های پایین هرگز فشرده یا بریده نشوند
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val forActions = entranceViews.lastOrNull()?.let {
+            it.measure(unspecified, unspecified)
+            it.measuredWidth + dp(28 + 16)
+        } ?: 0
+        return maxOf(forText, forActions).coerceAtMost(max)
     }
 
     fun dismiss(animated: Boolean) {
@@ -131,6 +153,8 @@ class TourCard(
         aurora?.stopEffects()
         sparkles?.stop()
         badge?.stop()
+        spotlight?.stop()
+        spotlight = null
     }
 
     private fun finish() {
@@ -336,12 +360,14 @@ class TourCard(
         // نگه‌داشتن نماها برای انیمیشن ورود
         entranceViews = listOf(titleView, bodyHolder, actions)
         revealTarget = bodyView
+        titleLabel = titleView
         revealColor = bodyColor
         return root
     }
 
     private var entranceViews: List<View> = emptyList()
     private var revealTarget: TextView? = null
+    private var titleLabel: TextView? = null
     private var revealColor = Color.BLACK
 
     // ------------------------------------------------------------ انیمیشن‌ها
@@ -353,10 +379,30 @@ class TourCard(
         c.translationY = dp(40) * dir
         c.scaleX = 0.9f
         c.scaleY = 0.9f
-        c.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(430)
+        if (fancy) {
+            c.cameraDistance = 9000f * activity.resources.displayMetrics.density
+            c.rotationX = 38f * dir
+            c.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) // تنظیم لمسی گوشی رعایت می‌شود
+        }
+        c.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).rotationX(0f).setDuration(520)
             .setInterpolator(OvershootInterpolator(1.05f)).start()
 
+        target?.takeIf { it.isShown }?.let {
+            spotlight = TourSpotlight(it, activity.window.decorView, themed(R.attr.appAccent, 0xFF6C4CF1.toInt()))
+                .also { s -> s.start() }
+        }
+
         if (fancy) {
+            badge?.let { b ->
+                running.add(ValueAnimator.ofFloat(0f, -dp(3).toFloat()).apply {
+                    duration = 1100L
+                    startDelay = 700L
+                    repeatCount = ValueAnimator.INFINITE
+                    repeatMode = ValueAnimator.REVERSE
+                    addUpdateListener { b.translationY = it.animatedValue as Float }
+                    start()
+                })
+            }
             aurora?.startEffects()
             aurora?.playShimmer(330)
             sparkles?.start()
@@ -426,6 +472,10 @@ class TourCard(
 
     private fun startTimer() {
         if (closing || durationMs <= 0L) return
+        if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+            handler.postDelayed({ dismiss(false) }, durationMs)
+            return
+        }
         val t = ValueAnimator.ofFloat(0f, 1f)
         t.duration = durationMs
         t.interpolator = LinearInterpolator()
@@ -442,6 +492,7 @@ class TourCard(
         })
         timer = t
         t.start()
+        if (held) t.pause() // انگشت پیش از شروع شمارش روی کارت بوده
     }
 
     // ------------------------------------------------------------ حرکات لمسی
@@ -458,7 +509,13 @@ class TourCard(
                     downX = e.rawX
                     downY = e.rawY
                     axis = 0
+                    held = true
                     timer?.pause()
+                    if (fancy && v.width > 0 && v.height > 0) {
+                        val tiltY = (e.x / v.width - 0.5f) * 10f
+                        val tiltX = (0.5f - e.y / v.height) * 10f
+                        v.animate().rotationX(tiltX).rotationY(tiltY).setStartDelay(0).setDuration(120).start()
+                    }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -477,9 +534,14 @@ class TourCard(
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    held = false
                     timer?.resume()
-                    if (axis == 0) {
-                        if (e.actionMasked == MotionEvent.ACTION_UP) dismiss(true)
+                    v.animate().rotationX(0f).rotationY(0f).setStartDelay(0).setDuration(160).start()
+                    if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        // لمسِ لغوشده نباید کارت را ببندد
+                        v.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(220).start()
+                    } else if (axis == 0) {
+                        dismiss(true)
                     } else {
                         val farX = abs(v.translationX) > v.width * 0.33f
                         val farY = abs(v.translationY) > v.height * 0.45f

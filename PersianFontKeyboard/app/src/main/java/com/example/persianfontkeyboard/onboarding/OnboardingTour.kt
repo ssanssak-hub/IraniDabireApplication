@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.View
 import android.util.Log
 import android.widget.Toast
 import java.lang.ref.WeakReference
@@ -30,7 +31,9 @@ object OnboardingTour {
     private const val PENDING_TTL_MS = 4000L
     private const val NEW_SCREEN_DELAY_MS = 250L
 
-    private class Pending(val key: String, val source: WeakReference<Activity>, val at: Long)
+    private class Pending(
+        val key: String, val source: WeakReference<Activity>, val at: Long, val target: WeakReference<View>?
+    )
 
     private val main = Handler(Looper.getMainLooper())
     private var pending: Pending? = null
@@ -88,10 +91,10 @@ object OnboardingTour {
     }
 
     /** لمس هر دکمه‌ای که پیام تور دارد؛ [key] همان «item» فایل تور است. */
-    fun onKey(activity: Activity, key: String) {
+    fun onKey(activity: Activity, key: String, target: View? = null) {
         try {
             if (!isEligible(activity, key)) return
-            val p = Pending(key, WeakReference(activity), SystemClock.uptimeMillis())
+            val p = Pending(key, WeakReference(activity), SystemClock.uptimeMillis(), target?.let { WeakReference(it) })
             pending = p
             main.postDelayed({ flush(p) }, SETTLE_MS)
         } catch (e: Exception) {
@@ -128,18 +131,25 @@ object OnboardingTour {
         // اگر صفحهٔ مبدأ دیگر جلو نیست، منتظر صفحهٔ تازه می‌مانیم (onActivityResumed)
         if (resumed?.get() !== a) return
         pending = null
-        showFor(a, p.key)
+        showFor(a, p.key, p.target?.get())
     }
 
-    private fun showFor(activity: Activity, key: String) {
+    private fun showFor(activity: Activity, key: String, target: View? = null) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (!isEligible(activity, key)) return
         val entry = OnboardingStore.effectiveEntry(activity, key) ?: return
-        display(activity, entry, preview = false)
+        display(activity, entry, preview = false, target = target)
     }
 
-    private fun display(activity: Activity, entry: TourEntry, preview: Boolean) {
+    private fun isInLowerHalf(v: View): Boolean {
+        val at = IntArray(2).also { v.getLocationInWindow(it) }
+        return at[1] + v.height / 2 > v.rootView.height / 2
+    }
+
+    private fun display(activity: Activity, entry: TourEntry, preview: Boolean, target: View? = null) {
         if (activity.isFinishing || activity.isDestroyed) return
+        // کارت نباید روی صفحهٔ قفل برنامه بیاید (و نمایشش هم شمرده نشود)
+        if (com.example.persianfontkeyboard.security.AppLock.isLocked(activity)) return
         current?.dismiss(false)
 
         val max = OnboardingSettings.maxShows(activity)
@@ -156,7 +166,10 @@ object OnboardingTour {
             entry = entry,
             durationMs = OnboardingSettings.durationSec(activity) * 1000L,
             showProgress = OnboardingSettings.showProgress(activity),
-            atTop = OnboardingSettings.position(activity) == OnboardingSettings.POS_TOP,
+            // اگر دکمه‌ای نشان داده می‌شود، کارت در نیمهٔ دیگر صفحه می‌آید تا رویش را نپوشاند
+            atTop = target?.takeIf { it.isShown }?.let { isInLowerHalf(it) }
+                ?: (OnboardingSettings.position(activity) == OnboardingSettings.POS_TOP),
+            target = target,
             counterText = counter,
             fancy = OnboardingSettings.fancy(activity),
             style = OnboardingTextStyle.load(activity),

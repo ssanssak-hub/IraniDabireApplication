@@ -20,7 +20,7 @@
             android:title="@string/menu_welcome_settings" />
 
         <item android:id="@+id/nav_main_menu_settings"
-            android:icon="@android:drawable/ic_menu_manage"
+            android:icon="@drawable/ic_menu_effects"
             android:title="@string/drawer_main_menu_settings" />
 
         <!-- آیکون اپلیکیشن: انتخاب یک آیکون از فهرست (پوشهٔ assets/app_icons) و گذاشتنش روی صفحهٔ اصلی گوشی -->
@@ -33,11 +33,11 @@
             android:title="@string/menu_speaking_app" />
 
         <item android:id="@+id/nav_onboarding"
-            android:icon="@android:drawable/ic_menu_directions"
+            android:icon="@drawable/ic_menu_tour"
             android:title="@string/menu_onboarding" />
 
         <item android:id="@+id/nav_security"
-            android:icon="@android:drawable/ic_lock_lock"
+            android:icon="@drawable/ic_security_shield"
             android:title="@string/drawer_security_system" />
 
         <item android:id="@+id/nav_audio_studio" android:icon="@android:drawable/ic_media_play" android:title="@string/drawer_audio_studio" />
@@ -70,11 +70,11 @@
             android:title="@string/menu_physical_input" />
 
         <item android:id="@+id/nav_emoji_system"
-            android:icon="@android:drawable/ic_menu_gallery"
+            android:icon="@drawable/ic_menu_emoji"
             android:title="@string/menu_emoji_system" />
 
         <item android:id="@+id/nav_sticker_system"
-            android:icon="@android:drawable/ic_menu_gallery"
+            android:icon="@drawable/ic_menu_sticker"
             android:title="@string/menu_sticker_system" />
 
         <item android:id="@+id/nav_send_to_free_design"
@@ -240,7 +240,7 @@
             android:title="@string/menu_voice_assistant" />
 
         <item android:id="@+id/nav_system_keyboard"
-            android:icon="@android:drawable/ic_menu_call"
+            android:icon="@drawable/ic_menu_keyboard"
             android:title="@string/menu_system_keyboard"
             android:checkable="true" />
 

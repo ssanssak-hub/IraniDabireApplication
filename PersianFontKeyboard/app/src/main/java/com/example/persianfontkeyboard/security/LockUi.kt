@@ -99,7 +99,7 @@ internal class LockView(private val act: Activity, private val actions: AppLock.
             setPadding(dp(28), dp(24), dp(28), dp(24))
         }
         col.addView(ImageView(act).apply {
-            setImageResource(android.R.drawable.ic_lock_lock)
+            setImageResource(R.drawable.ic_security_shield)
             setColorFilter(accent)
         }, LinearLayout.LayoutParams(dp(72), dp(72)))
         col.addView(TextView(act).apply {
@@ -178,8 +178,13 @@ internal class LockView(private val act: Activity, private val actions: AppLock.
             setMessage(AppLang.t("رمز حداقل ۴ رقم است.", "The PIN has at least 4 digits."))
             return
         }
-        when (val r = PinStore.verify(act, pin)) {
-            is PinStore.Result.Ok -> { hideIme(); actions.unlocked() }
+        val failed = PinStore.failCount(act)
+        when (val r = PinStore.verify(act, pin, allowDuress = true)) {
+            is PinStore.Result.Ok -> {
+                hideIme()
+                if (!r.duress) PinDialogs.warnFailures(act, failed)
+                actions.unlocked(r.duress)
+            }
             is PinStore.Result.Wrong -> {
                 f.text?.clear()
                 setMessage(AppLang.t("رمز اشتباه است. ${r.attemptsLeft} تلاش دیگر تا قفل موقت.", "Wrong PIN. ${r.attemptsLeft} attempts left before a temporary lock."))
@@ -212,6 +217,12 @@ internal class LockView(private val act: Activity, private val actions: AppLock.
 /** پنجره‌های ساخت و پرسیدن رمز برنامه. */
 internal object PinDialogs {
 
+    /** هشدار پاسداری: کسی پیش از این ورود، رمز اشتباه زده است. */
+    fun warnFailures(c: Context, n: Int) {
+        if (n <= 0) return
+        Toast.makeText(c, AppLang.t("⚠️ پیش از این ورود، $n بار رمز اشتباه وارد شده بود.", "⚠️ $n wrong PIN attempt(s) before this unlock."), Toast.LENGTH_LONG).show()
+    }
+
     fun askCurrentPin(a: AppCompatActivity, onOk: () -> Unit) {
         val left = PinStore.lockoutLeftMs(a)
         if (left > 0L) {
@@ -239,12 +250,12 @@ internal object PinDialogs {
         d.show()
     }
 
-    fun setNewPin(a: AppCompatActivity, onDone: () -> Unit) {
+    fun setNewPin(a: AppCompatActivity, duress: Boolean = false, onDone: () -> Unit) {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(SecUi.dp(a, 24), SecUi.dp(a, 12), SecUi.dp(a, 24), 0) }
         val f1 = SecUi.pinEdit(a, AppLang.t("رمز جدید (۴ تا ۸ رقم)", "New PIN (4–8 digits)"))
         val f2 = SecUi.pinEdit(a, AppLang.t("تکرار رمز", "Repeat PIN"))
         box.addView(f1); box.addView(f2)
-        if (!AppLock.deviceLockAvailable(a)) {
+        if (!duress && !AppLock.deviceLockAvailable(a)) {
             box.addView(TextView(a).apply {
                 text = AppLang.t("هشدار: گوشی شما قفل صفحه ندارد؛ اگر رمز را فراموش کنید راه بازیابی نیست (فقط پاک‌کردن داده‌های برنامه).",
                     "Warning: your phone has no screen lock; if you forget the PIN there is no recovery (only clearing app data).")
@@ -252,7 +263,7 @@ internal object PinDialogs {
             })
         }
         val d = AlertDialog.Builder(a)
-            .setTitle(AppLang.t("ساخت رمز برنامه", "Create app PIN"))
+            .setTitle(if (duress) AppLang.t("ساخت رمز اضطراری", "Create duress PIN") else AppLang.t("ساخت رمز برنامه", "Create app PIN"))
             .setView(box)
             .setPositiveButton(AppLang.t("ذخیره", "Save"), null)
             .setNegativeButton(AppLang.t("انصراف", "Cancel"), null)
@@ -264,7 +275,8 @@ internal object PinDialogs {
                 when {
                     p1.length < PinStore.MIN_LEN -> f1.error = AppLang.t("حداقل ۴ رقم", "At least 4 digits")
                     p1 != p2 -> f2.error = AppLang.t("دو رمز یکسان نیستند", "The PINs don't match")
-                    else -> { PinStore.setPin(a, p1); d.dismiss(); onDone() }
+                    (if (duress) PinStore.isMainPin(a, p1) else PinStore.isDuressPin(a, p1)) -> f1.error = AppLang.t("این رمز با رمز دیگر یکی است", "Same as your other PIN")
+                    else -> { if (duress) PinStore.setDuress(a, p1) else PinStore.setPin(a, p1); d.dismiss(); onDone() }
                 }
             }
         }
