@@ -24,7 +24,7 @@ def studio(font=FONT):
     errors = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = p.chromium.launch(args=['--font-render-hinting=none'])  # بدون hinting تا روی همهٔ ماشین‌ها یکسان باشد
             page = browser.new_page(viewport={'width': 420, 'height': 900})
             page.route('**/__host/host.js', lambda r: r.fulfill(body='', content_type='application/javascript'))
             page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
