@@ -1,0 +1,50 @@
+name: Apply chef changes (one-off)
+on:
+  push:
+    branches: [chef-readme]
+    paths: ['tools/chef_apply.py', '.github/workflows/apply-chef.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.2'
+          cache-disabled: true
+          validate-wrappers: false
+      - name: Apply edits
+        run: |
+          python3 tools/chef_apply.py
+          python3 .github/scripts/archive_release_notes.py
+      - name: Compile check
+        working-directory: PersianFontKeyboard
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
+          echo "sdk.dir=$SDK" > local.properties
+          GRADLE=gradle
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; fi
+          $GRADLE :app:compileReleaseKotlin --no-daemon --console=plain
+      - name: Commit result
+        run: |
+          git rm -q tools/chef_apply.py
+          git add -u
+          git add release-notes .github/scripts
+          git reset -q -- .github/workflows PersianFontKeyboard/local.properties
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "feat: chef's pick button, notes sync, auto release info"
+          git push -q origin HEAD:chef-readme
