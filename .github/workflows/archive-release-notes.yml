@@ -37,7 +37,7 @@ jobs:
       - name: Commit the new version file
         run: |
           set -euo pipefail
-          git add -- release-notes/RELEASED_NOTES_*.md
+          git add -- release-notes/RELEASE_NOTES.md release-notes/RELEASED_NOTES_*.md
           if git diff --cached --quiet; then
             echo "✅ فایل نسخه از قبل به‌روز است؛ چیزی برای commit نیست."
             exit 0
