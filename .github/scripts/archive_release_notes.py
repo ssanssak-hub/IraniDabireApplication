@@ -18,8 +18,10 @@ release-notes/RELEASED_NOTES_<نسخه>.md  ← کپی خودکار برای «�
 
 اجرا:  python3 .github/scripts/archive_release_notes.py [--lenient]
 """
+import json
 import re
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,7 +89,7 @@ def write_details(version, lines):
     next_version, parts = plan_data()
     fa_lines = []
     for line in lines:
-        if line.strip().startswith("## "):
+        if line.strip().startswith("## 🇬🇧"):
             break
         fa_lines.append(line.strip())
     count, section = {}, ""
@@ -146,6 +148,31 @@ def write_details(version, lines):
         print(f"release-notes: {path.name} ساخته/به‌روز شد")
 
 
+def fill_info(version):
+    """جاهای خالی جدول اطلاعات (تاریخ، حداقل اندروید، حجم APK) را از مخزن پر می‌کند."""
+    text = SRC.read_text(encoding="utf-8")
+    new = text
+    m = re.search(r"minSdk\s*=?\s*(\d+)", GRADLE.read_text(encoding="utf-8"))
+    if m:
+        sdk = int(m.group(1))
+        android = {21: "5.0", 23: "6.0", 24: "7.0", 26: "8.0", 28: "9", 29: "10"}.get(sdk)
+        if android:
+            new = new.replace("Android X.X (API XX)", f"Android {android} (API {sdk})")
+    try:
+        url = "https://api.github.com/repos/ssanssak-hub/Ancient-Iranian-script-download-/releases/latest"
+        with urllib.request.urlopen(url, timeout=15) as r:
+            rel = json.load(r)
+        if norm(rel["tag_name"].lstrip("v")) == version:
+            new = new.replace("YYYY-MM-DD", rel["published_at"][:10])
+            sizes = [a["size"] for a in rel["assets"] if a["name"].endswith(".apk")]
+            if sizes:
+                new = new.replace("XX مگابایت", f"{max(sizes) / 1048576:.0f} مگابایت")
+    except Exception as e:
+        print(f"release-notes: اطلاعات Release دریافت نشد: {e}")
+    if new != text:
+        SRC.write_text(new, encoding="utf-8")
+
+
 def main():
     details_only = "--details-only" in sys.argv[1:]
     lenient = "--lenient" in sys.argv[1:]
@@ -172,6 +199,9 @@ def main():
     if not version:
         print("release-notes: نسخه تشخیص داده نشد", file=sys.stderr)
         return 1
+    if not details_only:
+        fill_info(version)
+        lines = clean(SRC.read_text(encoding="utf-8"))
     write_details(version, lines)
     if details_only:
         return 0
