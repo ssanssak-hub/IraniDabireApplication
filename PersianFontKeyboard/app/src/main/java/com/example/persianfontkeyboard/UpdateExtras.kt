@@ -25,7 +25,7 @@ object UpdateExtras {
     /** نتیجهٔ هر بررسی (دستی یا خودکار) برای نمایش «آخرین بررسی». */
     fun record(c: Context, result: UpdateChecker.CheckResult) {
         val outcome = when (result) {
-            is UpdateChecker.CheckResult.UpToDate -> "ok"
+            is UpdateChecker.CheckResult.UpToDate -> if (result.aheadOfStable) "ahead" else "ok"
             is UpdateChecker.CheckResult.UpdateAvailable -> "new:${result.latestVersion}"
             is UpdateChecker.CheckResult.Error -> "error"
         }
@@ -37,6 +37,7 @@ object UpdateExtras {
         if (at == 0L) return AppLang.t("هنوز بررسی نشده است", "Not checked yet")
         val outcome = prefs(c).getString("update_last", "").orEmpty()
         val text = when {
+            outcome == "ahead" -> AppLang.t("نسخهٔ پایدار نصب نیست", "not on the stable version")
             outcome == "ok" -> AppLang.t("به‌روز بود", "up to date")
             outcome.startsWith("new:") -> AppLang.t("نسخهٔ تازه: ", "new version: ") + outcome.removePrefix("new:")
             else -> AppLang.t("ناموفق", "failed")

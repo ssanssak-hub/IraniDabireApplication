@@ -779,8 +779,22 @@ object MenuActionsHelper {
         publishedAt: Long,
         installedAt: Long
     ) {
-        body.addView(infoRow(activity, AppLang.t("زمان انتشار نسخهٔ جدید", "New version release time"), TehranTime.full(publishedAt)))
+        body.addView(infoRow(activity, AppLang.t("تاریخ انتشار نسخهٔ پایدار", "Stable version release date"), TehranTime.full(publishedAt)))
         body.addView(infoRow(activity, AppLang.t("تاریخ نسخهٔ نصب‌شده", "Installed version date"), TehranTime.full(installedAt)))
+    }
+
+    /** کارت «نسخهٔ در حال توسعه» با تاریخ انتشار و هشدار نصب‌نکردن. */
+    private fun addDevVersion(activity: Activity, body: LinearLayout, dev: UpdateChecker.DevRelease?) {
+        if (dev == null) return
+        body.addView(sectionHeader(activity, "🧪", AppLang.t("نسخهٔ در حال توسعه", "Version in development")))
+        body.addView(infoRow(activity, AppLang.t("شمارهٔ نسخه", "Version number"), ver(dev.version)))
+        if (dev.publishedAt > 0L) {
+            body.addView(infoRow(activity, AppLang.t("تاریخ انتشار", "Release date"), TehranTime.full(dev.publishedAt)))
+        }
+        body.addView(paragraph(activity, AppLang.t(
+            "⚠️ این نسخه هنوز آزمایشی است و ممکن است خطا داشته باشد یا به داده‌هایتان آسیب بزند. لطفاً آن را نصب نکنید.",
+            "⚠️ This version is still experimental; it may have bugs or damage your data. Please don't install it."
+        )))
     }
 
     private fun Activity.isAlive(): Boolean = !isFinishing && !isDestroyed
@@ -838,19 +852,38 @@ object MenuActionsHelper {
         lateinit var shell: Shell
         shell = buildShell(
             activity = activity,
-            emoji = "✅",
+            emoji = if (info.aheadOfStable) "⚠️" else "✅",
             title = AppLang.t("بروزرسانی", "Update"),
-            subtitle = AppLang.t("شما به‌روز هستید", "You're up to date"),
-            headerStart = 0xFF2E7D32.toInt(),
-            headerEnd = 0xFF388E3C.toInt()
+            subtitle = if (info.aheadOfStable) AppLang.t("نسخهٔ پایدار را نصب نکرده‌اید", "You're not on the stable version")
+                else AppLang.t("شما به‌روز هستید", "You're up to date"),
+            headerStart = if (info.aheadOfStable) 0xFFE65100.toInt() else 0xFF2E7D32.toInt(),
+            headerEnd = if (info.aheadOfStable) 0xFFF57C00.toInt() else 0xFF388E3C.toInt()
         )
-        shell.body.addView(paragraph(activity, AppLang.t("شما از آخرین نسخه استفاده می‌کنید.", "You are using the latest version.")))
+        shell.body.addView(paragraph(activity, if (info.aheadOfStable) AppLang.t(
+            "⚠️ شما نسخهٔ پایدار را نصب نکرده‌اید؛ نسخهٔ نصب‌شده آزمایشی است. لطفاً نسخهٔ پایدار را نصب کنید.\n\nاندروید معمولاً اجازهٔ نصب نسخهٔ قدیمی‌تر روی نسخهٔ جدیدتر را نمی‌دهد. اول از داده‌هایتان پشتیبان بگیرید، بعد برنامه را حذف و نسخهٔ پایدار را نصب کنید.",
+            "⚠️ You haven't installed the stable version; your installed version is experimental. Please install the stable version.\n\nAndroid usually won't install an older version over a newer one. Back up your data first, then uninstall the app and install the stable version."
+        ) else AppLang.t("شما از آخرین نسخه استفاده می‌کنید.", "You are using the latest version.")))
         shell.body.addView(infoRow(activity, AppLang.t("نسخه فعلی", "Current version"), ver(AppInfo.fullVersion)))
         if (info.latestVersion.isNotEmpty()) {
-            shell.body.addView(infoRow(activity, AppLang.t("آخرین نسخهٔ منتشرشده", "Latest published version"), ver(info.latestVersion)))
+            shell.body.addView(infoRow(activity, AppLang.t("آخرین نسخهٔ پایدار", "Latest stable version"), ver(info.latestVersion)))
         }
         addVersionDates(activity, shell.body, info.publishedAt, info.installedAt)
-        shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("باشه", "OK"), onPrimary = { shell.dialog.dismiss() }))
+        addDevVersion(activity, shell.body, info.dev)
+        if (info.aheadOfStable) {
+            val storeUrl = StoreLinks.pageUrl(StoreLinks.detect(activity))
+            shell.body.addView(buttonRow(
+                activity,
+                primaryLabel = AppLang.t("دریافت نسخهٔ پایدار", "Get the stable version"),
+                onPrimary = {
+                    shell.dialog.dismiss()
+                    openUrl(activity, storeUrl ?: info.releaseUrl.ifEmpty { WEBSITE_URL })
+                },
+                secondaryLabel = AppLang.t("بعداً", "Later"),
+                onSecondary = { shell.dialog.dismiss() }
+            ))
+        } else {
+            shell.body.addView(buttonRow(activity, primaryLabel = AppLang.t("باشه", "OK"), onPrimary = { shell.dialog.dismiss() }))
+        }
         MainMenuApply.show(shell.dialog, MenuTarget.UPDATE)
     }
 
@@ -904,6 +937,7 @@ object MenuActionsHelper {
         if (info.fileSize > 0) {
             shell.body.addView(infoRow(activity, AppLang.t("حجم فایل", "File size"), UpdateChecker.formatFileSize(info.fileSize)))
         }
+        addDevVersion(activity, shell.body, info.dev)
         val store = StoreLinks.detect(activity)
         val storeUrl = StoreLinks.pageUrl(store)
         shell.body.addView(

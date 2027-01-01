@@ -36,6 +36,11 @@ object UpdateChecker {
     private const val API_URL = "https://api.github.com/repos/$REPO/releases?per_page=15"
     private val VERSION_TAG = Regex("^v?\\d+(\\.\\d+)*$")
 
+    // مخزن اصلی: انتشارهای آن «نسخهٔ در حال توسعه» هستند و فقط برای اطلاع نشان داده می‌شوند
+    private const val DEV_API_URL = "https://api.github.com/repos/ssanssak-hub/IraniDabireApplication/releases?per_page=15"
+
+    data class DevRelease(val version: String, val publishedAt: Long)
+
     // ====================== نتیجه چک ======================
     sealed class CheckResult {
         /**
@@ -49,13 +54,19 @@ object UpdateChecker {
             val publishedAt: Long = 0L,
             val installedAt: Long = 0L,
             /** true = اطلاعات از فروشگاه آمده (فقط شمارهٔ ساخت را داریم، نه یادداشت‌های GitHub). */
-            val fromStore: Boolean = false
+            val fromStore: Boolean = false,
+            /** نسخهٔ در حال توسعه (فقط اگر از نسخهٔ پایدار جدیدتر باشد). */
+            val dev: DevRelease? = null
         ) : CheckResult()
 
         data class UpToDate(
             val latestVersion: String = "",
             val publishedAt: Long = 0L,
-            val installedAt: Long = 0L
+            val installedAt: Long = 0L,
+            val dev: DevRelease? = null,
+            /** نسخهٔ نصب‌شده از نسخهٔ پایدار جدیدتر است. */
+            val aheadOfStable: Boolean = false,
+            val releaseUrl: String = ""
         ) : CheckResult()
 
         data class Error(val message: String) : CheckResult()
@@ -172,14 +183,51 @@ object UpdateChecker {
             // اگر انتشار نسخهٔ نصب‌شده پیدا نشد، زمان ساخت همین APK را نشان می‌دهیم
             val installedAt = if (installedPublished > 0L) installedPublished else BuildConfig.BUILD_TIME_MILLIS
 
-            return if (compareVersions(latestVersion, AppInfo.fullVersion) > 0) {
-                CheckResult.UpdateAvailable(latestVersion, latestUrl, latestSize, latestPublished, installedAt)
+            val dev = fetchDev()?.takeIf { compareVersions(it.version, latestVersion) > 0 }
+            // اگر نسخهٔ نصب‌شده همان نسخهٔ توسعه است، تاریخ دقیق انتشارش را داریم
+            val installedDate = dev?.takeIf { compareVersions(it.version, AppInfo.fullVersion) == 0 }
+                ?.publishedAt?.takeIf { it > 0L } ?: installedAt
+
+            val diff = compareVersions(latestVersion, AppInfo.fullVersion)
+            return if (diff > 0) {
+                CheckResult.UpdateAvailable(latestVersion, latestUrl, latestSize, latestPublished, installedDate, dev = dev)
             } else {
-                CheckResult.UpToDate(latestVersion, latestPublished, installedAt)
+                CheckResult.UpToDate(latestVersion, latestPublished, installedDate, dev, diff < 0, latestUrl)
             }
         } finally {
             try { conn.disconnect() } catch (_: Exception) {}
         }
+    }
+
+    /** بالاترین نسخهٔ مخزن توسعه؛ خطای آن نباید استعلام نسخهٔ پایدار را خراب کند. */
+    private fun fetchDev(): DevRelease? = try {
+        val conn = URL(DEV_API_URL).openConnection() as HttpURLConnection
+        conn.connectTimeout = 7000
+        conn.readTimeout = 7000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("User-Agent", "DabireIrani-App")
+        try {
+            if (conn.responseCode != 200) null else {
+                val releases = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                var best: DevRelease? = null
+                for (i in 0 until releases.length()) {
+                    val obj = releases.getJSONObject(i)
+                    val tag = obj.optString("tag_name", "")
+                    if (obj.optBoolean("draft", false) || !VERSION_TAG.matches(tag)) continue
+                    val version = tag.removePrefix("v")
+                    val current = best
+                    if (current == null || compareVersions(version, current.version) > 0) {
+                        best = DevRelease(version, parseIsoUtc(obj.optString("published_at", "")))
+                    }
+                }
+                best
+            }
+        } finally {
+            conn.disconnect()
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "dev version check failed", e)
+        null
     }
 
     private fun compareVersions(v1: String, v2: String): Int {
