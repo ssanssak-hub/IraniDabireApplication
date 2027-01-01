@@ -271,6 +271,10 @@ object ChangelogHelper {
         }
         render("")
 
+        (context as? Activity)?.let { act ->
+            outer.addView(buildActionBar(act, listOf(Action(ReadmeIntro.buttonLabel(act), true) { ReadmeIntro.show(act) })))
+        }
+
         val searchLp = LinearLayout.LayoutParams(-1, -2)
         searchLp.setMargins(dp(context, 14), dp(context, 12), dp(context, 14), 0)
         outer.addView(buildSearchField(context) { render(it) }, searchLp)
@@ -441,7 +445,11 @@ object ChangelogHelper {
 
     private fun loadHistory(context: Context): List<VersionEntry> {
         val local = readBundledHistory(context)
-        return if (local.isNotEmpty()) local else readRemoteHistory()
+        val history = if (local.isNotEmpty()) local else readRemoteHistory()
+        // نسخهٔ جاری همیشه همان متن «تغییرات نسخه» است
+        val current = readBundledNotes(context)?.let { toEntry(AppInfo.shortVersion, it) } ?: return history
+        return (listOf(current) + history).distinctBy { it.version }
+            .sortedWith { a, b -> compareVersions(b.version, a.version) }
     }
 
     /** فایل‌های RELEASED_NOTES_<نسخه>.md داخل پوشهٔ release-notes در assets. */
@@ -878,6 +886,10 @@ object ChangelogHelper {
             content.addView(line)
         }
         if (onDetails != null) {
+            (context as? Activity)?.let { act ->
+                val chef = actionButton(act, Action(ReadmeIntro.buttonLabel(act), true) { ReadmeIntro.show(act) })
+                content.addView(chef, LinearLayout.LayoutParams(-1, dp(act, 46)).apply { bottomMargin = dp(act, 8) })
+            }
             val button = actionButton(context, Action(AppLang.t("📋 جزئیات نسخه", "📋 Version details"), false, onDetails))
             val lp = LinearLayout.LayoutParams(-1, dp(context, 44))
             lp.bottomMargin = dp(context, 10)
@@ -987,7 +999,8 @@ object ChangelogHelper {
                     Toast.makeText(activity, AppLang.t("دریافت ممکن نشد", "Couldn't fetch"), Toast.LENGTH_SHORT).show()
                     return@post
                 }
-                val all = (remote + current).distinctBy { it.version }
+                val installed = current.filter { it.version == AppInfo.shortVersion }
+                val all = (installed + remote + current).distinctBy { it.version }
                     .sortedWith { a, b -> compareVersions(b.version, a.version) }
                 close()
                 showHistoryDialog(activity, all)

@@ -112,6 +112,14 @@ tasks.register('copyReleaseNotes', Copy) {
         include 'RELEASE_NOTES.md'
         include 'RELEASED_NOTES_*.md'
     }
+    from(releaseNotesDir.parentFile) {
+        include 'README.md'
+        rename { 'APP_README.md' }
+    }
+    from(releaseNotesDir.parentFile) {
+        include 'README.en.md'
+        rename { 'APP_README_EN.md' }
+    }
     into(new File(notesGenDir, 'release-notes'))
 }
 
