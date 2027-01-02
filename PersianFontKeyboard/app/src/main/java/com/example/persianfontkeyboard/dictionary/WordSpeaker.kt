@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object WordSpeaker {
     private val main = Handler(Looper.getMainLooper())
     private var helper: AudioHelper? = null
+    private var pending: (() -> Unit)? = null
 
     /**
      * واژه را پخش می‌کند و بعد از پایان (یا بعد از ۲۰ ثانیه) یک‌بار onFinished را صدا می‌زند
@@ -22,6 +23,9 @@ object WordSpeaker {
         val finish = { if (once.compareAndSet(false, true)) onFinished() }
         main.post {
             val h = helper ?: AudioHelper(ctx.applicationContext).also { helper = it }
+            // پخش تازه قبلی را قطع می‌کند و پایانش دیگر خبر داده نمی‌شود؛ همین‌جا تمامش کن
+            pending?.invoke()
+            pending = { finish() }
             main.postDelayed({ finish() }, 20_000)
             h.playWord(w, onError = { }, slow = false, onDone = { finish() })
         }

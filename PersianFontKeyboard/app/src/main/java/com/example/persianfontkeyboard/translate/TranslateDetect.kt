@@ -100,6 +100,8 @@ object TranslateDetect {
         var fa = 0
         var ar = 0
         var ur = 0
+        // حرف‌های ویژهٔ کردی سورانی
+        if (s.count { it in "ڵڕۆێ" } >= 2) return "ckb"
         for (ch in s) {
             when (ch) {
                 'پ', 'چ', 'ژ', 'گ', 'ک', 'ی', '\u200c', 'ۀ' -> fa++

@@ -279,7 +279,8 @@ object PackParser {
             throw IOException(AppLang.t("فایل بیش از ۸۰ مگابایت است.", "The file is larger than 80 MB."))
         }
         val ext = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val text = file.readText(Charsets.UTF_8)
+        // فایل‌های قدیمی فارسی (ویندوز-۱۲۵۶) و خروجی UTF-16 اکسل هم درست خوانده شوند
+        val text = com.example.persianfontkeyboard.SrtSubtitleParser.decode(file.readBytes())
         if (text.isBlank()) throw IOException(AppLang.t("فایل خالی است.", "The file is empty."))
         // فایل‌های بزرگ مخزن‌ها گاهی با Git LFS ذخیره می‌شوند و به‌جای متن فقط یک «اشاره‌گر» کوچک دانلود می‌شود
         if (text.length < 400 && text.startsWith("version https://git-lfs")) {

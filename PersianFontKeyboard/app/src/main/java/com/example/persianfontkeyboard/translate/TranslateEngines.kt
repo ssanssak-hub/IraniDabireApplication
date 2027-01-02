@@ -257,6 +257,12 @@ object MyMemoryEngine : TEngine {
 
     override suspend fun translate(ctx: Context, text: String, from: String, to: String): String =
         withContext(Dispatchers.IO) {
+            // سقف MyMemory ۵۰۰ «بایت» است نه نویسه؛ فارسی هر نویسه ۲ بایت است
+            val bytes = text.toByteArray(Charsets.UTF_8).size
+            if (bytes > 500) {
+                val parts = TranslateChunker.split(text, text.length * 480 / bytes)
+                return@withContext TranslateChunker.join(parts, parts.map { translate(ctx, it.text, from, to) })
+            }
             val enc = { s: String -> URLEncoder.encode(s, "UTF-8") }
             var url = "https://api.mymemory.translated.net/get?q=" + enc(text) +
                 "&langpair=" + enc(mm(from) + "|" + mm(to))

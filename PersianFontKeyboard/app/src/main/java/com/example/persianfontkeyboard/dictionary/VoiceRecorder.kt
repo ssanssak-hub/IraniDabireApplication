@@ -11,6 +11,9 @@ class VoiceRecorder(private val ctx: Context) {
 
     companion object {
         const val MAX_MS = 15_000
+
+        /** آستانهٔ «گفتار» از روی آرام‌ترین سطح شنیده‌شده؛ در اتاق ساکت حساس‌تر و در محیط شلوغ سخت‌گیرتر. */
+        fun speechThreshold(noiseFloor: Int): Int = (noiseFloor.coerceIn(500, 2000)) * 3
     }
 
     private var rec: MediaRecorder? = null

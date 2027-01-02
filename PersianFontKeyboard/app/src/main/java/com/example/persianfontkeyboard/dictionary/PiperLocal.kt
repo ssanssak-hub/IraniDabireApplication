@@ -766,13 +766,15 @@ object PiperLocal {
 
     /** همان generate موتور، بدون نوشتن فایل. مسدودکننده است. */
     private fun generateRaw(f: Found, text: String, rate: Float, sid: Int = 0): Raw {
-        return try {
+        // کل کار زیر قفل: اگر وسط آن صدا عوض یا پاک شود، موتور بومیِ آزادشده برنامه را می‌بندد
+        return synchronized(lock) {
+          try {
             val tts = engineFor(f)
             val speed = rate.coerceIn(0.3f, 3f)
             val gen = tts.javaClass.getMethod("generate", String::class.java, Int::class.javaPrimitiveType, Float::class.javaPrimitiveType)
             val n = numSpeakersOf(tts)
             val speaker = if (n > 0) sid.coerceIn(0, n - 1) else sid.coerceAtLeast(0)
-            val audio = synchronized(lock) { gen.invoke(tts, text, speaker, speed) } ?: return Raw(null, 0, null)
+            val audio = gen.invoke(tts, text, speaker, speed) ?: return Raw(null, 0, null)
             @Suppress("UNCHECKED_CAST")
             val samples = getProp(audio, "samples") as FloatArray
             val sr = (getProp(audio, "sampleRate") as Number).toInt()
@@ -781,6 +783,7 @@ object PiperLocal {
             release()
             val c = (e as? InvocationTargetException)?.targetException ?: e
             Raw(null, 0, AppLang.t("خطا در Piper آفلاین: ", "Offline Piper error: ") + (c.message ?: c.javaClass.simpleName))
+          }
         }
     }
 

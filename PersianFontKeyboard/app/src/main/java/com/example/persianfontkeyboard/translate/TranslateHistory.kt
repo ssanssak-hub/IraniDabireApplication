@@ -69,7 +69,10 @@ object TranslateHistory {
                         .put("e", e.engine).put("ts", e.ts).put("fav", e.fav).put("u", e.user)
                 )
             }
-            file(ctx).writeText(arr.toString(), Charsets.UTF_8)
+            // اول فایل موقت، بعد جایگزینی؛ تا بسته‌شدن ناگهانی برنامه تاریخچه را خالی نکند
+            val tmp = File(file(ctx).path + ".tmp")
+            tmp.writeText(arr.toString(), Charsets.UTF_8)
+            tmp.renameTo(file(ctx))
         } catch (_: Exception) {
         }
     }

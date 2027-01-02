@@ -148,6 +148,8 @@ class AheadDubber(
         queue.clear()
         queuedKeys.clear()
         played.clear()
+        // خطی که به‌خاطر قطع لحظه‌ای اینترنت ساخته نشده، با پرش دوباره امتحان می‌شود
+        failed.clear()
     }
 
     fun reset() {

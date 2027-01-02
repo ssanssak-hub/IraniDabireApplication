@@ -347,7 +347,8 @@ class TranslateFileActivity : BaseDictActivity() {
                             pdf = withContext(Dispatchers.IO) { PdfTextEngine(this@TranslateFileActivity, file, null) }
                             pages = withContext(Dispatchers.IO) { pdf.pageCount }
                         } else {
-                            raw = withContext(Dispatchers.IO) { file.readText(Charsets.UTF_8) }
+                            // زیرنویس و متن فارسی قدیمی معمولاً UTF-8 نیست (ویندوز-۱۲۵۶ / UTF-16)
+                            raw = withContext(Dispatchers.IO) { com.example.persianfontkeyboard.SrtSubtitleParser.decode(file.readBytes()) }
                         }
                         for (to in langs) {
                             step++

@@ -238,8 +238,16 @@ object PhoneticPrep {
         return out
     }
 
+    /** کوتاه‌نوشت‌های تاریخی که موتور گفتار حرف‌به‌حرف می‌خواند. */
+    private val ABBREVIATIONS = listOf(
+        "ق\\.\\s?م" to "پیش از میلاد",
+        "ه\\.\\s?ش" to "هجری شمسی",
+        "ه\\.\\s?ق" to "هجری قمری"
+    ).map { (p, full) -> Regex("(?<!\\p{L})$p(?!\\p{L})") to full }
+
     fun cleanFarsi(raw: String): String =
-        raw.replace(Regex("\\([^)]*\\)"), " ")
+        ABBREVIATIONS.fold(raw.replace('ي', 'ی').replace('ك', 'ک')) { s, (re, full) -> s.replace(re, full) }
+            .replace(Regex("\\([^)]*\\)"), " ")
             .replace(Regex("[/\\[\\]{}<>*]"), " ")
             .replace('،', ',')
             .replace(Regex("\\s+"), " ").trim()

@@ -21,7 +21,7 @@ class CastSession(ctx: Context) {
         private set
     @Volatile private var key: String? = null
     @Volatile private var ref: String? = null
-    private val planner = CastPlanner(app)
+    private var planner = CastPlanner(app)
     private val cueMember = ConcurrentHashMap<String, String>()
     private val pending: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private val failed: MutableSet<String> = Collections.synchronizedSet(HashSet())
@@ -33,6 +33,7 @@ class CastSession(ctx: Context) {
     fun bind(uri: Uri?) {
         saveNow()
         cueMember.clear(); pending.clear(); failed.clear(); added = 0
+        planner = CastPlanner(app)   // «گویندهٔ قبلی» فیلم پیش به این فیلم نرسد
         if (uri == null) { key = null; ref = null; roster = CastRoster(); return }
         val k = CastStore.keyOfUri(uri)
         key = k
@@ -57,10 +58,14 @@ class CastSession(ctx: Context) {
     private fun schedule(cueKey: String, start: Double, end: Double) {
         if (!pending.add(cueKey)) return
         val r = ref ?: run { pending.remove(cueKey); return }
+        val cast = roster
         exec.execute {
             try {
+                // فیلم عوض شده؛ تحلیلِ در صفِ فیلم قبلی رها شود
+                if (cast !== roster) return@execute
                 val p = CastAnalyzer.analyzeSegment(app, r, start, end)
-                val m = if (p != null) roster.assign(p, start.toFloat(), end.toFloat()) else null
+                if (cast !== roster) return@execute
+                val m = if (p != null) cast.assign(p, start.toFloat(), end.toFloat()) else null
                 if (m != null) {
                     cueMember[cueKey] = m.id
                     dirty = true

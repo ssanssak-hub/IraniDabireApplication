@@ -59,6 +59,8 @@ class TranslateConversationActivity : BaseDictActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // چرخش صفحه هنگام گوش‌دادن نباید طرفِ گوینده را عوض کند
+        listenSide = savedInstanceState?.getInt("side", 0) ?: 0
         tts = TextToSpeech(this) { ttsReady = it == TextToSpeech.SUCCESS }
         addBarAction(AppLang.t("کپی گفتگو", "Copy chat")) {
             (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
@@ -136,6 +138,11 @@ class TranslateConversationActivity : BaseDictActivity() {
                 "Each person taps the microphone of their own language and speaks. The translation is read to the other person.\nSpeech recognition uses the phone's own speech service (download the language pack in the phone settings to use it offline)."
             ), 12f, secondary = true
         ))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("side", listenSide)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {

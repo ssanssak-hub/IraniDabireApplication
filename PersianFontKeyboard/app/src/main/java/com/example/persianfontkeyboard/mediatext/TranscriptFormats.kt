@@ -98,7 +98,9 @@ object TranscriptFormats {
      */
     fun render(lines: List<TLine>, fmt: OutFormat, mode: TextMode, withTimes: Boolean): String {
         val times = effectiveTimes(fmt, withTimes)
-        val items = lines.map { it to lineText(it, mode) }.filter { it.second.isNotBlank() }
+        val subtitle = fmt == OutFormat.SRT || fmt == OutFormat.VTT || fmt == OutFormat.SBV
+        val items = lines.map { it to lineText(it, mode).let { t -> if (subtitle) wrapCue(t) else t } }
+            .filter { it.second.isNotBlank() }
         val sb = StringBuilder()
         when (fmt) {
             OutFormat.SRT -> items.forEachIndexed { i, (l, t) ->
@@ -173,6 +175,20 @@ object TranscriptFormats {
         return sb.toString()
     }
 
+    /** خط خالی داخل زیرنویس فایل را خراب می‌کند؛ خط‌های بلند هم برای خواندن راحت‌تر شکسته می‌شوند. */
+    fun wrapCue(text: String, max: Int = 42): String =
+        text.split('\n').filter { it.isNotBlank() }.joinToString("\n") { line ->
+            val sb = StringBuilder()
+            var len = 0
+            for (w in line.trim().split(' ')) {
+                if (len > 0 && len + 1 + w.length > max) { sb.append('\n'); len = 0 }
+                else if (len > 0) { sb.append(' '); len++ }
+                sb.append(w)
+                len += w.length
+            }
+            sb.toString()
+        }
+
     private fun csv(s: String): String = "\"" + s.replace("\"", "\"\"").replace("\n", " / ") + "\""
 
     /** نام فایل خروجی بی‌خطر؛ مثلاً «فیلم.fa.srt». */
@@ -194,8 +210,10 @@ object TranscriptFormats {
         if (clean.isEmpty()) return emptyList()
         val sentences = ArrayList<String>()
         val cur = StringBuilder()
-        for (ch in clean) {
+        for ((i, ch) in clean.withIndex()) {
             cur.append(ch)
+            // نقطهٔ وسط عدد و نشانی (۳.۱۴، example.com) پایان جمله نیست
+            if (ch == '.' && clean.getOrNull(i + 1)?.isLetterOrDigit() == true) continue
             if (ch == '.' || ch == '!' || ch == '?' || ch == '؟' || ch == '۔' || ch == '…' || ch == '\n' || ch == '؛' || ch == ';') {
                 val s = cur.toString().trim()
                 if (s.isNotEmpty()) sentences.add(s)
@@ -226,7 +244,7 @@ object TranscriptFormats {
 
     private fun hardSplit(s: String, limit: Int): List<String> {
         val out = ArrayList<String>()
-        val words = s.split(' ', '،', ',').filter { it.isNotEmpty() }
+        val words = s.split(' ').filter { it.isNotEmpty() }
         val cur = StringBuilder()
         for (w in words) {
             if (cur.isNotEmpty() && cur.length + 1 + w.length > limit) {

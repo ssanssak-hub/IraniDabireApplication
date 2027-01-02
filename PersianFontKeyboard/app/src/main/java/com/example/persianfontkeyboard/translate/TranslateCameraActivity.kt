@@ -199,6 +199,7 @@ class TranslateCameraActivity : BaseDictActivity() {
                 progress.progress = 0
                 val gate = Semaphore(3)
                 var done = 0
+                var error: String? = null
                 val from = TranslateSettings.from(this@TranslateCameraActivity)
                 val results = blocks.map { b ->
                     async {
@@ -208,7 +209,8 @@ class TranslateCameraActivity : BaseDictActivity() {
                                 TranslateEngine.translate(this@TranslateCameraActivity, src, from, to).text
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
+                            } catch (e: Throwable) {
+                                error = (e as? TranslateEngine.Failure)?.details?.firstOrNull() ?: e.message
                                 ""
                             }
                             done++
@@ -225,7 +227,9 @@ class TranslateCameraActivity : BaseDictActivity() {
                 image.setImageBitmap(ov)
                 fullText = results.filter { it.isNotBlank() }.joinToString("\n\n")
                 out.text = fullText
-                status.text = AppLang.t("آماده: ${results.count { it.isNotBlank() }} بلوک ترجمه شد.", "Done: ${results.count { it.isNotBlank() }} blocks translated.")
+                status.text = AppLang.t("آماده: ${results.count { it.isNotBlank() }} بلوک ترجمه شد.", "Done: ${results.count { it.isNotBlank() }} blocks translated.") +
+                    // بلوک‌های ناموفق بی‌صدا نمانند
+                    (if (results.any { it.isBlank() }) "\n" + error.orEmpty() else "")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Throwable) {

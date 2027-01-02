@@ -184,7 +184,8 @@ object SttRecognizers {
     private var tinyLangs: List<String> = emptyList()
     private var sherpaRec: LiveRecognizer? = null
     private var sherpaKey = ""
-    private val idle = Runnable { release() }
+    // آزادسازی روی نخ جدا: release منتظر قفل transcribe می‌ماند و نباید رابط کاربری را قفل کند
+    private val idle = Runnable { Thread { release() }.start() }
 
     /**
      * دلیل‌های ناموفق‌بودن موتورها در آخرین [transcribe]. پیش‌تر هر خطای موتور (مثلاً «بارگذاری مدل tinyasr ناموفق بود»)
@@ -450,7 +451,8 @@ object SttRecognizers {
     suspend fun transcribeAi(c: Context, clip: File, code: String): String? {
         if (!clip.isFile || clip.length() > 1_500_000L) return null
         return try {
-            val r = AiTranslateClient.transcribeAudio(clip.readBytes(), "audio/mp4", code)
+            val mime = if (clip.extension.equals("wav", true)) "audio/wav" else "audio/mp4"
+            val r = AiTranslateClient.transcribeAudio(clip.readBytes(), mime, code)
             clean(r.text).ifBlank { null }
         } catch (_: Throwable) {
             null

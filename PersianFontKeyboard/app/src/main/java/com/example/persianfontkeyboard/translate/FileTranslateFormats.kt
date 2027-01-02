@@ -185,9 +185,17 @@ object FileTranslateFormats {
     private fun escapeAndroid(s: String): String {
         val sb = StringBuilder()
         var i = 0
+        var inTag = false
+        // رشته‌ای که کلاً در گیومه است (برای حفظ فاصله‌ها) گیومه‌های دو سرش می‌ماند
+        val wrapped = s.length > 1 && s.first() == '"' && s.last() == '"'
         while (i < s.length) {
             val c = s[i]
+            // گیومهٔ ویژگی‌های برچسب‌ها (مثل <xliff:g id="x">) نباید دست بخورد
+            if (c == '<' && i + 1 < s.length && (s[i + 1].isLetter() || s[i + 1] == '/')) inTag = true
+            if (c == '>') inTag = false
             when {
+                // اندروید گیومهٔ بدون «\» را حذف می‌کند
+                c == '"' && !inTag && !(wrapped && (i == 0 || i == s.length - 1)) && (i == 0 || s[i - 1] != '\\') -> sb.append("\\\"")
                 c == '&' && ENTITY_AHEAD.find(s, i)?.range?.first != i -> sb.append("&amp;")
                 c == '\'' && (i == 0 || s[i - 1] != '\\') -> sb.append("\\'")
                 else -> sb.append(c)

@@ -229,10 +229,13 @@ class WhisperLiveRecognizer(
         if (lines.isNotEmpty()) listener?.onFinal(lines)
     }
 
+    // abort از نخ دیگر می‌آید؛ نباید هم‌زمان با close روی حافظهٔ آزادشده اجرا شود
+    @Synchronized
     override fun abort() {
         if (handle != 0L) native.nAbort(handle)
     }
 
+    @Synchronized
     override fun close() {
         if (handle != 0L) {
             native.nFree(handle)

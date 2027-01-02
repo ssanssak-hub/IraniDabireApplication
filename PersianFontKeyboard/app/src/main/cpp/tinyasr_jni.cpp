@@ -95,6 +95,10 @@ Java_com_example_persianfontkeyboard_TinyAsrNative_nTranscribe(JNIEnv *env, jobj
 
     const char *l = langs != nullptr ? env->GetStringUTFChars(langs, nullptr) : nullptr;
     tinyasr_file *f = tinyasr_file_new(m, l, static_cast<uint32_t>(beam < 0 ? 0 : beam));
+    if (f == nullptr) {  // ساخت جلسه ناموفق (مثلاً زبان ناشناخته)؛ ادامه دادن برنامه را می‌بندد
+        if (l != nullptr) env->ReleaseStringUTFChars(langs, l);
+        return nullptr;
+    }
     tinyasr_file_push(f, pcm.data(), pcm.size());
     tinyasr_file_finish(f);
     std::string body;

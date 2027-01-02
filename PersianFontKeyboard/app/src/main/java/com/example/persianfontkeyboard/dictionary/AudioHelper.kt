@@ -44,6 +44,7 @@ class AudioHelper(private val ctx: Context) {
     private var ttsInitializing = false
     private var engineInUse = ""
     private val waiting = ArrayList<() -> Unit>()
+    private var initError = ""
     private val utteranceDone = ConcurrentHashMap<String, (Boolean) -> Unit>()
 
     // «افکت صدا»ی موتور گفتار: پخش جدید/توقف، کارهای نیمه‌کارهٔ قبلی را بی‌اثر می‌کند
@@ -206,7 +207,8 @@ class AudioHelper(private val ctx: Context) {
         dropPlaybackCallbacks()
         cancelFx()
         hook = speakHook
-        val fx = SpeechSettings.fx(ctx)
+        val planFx = plan.fxId
+        val fx = if (planFx != null) { AudioFxLibrary.attach(ctx); AudioFxLibrary.byId(planFx) } else SpeechSettings.fx(ctx)
         if (fx.id != "none" && fx.ff != "anull") {
             speakWithFx(plan, fx, onError, slow, onDone)
             return
@@ -225,10 +227,10 @@ class AudioHelper(private val ctx: Context) {
         slow: Boolean,
         onDone: ((Boolean) -> Unit)?
     ) {
-        val rate = SpeechSettings.rate(ctx).coerceIn(0.2f, 2.5f)
+        val rate = baseRate(plan).coerceIn(0.2f, 2.5f)
         val token = playToken
         try { tts?.stop() } catch (_: Exception) { }
-        val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}")
+        val key = sha1("${plan.voice}|${plan.text}|${plan.langTag}|${plan.farsi}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}")
         val cached = File(fxDir, "n_$key.wav")
         if (cached.exists() && cached.length() > 44) {
             cached.setLastModified(System.currentTimeMillis())
@@ -253,6 +255,8 @@ class AudioHelper(private val ctx: Context) {
         }
     }
 
+    private fun baseRate(plan: SpeechSettings.Plan): Float = if (plan.rate > 0f) plan.rate else SpeechSettings.rate(ctx)
+
     private fun speakSystem(
         plan: SpeechSettings.Plan,
         onError: (String) -> Unit,
@@ -266,7 +270,7 @@ class AudioHelper(private val ctx: Context) {
                 onDone?.invoke(false)
                 return@withTts
             }
-            val rate = (SpeechSettings.rate(ctx) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
+            val rate = (baseRate(plan) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
             t.setSpeechRate(rate)
             t.setPitch(SpeechSettings.pitch(ctx))
             val id = "word_${System.nanoTime()}"
@@ -348,11 +352,11 @@ class AudioHelper(private val ctx: Context) {
         slow: Boolean,
         onDone: ((Boolean) -> Unit)?
     ) {
-        val rate = (SpeechSettings.rate(ctx) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
+        val rate = (baseRate(plan) * (if (slow) 0.6f else 1f)).coerceIn(0.2f, 2.5f)
         val token = playToken
         try { tts?.stop() } catch (_: Exception) { }
         val voiceName = if (plan.farsi) SpeechSettings.voiceFarsi(ctx) else SpeechSettings.voiceLatin(ctx)
-        val key = sha1("${plan.text}|${plan.langTag}|${plan.farsi}|$voiceName|${SpeechSettings.engine(ctx)}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}|${fx.id}|${fx.ff}")
+        val key = sha1("${plan.voice}|${plan.text}|${plan.langTag}|${plan.farsi}|$voiceName|${SpeechSettings.engine(ctx)}|${SpeechSettings.neuralId(ctx, plan)}|$rate|${SpeechSettings.pitch(ctx)}|${fx.id}|${fx.ff}")
         val cached = File(fxDir, "$key.wav")
         if (cached.exists() && cached.length() > 44) {
             cached.setLastModified(System.currentTimeMillis())
@@ -581,7 +585,10 @@ class AudioHelper(private val ctx: Context) {
             block(ready)
             return
         }
-        waiting.add { tts?.let(block) }
+        waiting.add {
+            val t = tts
+            if (ttsReady && t != null) block(t) else onError(initError)
+        }
         if (ttsInitializing) return
         ttsInitializing = true
         engineInUse = wanted
@@ -595,14 +602,19 @@ class AudioHelper(private val ctx: Context) {
                     waiting.clear()
                     queued.forEach { it() }
                 } else {
+                    // موتور پیش از آماده‌شدن آزاد شده؛ انتخاب کاربر نباید پاک شود
+                    if (tts == null) return@post
+                    val failed = ArrayList(waiting)
                     waiting.clear()
                     shutdownTts()
-                    if (wanted.isNotEmpty()) {
+                    initError = if (wanted.isNotEmpty()) {
                         SpeechSettings.setEngine(ctx, "")
-                        onError(AppLang.t("موتور گفتار انتخاب‌شده اجرا نشد و به موتور پیش‌فرض برگشت؛ دوباره امتحان کنید.", "The chosen speech engine didn't run and went back to the default engine; try again."))
+                        AppLang.t("موتور گفتار انتخاب‌شده اجرا نشد و به موتور پیش‌فرض برگشت؛ دوباره امتحان کنید.", "The chosen speech engine didn't run and went back to the default engine; try again.")
                     } else {
-                        onError(AppLang.t("موتور گفتار گوشی در دسترس نیست.", "The phone's speech engine isn't available."))
+                        AppLang.t("موتور گفتار گوشی در دسترس نیست.", "The phone's speech engine isn't available.")
                     }
+                    // همهٔ درخواست‌های منتظر خبر خطا را می‌گیرند، نه فقط اولی
+                    failed.forEach { it() }
                 }
             }
         }

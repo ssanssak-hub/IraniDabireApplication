@@ -299,13 +299,17 @@ class SttDialog(private val act: ComponentActivity) {
             if (recording) stopAndProcess() else startRecording()
         }
 
+        private var noiseFloor = Int.MAX_VALUE
+
         private val tick = object : Runnable {
             override fun run() {
                 if (!recording) return
                 val lvl = recorder.level()
                 meter.progress = (lvl / 330).coerceAtMost(100)
                 val now = SystemClock.elapsedRealtime()
-                if (lvl > 2500) {
+                // maxAmplitude در اولین پرسش صفر است و کف نویز حساب نمی‌شود
+                if (lvl > 0) noiseFloor = minOf(noiseFloor, lvl)
+                if (lvl > VoiceRecorder.speechThreshold(noiseFloor)) {
                     spoke = true
                     lastLoud = now
                 }
@@ -328,6 +332,7 @@ class SttDialog(private val act: ComponentActivity) {
                 recorder.start()
                 recording = true
                 spoke = false
+                noiseFloor = Int.MAX_VALUE
                 lastLoud = SystemClock.elapsedRealtime()
                 status.text = AppLang.t("🎙 گوش می‌دهم… واژه را بگویید", "🎙 Listening… say the word")
                 recBtn.text = AppLang.t("⏹ پایان", "⏹ Stop")
@@ -468,6 +473,18 @@ class SttDialog(private val act: ComponentActivity) {
 
         // ---------------------------------------------------------------- تشخیص‌دهندهٔ خود گوشی (زنده)
 
+        private fun systemError(code: Int): String = when (code) {
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                AppLang.t("تشخیص‌دهندهٔ گوشی به اینترنت دسترسی ندارد.", "The phone recognizer can't reach the internet.")
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                AppLang.t("اجازهٔ میکروفون داده نشده است.", "Microphone permission is missing.")
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                AppLang.t("تشخیص‌دهنده مشغول است؛ چند لحظه بعد دوباره.", "The recognizer is busy; try again in a moment.")
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                AppLang.t("چیزی شنیده نشد؛ بلندتر و واضح‌تر بگویید.", "Nothing was heard; speak louder and more clearly.")
+            else -> AppLang.t("تشخیص‌دهندهٔ گوشی خطا داد (کد $code).", "The phone recognizer failed (code $code).")
+        }
+
         private fun destroySystem() {
             try { sr?.destroy() } catch (_: Throwable) { }
             sr = null
@@ -481,6 +498,7 @@ class SttDialog(private val act: ComponentActivity) {
             }
             job?.cancel()
             destroySystem()
+            audio?.stop()
             results.removeAllViews()
             recBtn.text = AppLang.t("🔁 دوباره", "🔁 Again")
             val r = SpeechRecognizer.createSpeechRecognizer(act)
@@ -493,7 +511,7 @@ class SttDialog(private val act: ComponentActivity) {
                 override fun onEndOfSpeech() { meter.progress = 0; status.text = AppLang.t("⏳ در حال تشخیص…", "⏳ Recognizing…") }
                 override fun onError(error: Int) {
                     meter.progress = 0
-                    status.text = AppLang.t("تشخیص‌دهندهٔ گوشی چیزی نفهمید (کد $error).", "The phone recognizer understood nothing (code $error).")
+                    status.text = systemError(error)
                 }
                 override fun onResults(b: Bundle?) {
                     val list = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()

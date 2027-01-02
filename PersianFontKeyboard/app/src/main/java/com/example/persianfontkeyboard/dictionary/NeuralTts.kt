@@ -105,8 +105,11 @@ object NeuralTts {
         var rest = t
         while (rest.length > max) {
             val window = rest.substring(0, max)
-            var cut = window.lastIndexOfAny(charArrayOf('.', '!', '?', '؟', '\n', '،', ',', ' '))
-            if (cut < max / 3) cut = max - 1
+            // اول پایان جمله (نه نقطهٔ وسط عدد)، بعد ویرگول یا فاصله
+            var cut = window.indices.lastOrNull { window[it] in ".!?؟\n" && rest[it + 1].isWhitespace() } ?: -1
+            if (cut < max / 3) cut = window.lastIndexOfAny(charArrayOf('،', ',', ' ', '\n'))
+            // نویسهٔ دوجایگاهی از وسط بریده نشود
+            if (cut < max / 3) cut = if (Character.isHighSurrogate(window[max - 1])) max - 2 else max - 1
             out += rest.substring(0, cut + 1).trim()
             rest = rest.substring(cut + 1).trim()
         }
@@ -220,13 +223,21 @@ object NeuralTts {
         FileOutputStream(outMp3).use { sink ->
             for (c in chunks) {
                 val ssml = edgeSsml(c, voice, rate, pitch)
-                var o = edgeChunk(ssml, sink)
+                // هر تکه جدا جمع می‌شود تا تلاش دوباره صدای نصفه در فایل نگذارد
+                var buf = java.io.ByteArrayOutputStream()
+                var o = edgeChunk(ssml, buf)
                 if (!o.ok && o.forbidden) {
                     // ساعت گوشی با سرور فرق دارد: اختلاف را از هدر Date می‌خوانیم و یک بار دوباره می‌فرستیم
                     o.serverDate?.let { edgeSkewSec = it.time / 1000 - System.currentTimeMillis() / 1000 }
-                    o = edgeChunk(ssml, sink)
+                    buf = java.io.ByteArrayOutputStream()
+                    o = edgeChunk(ssml, buf)
+                } else if (!o.ok) {
+                    // قطع لحظه‌ای اینترنت: یک بار دیگر
+                    buf = java.io.ByteArrayOutputStream()
+                    o = edgeChunk(ssml, buf)
                 }
                 if (!o.ok) return o.error ?: AppLang.t("خطا در Edge TTS.", "Edge TTS error.")
+                buf.writeTo(sink)
             }
         }
         return null

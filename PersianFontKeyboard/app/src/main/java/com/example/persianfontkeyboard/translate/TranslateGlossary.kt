@@ -45,7 +45,10 @@ object TranslateGlossary {
         try {
             val a = JSONArray()
             for (t in cache ?: return) a.put(JSONObject().put("s", t.src).put("d", t.dst).put("t", t.to))
-            file(ctx).writeText(a.toString(), Charsets.UTF_8)
+            // اول فایل موقت، بعد جایگزینی؛ تا بسته‌شدن ناگهانی برنامه داده را خالی نکند
+            val tmp = File(file(ctx).path + ".tmp")
+            tmp.writeText(a.toString(), Charsets.UTF_8)
+            tmp.renameTo(file(ctx))
         } catch (_: Exception) {
         }
     }
@@ -88,14 +91,23 @@ object TranslateGlossary {
 
     /** اصطلاح‌هایی که در این متن هستند و برای زبان مقصد تعریف شده‌اند (طولانی‌ترین اول). */
     fun matches(ctx: Context, text: String, to: String): List<Term> =
-        all(ctx).filter { it.to == to && text.contains(it.src, ignoreCase = true) }.sortedByDescending { it.src.length }
+        all(ctx).filter { it.to == to && termRegex(it.src).containsMatchIn(text) }.sortedByDescending { it.src.length }
+
+    private val NO_SPACE_SCRIPT = Regex("[\\u0E00-\\u0EFF\\u1000-\\u109F\\u1780-\\u17FF\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF]")
+
+    /** اصطلاح فقط به‌صورت واژهٔ کامل پیدا می‌شود («art» داخل «part» نه)؛ خط‌های بی‌فاصله استثنا هستند. */
+    fun termRegex(src: String): Regex {
+        val e = Regex.escape(src)
+        val pattern = if (NO_SPACE_SCRIPT.containsMatchIn(src)) e else "(?<![\\p{L}\\p{M}\\p{N}])$e(?![\\p{L}\\p{M}\\p{N}])"
+        return Regex(pattern, RegexOption.IGNORE_CASE)
+    }
 
     private fun token(i: Int) = "Qx${i}z"
 
     /** نشانک‌گذاری اصطلاح‌ها پیش از ارسال به موتورهای غیر هوش مصنوعی. */
     fun protect(text: String, terms: List<Term>): String {
         var out = text
-        for ((i, t) in terms.withIndex()) out = out.replace(Regex(Regex.escape(t.src), RegexOption.IGNORE_CASE), token(i))
+        for ((i, t) in terms.withIndex()) out = out.replace(termRegex(t.src), token(i))
         return out
     }
 

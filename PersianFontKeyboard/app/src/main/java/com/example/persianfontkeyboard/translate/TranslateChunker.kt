@@ -82,8 +82,10 @@ object TranslateChunker {
                     out.add(cur.toString())
                     cur.setLength(0)
                 }
-                out.add(word.substring(0, limit))
-                word = word.substring(limit)
+                // نویسه‌های دوجایگاهی (خط‌های باستانی، ایموجی) از وسط بریده نشوند
+                val cut = if (Character.isHighSurrogate(word[limit - 1])) limit - 1 else limit
+                out.add(word.substring(0, cut))
+                word = word.substring(cut)
             }
             if (cur.isNotEmpty() && cur.length + 1 + word.length > limit) {
                 out.add(cur.toString())
