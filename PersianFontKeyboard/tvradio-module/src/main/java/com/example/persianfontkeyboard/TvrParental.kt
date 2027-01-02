@@ -213,6 +213,13 @@ object TvrParental {
             .showStyled()
     }
 
+    /** امضای setNewPin در APKهای قدیم و جدید فرق دارد (پارامتر duress)، پس با reflection صدا زده می‌شود. */
+    private fun setNewPin(act: AppCompatActivity, onDone: () -> Unit) {
+        val method = PinDialogs.javaClass.methods.first { it.name == "setNewPin" }
+        if (method.parameterTypes.size == 3) method.invoke(PinDialogs, act, false, onDone)
+        else method.invoke(PinDialogs, act, onDone)
+    }
+
     /** رمز را می‌پرسد و در صورت درست‌بودن [onOk] را اجرا می‌کند. اگر رمز برنامه ساخته نشده، اول ساخته می‌شود. */
     fun unlock(act: AppCompatActivity, onOk: () -> Unit) {
         if (!PinStore.hasPin(act)) {
@@ -221,7 +228,7 @@ object TvrParental {
                 AppLang.t("برای قفل والدین اول یک رمز برنامه بسازید.", "Create an app PIN first for the parental lock."),
                 Toast.LENGTH_LONG
             ).show()
-            PinDialogs.setNewPin(act) { if (PinStore.hasPin(act)) { markUnlocked(act); onOk() } }
+            setNewPin(act) { if (PinStore.hasPin(act)) { markUnlocked(act); onOk() } }
             return
         }
         val withPin = {
